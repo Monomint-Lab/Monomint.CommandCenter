@@ -2,6 +2,10 @@
 
 지휘본부(command center)는 2026-12-13 `Monomint-Lab/Monomint.Global`의 `command-center/` 폴더에서 이 전용 저장소로 옮겨 왔습니다. 3.5.0 이하 기록은 이관 전 그 저장소의 CHANGELOG에서 command-center 절만 그대로 가져왔습니다.
 
+## [command-center 3.5.2] - 2026-12-13
+### Fixed
+- `scripts/build_board.py`: when the Notion read fails, the Actions log now says why in one line (HTTP status only — 401 invalid token, 404 integration not connected to the page; no token or body printed). The first live deploy showed `노션 none 0줄` with no reason.
+
 ## [command-center 3.5.1] - 2026-12-13
 ### Added
 - Moved to its own repository `Monomint-Lab/Monomint.CommandCenter` (folder layout kept: `command-center/`, `tests/`), so the board can be deployed with GitHub Pages without exposing the Global repository.
