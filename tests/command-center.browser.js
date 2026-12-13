@@ -1,0 +1,470 @@
+// Command center browser QA — run: node tests/command-center.browser.js (exit 0 = PASS).
+// Needs `playwright` + Chromium (same as tests/browser.test.js). Internal page only: it is not part of
+// the public browser QA list. Checks UPGRADE_SPEC §2.3 on fixed sample data (no gh / notion calls):
+//   widths 320 · 390 · 640 (1280 at 200% zoom) · 768 · 1024 · 1280 · 1600, light and dark, all three screens
+//   - 0 console errors, 0 horizontal scroll, tap targets ≥ 44px
+//   - data-wide ≥ 1024px: .app ≤ 1180px, home and work in two columns; without data-wide: ≤ 980px, one column
+//   - reduced motion stops pulses and transitions; keyboard reaches tabs, chips, input and the copy button
+//   - alerts (v3.2): banner, ⚙️ badge, 4th slide, list with copy / snooze / ignore, hidden items restorable
+//   - profile (v3.3): settings add a repo and an agent that survive a reload, export has no secrets, a bad import is refused,
+//     undo restores once, and a different org's profile (Acme) re-skins the whole page with no code change
+// Screenshots go to $CC_SHOTS (default: a temp folder) and are never committed.
+'use strict';
+const http = require('http');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { chromium } = require('playwright');
+
+const ROOT = path.join(__dirname, '..');
+const URL_PATH = '/command-center/';
+const WIDTHS = [320, 390, 640, 768, 1024, 1280, 1600];
+const SCREENS = ['home', 'board', 'work', 'crew'];
+const TAP = 44;
+const SHOTS = process.env.CC_SHOTS || fs.mkdtempSync(path.join(os.tmpdir(), 'cc-shots-'));
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json' };
+
+// Sample data: long names, long commit lines, one failing CI, several PRs. Nothing real is fetched.
+const KEYS = [
+  ['hub', 'monomint-lab.github.io'], ['arcade', 'Monomint.Web-Arcade'], ['services', 'Monomint.Services'],
+  ['tools', 'Monomint.Tools'], ['reviewreply', 'Monomint.ReviewReply'], ['clipbrief', 'Monomint.ClipBrief'],
+  ['studyquest', 'Monomint.StudyQuest'], ['global', 'Monomint.Global'], ['mintdungeon', 'Monomint.MintDungeon'],
+];
+const NOW = new Date().toISOString();
+const PROFILE = JSON.parse(fs.readFileSync(path.join(ROOT, 'command-center', 'profile.json'), 'utf8'));
+const LONG = 'feat(global): 아주 긴 커밋 메시지가 화면 폭을 넘지 않고 두 줄에서 말줄임 되는지 확인하는 문장 — ' + 'x'.repeat(120);
+function fixture() {
+  const repos = KEYS.map(([key, name], i) => ({
+    key, name, short: name.replace(/^Monomint\./, ''), owner: '테스트', kind: '도구', accent: 'tool', blurb: '샘플',
+    commit: i === 3 ? LONG : 'chore: 샘플 커밋 ' + i, committed_at: NOW, branch: 'main',
+    ci: i === 2 ? 'failure' : i === 5 ? 'pending' : 'success', private: i >= 6,
+    pr_count: i % 3 === 0 ? 2 : 0, merged_today: i === 7 ? 3 : 0, merged_more: false, last_merged_at: NOW,
+    prs: i % 3 === 0 ? [
+      { number: 10 + i, title: '아주 긴 PR 제목 ' + 'y'.repeat(140), author: 'sample-bot', branch: 'claude/' + 'z'.repeat(60), draft: false, created_at: NOW },
+      { number: 20 + i, title: '짧은 PR', author: 'sample', branch: 'claude/short', draft: true, created_at: NOW },
+    ] : [],
+    source: 'gh', stale: false,
+  }));
+  const notion = [
+    { kind: '완료', who: '샘플', when: '2026-12-13 08:00', text: '노션 샘플 줄 '.repeat(20) },
+    { kind: '꼬망확인필요', who: '샘플', when: '2026-12-13 07:00', text: '확인 대기 샘플' },
+  ];
+  const RUN = 'https://github.com/Monomint-Lab/Monomint.Services/actions/runs/12345678';
+  const alerts = [
+    { id: 'ci_fail|services|main', signal: 'ci_fail', label: 'CI 실패', level: 'P0', actionable: true, title: 'Monomint.Services main CI 실패',
+      detail: 'fix: ' + 'w'.repeat(150), repo: 'services', repo_name: 'Monomint.Services', branch: 'main', sha: '1a2b3c4', pr: null, pr_url: '',
+      run_url: RUN, run_id: '12345678', agent: '햄찌', evidence: 'Monomint.Services · main · 1a2b3c4 · run 12345678 · 2026-12-13 09:02 KST',
+      detected_at: NOW, detected_kst: '2026-12-13 09:02 KST', count: 1, new: true,
+      prompt: 'prompt: @햄찌 [Monomint.Services] main CI 실패 (commit 1a2b3c4, run 12345678, 2026-12-13 09:02 KST) — 원인 분석 → 수정 PR → 테스트 통과 후 결과 보고 · ' + RUN,
+      notion: '[Carpe.diem확인필요] 2026-12-13 09:02 · Monomint.Services · main CI 실패 (1a2b3c4)' },
+    { id: 'pr_conflict|global|claude/x#7', signal: 'pr_conflict', label: '충돌 PR', level: 'P1', actionable: true,
+      title: 'Monomint.Global PR #7 충돌', detail: '아주 긴 PR 제목 ' + 'y'.repeat(140), repo: 'global', repo_name: 'Monomint.Global',
+      branch: 'claude/' + 'z'.repeat(60), sha: '9f8e7d6', pr: 7, pr_url: 'https://github.com/Monomint-Lab/Monomint.Global/pull/7', run_url: '', run_id: '',
+      agent: '소피2', evidence: 'Monomint.Global · claude/' + 'z'.repeat(60) + ' · 9f8e7d6 · PR #7 · 2026-12-13 09:02 KST',
+      detected_at: NOW, detected_kst: '2026-12-13 09:02 KST', count: 3, new: false,
+      prompt: 'prompt: @소피2 [Monomint.Global] PR #7 충돌 (claude/x, head 9f8e7d6, 2026-12-13 09:02 KST) — 최신 main 위로 리베이스 → 충돌 정리 → 테스트 통과 후 푸시·결과 보고 · https://github.com/Monomint-Lab/Monomint.Global/pull/7',
+      notion: '[Carpe.diem확인필요] 2026-12-13 09:02 · Monomint.Global · PR #7 충돌' },
+    { id: 'degraded|observe|notion', signal: 'degraded', label: '관측 불가', level: 'P2', actionable: false, title: '관측 불가 · 노션 조회 실패 — 캐시로 표시',
+      detail: '', repo: 'observe', repo_name: '관측', branch: 'notion', sha: '', pr: null, pr_url: '', run_url: '', run_id: '', agent: '',
+      evidence: '노션 조회 실패 — 캐시로 표시', detected_at: NOW, detected_kst: '2026-12-13 09:02 KST', count: 1, new: false, prompt: '', notion: '' },
+  ];
+  const summary = { actionable: 2, p0: 1, p1: 1, p2: 0, degraded: 1, refresh_sec: 60 };
+  return {
+    // v3.3: the page draws itself from the deployed profile.json (repos, agents, links), like the server's initialData.
+    boot: { profile: PROFILE, profile_filled: [], snapshot: { repos: [], notion: [], captured_at: '', source: 'none' } },
+    live: { ok: true, captured_at: NOW, source: 'gh', notion_source: 'live', warnings: [], repos, notion, totals: null, alerts, alerts_summary: summary },
+    calm: { ok: true, captured_at: NOW, source: 'gh', notion_source: 'live', warnings: [], repos, notion, totals: null, alerts: [], alerts_summary: { actionable: 0, p0: 0, p1: 0, p2: 0, degraded: 0, refresh_sec: 60 } },
+  };
+}
+
+function serve() {
+  const server = http.createServer((req, res) => {
+    const u = new URL(req.url, 'http://x');
+    let p = decodeURIComponent(u.pathname);
+    if (p.endsWith('/')) p += 'index.html';
+    const file = path.join(ROOT, path.normalize(p));
+    if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end('not found'); }
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
+    // ?nowide serves the page without data-wide (a plain browser window instead of the Pickle in-app canvas).
+    if (u.searchParams.has('nowide') && file.endsWith('.html')) return res.end(fs.readFileSync(file, 'utf8').replace('<html lang="ko" data-wide>', '<html lang="ko">'));
+    fs.createReadStream(file).pipe(res);
+  });
+  return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok(server)));
+}
+
+// Runs in the page: horizontal overflow and tap-target size.
+function audit(tap) {
+  const de = document.documentElement;
+  const vw = de.clientWidth;
+  const out = { scrollWidth: de.scrollWidth, vw, overflow: [], small: [] };
+  const visible = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+  const clipped = (el) => { for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) { if (getComputedStyle(a).overflowX !== 'visible') return true; } return false; };
+  const name = (el) => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/).join('.') : '') + ' "' + (el.textContent || el.value || '').trim().slice(0, 24) + '"';
+  document.querySelectorAll('body *').forEach((el) => {
+    if (!visible(el) || getComputedStyle(el).position === 'fixed') return;
+    const r = el.getBoundingClientRect();
+    if ((r.right > vw + 1 || r.left < -1) && !clipped(el)) out.overflow.push(name(el) + ` [${Math.round(r.left)}..${Math.round(r.right)}]`);
+  });
+  const sel = 'button, [role="button"], [role="tab"], input, summary, .mchip, .fchip, .ask, .ql a, a.row, .btn-primary, .btn-ghost, .icon-btn';
+  document.querySelectorAll(sel).forEach((el) => {
+    if (!visible(el)) return;
+    const r = el.getBoundingClientRect();
+    if (r.height < tap - 0.5 || r.width < tap - 0.5) out.small.push(name(el) + ` ${Math.round(r.width)}x${Math.round(r.height)}`);
+  });
+  return out;
+}
+
+(async () => {
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port + URL_PATH;
+  const browser = await chromium.launch();
+  const data = fixture();
+  let fail = 0;
+  const check = (name, ok, info = '') => { console.log((ok ? '  ok  ' : '  FAIL ') + name + (ok ? '' : '\n       ' + info)); if (!ok) fail++; };
+
+  async function open(opts) {
+    const context = await browser.newContext({
+      viewport: { width: opts.width, height: opts.height || 800 }, hasTouch: opts.width < 600, isMobile: opts.width < 600,
+      colorScheme: opts.scheme || 'light', reducedMotion: opts.reduced ? 'reduce' : 'no-preference',
+    });
+    await context.addInitScript((boot) => { window.initialData = boot; }, opts.boot || data.boot);
+    await context.route(/\/api\/live$/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.calm ? data.calm : data.live) }));
+    await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => route.abort());
+    const page = await context.newPage();
+    const errors = [];
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    page.on('pageerror', (e) => errors.push(String(e)));
+    await page.goto(base + (opts.wide === false ? '?nowide' : ''), { waitUntil: 'load' });
+    await page.waitForFunction(() => document.querySelector('#tTime') && document.querySelector('#tTime').textContent !== '—');
+    return { context, page, errors };
+  }
+  async function show(page, screen) {
+    await page.click('#tb-' + screen);
+    await page.waitForSelector('#screen-' + screen + ':not([hidden])');
+  }
+
+  // 1) every width × scheme × screen: errors, overflow, tap targets, screenshots
+  for (const width of WIDTHS) {
+    for (const scheme of ['light', 'dark']) {
+      const { context, page, errors } = await open({ width, scheme });
+      for (const screen of SCREENS) {
+        await show(page, screen);
+        if (screen === 'work') await page.$$eval('#repoList details.prs', (ds) => ds.forEach((d) => { d.open = true; }));
+        const a = await page.evaluate(audit, TAP);
+        const tag = `${width}px ${scheme} ${screen}`;
+        check(`${tag} no horizontal scroll`, a.scrollWidth <= a.vw && a.overflow.length === 0, `scrollWidth ${a.scrollWidth} > ${a.vw}; ${a.overflow.slice(0, 5).join(' | ')}`);
+        check(`${tag} tap targets ≥ ${TAP}px`, a.small.length === 0, a.small.slice(0, 6).join(' | '));
+        if ([320, 390, 1280].includes(width)) await page.screenshot({ path: path.join(SHOTS, `cc-${width}-${scheme}-${screen}.png`), fullPage: true });
+      }
+      check(`${width}px ${scheme} 0 console errors`, errors.length === 0, errors.join(' | '));
+      await context.close();
+    }
+  }
+
+  // 2) layout: data-wide vs plain at 1280, and unchanged below 880
+  {
+    const { context, page } = await open({ width: 1280 });
+    const L = await page.evaluate(() => {
+      const r = (s) => document.querySelector(s).getBoundingClientRect();
+      return { app: r('.app').width, a: r('.col-a').left, b: r('.col-b').left, bTop: r('.col-b').top, aTop: r('.col-a').top };
+    });
+    check('1280 data-wide: .app ≤ 1180px', L.app <= 1180 && L.app > 1100, String(L.app));
+    check('1280 data-wide: home in two columns', L.b > L.a + 300 && Math.abs(L.bTop - L.aTop) < 2, JSON.stringify(L));
+    await show(page, 'work');
+    const W = await page.evaluate(() => {
+      const aside = document.querySelector('#workAside');
+      const list = document.querySelector('#repoList').getBoundingClientRect();
+      return { asideShown: getComputedStyle(aside).display !== 'none', asideLeft: aside.getBoundingClientRect().left, listRight: list.right,
+        title: (aside.querySelector('h3') || {}).textContent, prs: aside.querySelectorAll('.pr').length, current: document.querySelectorAll('#repoList .repo[aria-current="true"]').length };
+    });
+    check('1280 data-wide: work shows the PR detail beside the list', W.asideShown && W.asideLeft >= W.listRight, JSON.stringify(W));
+    check('1280 data-wide: first repo with PRs is selected', W.title === 'monomint-lab.github.io' && W.prs === 2 && W.current === 1, JSON.stringify(W));
+    await page.click('#repoList .repo[data-key="services"] h3');
+    check('1280 data-wide: picking a repo updates the detail', (await page.textContent('#workAside h3')) === 'Monomint.Services' && /CI FAIL/.test(await page.textContent('#workAside')));
+    await page.focus('#repoList .repo[data-key="global"]');
+    await page.keyboard.press('Enter');
+    check('1280 data-wide: Enter on a focused repo selects it', (await page.textContent('#workAside h3')) === 'Monomint.Global');
+    await page.click('.fchip[data-f="private"]');
+    check('1280 data-wide: filter keeps the detail on a shown repo', (await page.textContent('#workAside h3')) === 'Monomint.Global');
+    await page.click('.fchip[data-f="pr"]');
+    const afterFilter = await page.textContent('#workAside h3');
+    check('1280 data-wide: filter moves the detail off a hidden repo', afterFilter !== 'Monomint.Global' && /monomint-lab\.github\.io|Monomint\.Tools|Monomint\.StudyQuest/.test(afterFilter), afterFilter);
+    await context.close();
+  }
+  {
+    const { context, page } = await open({ width: 1280, wide: false });
+    const L = await page.evaluate(() => {
+      const r = (s) => document.querySelector(s).getBoundingClientRect();
+      return { wideAttr: document.documentElement.hasAttribute('data-wide'), app: r('.app').width, a: r('.col-a').left, b: r('.col-b').left };
+    });
+    check('1280 without data-wide: .app ≤ 980px, one column', !L.wideAttr && L.app <= 980 && L.app > 900 && Math.abs(L.a - L.b) < 2, JSON.stringify(L));
+    await show(page, 'work');
+    check('1280 without data-wide: no PR detail panel, PR lists stay in the cards',
+      await page.evaluate(() => getComputedStyle(document.querySelector('#workAside')).display === 'none' && getComputedStyle(document.querySelector('#repoList details.prs')).display !== 'none'));
+    check('1280 without data-wide: repo cards are not buttons', await page.evaluate(() => !document.querySelector('#repoList .repo[role]')));
+    await context.close();
+  }
+  {
+    const { context, page } = await open({ width: 390, calm: true });
+    const L = await page.evaluate(() => ({ app: document.querySelector('.app').getBoundingClientRect().width, n: document.querySelector('#carousel').getAttribute('data-n'),
+      dots: [...document.querySelectorAll('#dots span')].filter((d) => !d.hidden).length, alertsHidden: document.querySelector('#slideAlerts').hidden,
+      badge: document.querySelector('#alertBadge').hidden, warn: document.querySelector('#warn').className }));
+    check('390 no alerts: 3 slides, 3 dots, no badge, no banner', L.app <= 390 && L.n === '3' && L.dots === 3 && L.alertsHidden && L.badge && !/\bon\b/.test(L.warn), JSON.stringify(L));
+    await context.close();
+  }
+  for (const width of [320, 390]) {
+    const { context, page, errors } = await open({ width });
+    const M = await page.evaluate(() => ({ n: document.querySelector('#carousel').getAttribute('data-n'), dots: [...document.querySelectorAll('#dots span')].filter((d) => !d.hidden).length,
+      big: document.querySelector('#c4big').textContent, badge: document.querySelector('#alertBadge').hidden ? '' : document.querySelector('#alertBadge').textContent,
+      label: document.querySelector('#tb-crew').getAttribute('aria-label'), warn: document.querySelector('#warn').className, go: !!document.querySelector('#warn .wgo'),
+      sw: document.documentElement.scrollWidth <= document.documentElement.clientWidth }));
+    check(`${width}: alerts make slide 4 and a 4th dot`, M.n === '4' && M.dots === 4 && M.big === '2', JSON.stringify(M));
+    check(`${width}: ⚙️ badge counts P0+P1 only, red banner with a button`, M.badge === '2' && /확인 필요 2건/.test(M.label) && /\bon\b/.test(M.warn) && /\bp0\b/.test(M.warn) && M.go, JSON.stringify(M));
+    check(`${width}: alerts add no horizontal scroll`, M.sw);
+    await page.click('#warn .wgo');
+    await page.waitForSelector('#screen-crew:not([hidden])');
+    const items = await page.$$eval('#alertList .al', (els) => els.map((e) => ({ id: e.getAttribute('data-id'), cls: e.className,
+      prompt: (e.querySelector('.al-p') || {}).textContent || '', btns: [...e.querySelectorAll('button')].map((b) => b.getAttribute('data-act')),
+      h: Math.min(...[...e.querySelectorAll('button, a')].map((b) => b.getBoundingClientRect().height)) })));
+    check(`${width}: banner button opens the list with 3 items in P0 → P2 order`, items.length === 3 && /p0/.test(items[0].cls) && /p1/.test(items[1].cls) && /p2/.test(items[2].cls), JSON.stringify(items.map((i) => i.cls)));
+    check(`${width}: prompt lines start with prompt: and carry repo, SHA and run link`, /^prompt: @햄찌 \[Monomint\.Services\] .*1a2b3c4.*actions\/runs\/12345678/.test(items[0].prompt), items[0].prompt);
+    check(`${width}: copy / notion / snooze / ignore buttons are ≥ 44px`, items[0].btns.join() === 'prompt,notion,snooze,ignore' && items[2].btns.join() === 'snooze,ignore' && items.every((i) => i.h >= 43.5), JSON.stringify(items.map((i) => [i.btns, i.h])));
+    await page.click('#alertList .al.p0 button[data-act="prompt"]');
+    await page.waitForFunction(() => /복사/.test(document.querySelector('#toast').textContent));
+    await page.click('#alertList .al.p0 button[data-act="snooze"]');
+    const S = await page.evaluate(() => ({ n: document.querySelectorAll('#alertList .al').length, badge: document.querySelector('#alertBadge').textContent,
+      warn: document.querySelector('#warn').className, store: JSON.parse(localStorage.getItem('monomint.command.alerts.v1') || '{}'),
+      restore: !document.querySelector('#alertRestore').hidden }));
+    check(`${width}: snooze hides the item for 24h in localStorage, badge drops, banner turns amber`,
+      S.n === 2 && S.badge === '1' && /\bp1\b/.test(S.warn) && S.store.snoozed && S.store.snoozed['ci_fail|services|main'] > Date.now() + 23 * 3600e3 && S.restore, JSON.stringify(S));
+    await page.click('#alertList .al.p1 button[data-act="ignore"]');
+    const I = await page.evaluate(() => ({ n: document.querySelectorAll('#alertList .al').length, badge: document.querySelector('#alertBadge').hidden,
+      store: JSON.parse(localStorage.getItem('monomint.command.alerts.v1') || '{}') }));
+    check(`${width}: ignore keeps the count it saw; no actionable items hides the badge`, I.n === 1 && I.badge && I.store.ignored['pr_conflict|global|claude/x#7'] === 3, JSON.stringify(I));
+    await page.click('#refreshBtn');
+    await page.waitForTimeout(300);
+    check(`${width}: hidden items stay hidden after a refresh`, (await page.$$eval('#alertList .al', (e) => e.length)) === 1);
+    await page.click('#alertRestore');
+    check(`${width}: restore brings hidden items back`, (await page.$$eval('#alertList .al', (e) => e.length)) === 3 && (await page.textContent('#alertBadge')) === '2');
+    check(`${width}: alerts flow has 0 console errors`, errors.length === 0, errors.join(' | '));
+    await context.close();
+  }
+
+  // 3) reduced motion
+  {
+    const { context, page } = await open({ width: 390, reduced: true });
+    const R = await page.evaluate(() => ({ pulse: getComputedStyle(document.querySelector('.led.pulse, .cdot.pulse')).animationName,
+      dot: getComputedStyle(document.querySelector('#dots span')).transitionDuration, toast: getComputedStyle(document.querySelector('#toast')).transitionDuration }));
+    check('reduced motion: pulses and transitions stop', R.pulse === 'none' && /^0s/.test(R.dot) && /^0s/.test(R.toast), JSON.stringify(R));
+    await context.close();
+  }
+
+  // 4) keyboard: tabs, chips, input and copy button are reachable; focus ring is drawn
+  {
+    const { context, page } = await open({ width: 1280 });
+    const seen = new Set(['refreshBtn']);
+    let ring = true;
+    await page.click('.mchip[data-target="소피2"]');
+    await page.focus('#refreshBtn');
+    for (let i = 0; i < 80; i++) {
+      await page.keyboard.press('Tab');
+      const f = await page.evaluate(() => {
+        const el = document.activeElement;
+        if (!el || el === document.body) return null;
+        const s = getComputedStyle(el);
+        return { id: el.id, cls: typeof el.className === 'string' ? el.className : '', outline: s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 2 };
+      });
+      if (!f) continue;
+      seen.add(f.id || f.cls.split(' ')[0]);
+      if (/(^|\s)(mchip|tb|fchip|bchip|now|btn-ghost)(\s|$)/.test(f.cls) && !f.outline) ring = false;
+    }
+    const need = ['tb-home', 'tb-board', 'tb-work', 'tb-crew', 'nowCard', 'mchip', 'mentionInput', 'copyBtn', 'refreshBtn'];
+    const miss = need.filter((k) => !seen.has(k));
+    check('keyboard reaches tabs, chips, input and copy', miss.length === 0, 'missing ' + miss.join(', '));
+    check('keyboard focus ring is visible', ring);
+    await context.close();
+  }
+
+  // 5) on-screen keyboard: the focused field stays in view on a short phone viewport
+  {
+    const { context, page } = await open({ width: 390, height: 360 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.click('#mentionInput');
+    await page.waitForTimeout(450);
+    const box = await page.evaluate(() => { const r = document.querySelector('#mentionInput').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, h: window.innerHeight }; });
+    check('focused input stays inside the visible area', box.top >= 0 && box.bottom <= box.h, JSON.stringify(box));
+    await context.close();
+  }
+
+  // 6) profile settings (v3.3): add / reload / export / bad import / undo, then a whitelabel profile
+  for (const width of [390, 1280]) {
+    const { context, page, errors } = await open({ width });
+    await show(page, 'crew');
+    const before = await page.$$eval('#repoList .repo', (e) => e.length);
+    await page.fill('#nrKey', 'studio');
+    await page.fill('#nrName', 'Monomint.Studio');
+    await page.fill('#nrShort', 'Studio');
+    await page.click('#nrAdd');
+    await page.fill('#naId', 'gemini');
+    await page.fill('#naEmoji', '💎');
+    await page.fill('#naName', '제미');
+    await page.fill('#naRepos', 'studio');
+    await page.fill('#naPreset', '스튜디오 QA 해줘');
+    await page.click('#naSave');
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => document.querySelector('#tTime').textContent !== '—');
+    const A = await page.evaluate(() => ({ repos: document.querySelectorAll('#repoList .repo').length, studio: !!document.querySelector('.repo[data-key="studio"]'),
+      chip: !!document.querySelector('.mchip[data-target="제미"]'), crew: !!document.querySelector('#crewGrid .crew[data-id="gemini"]'),
+      member: !!document.querySelector('#teamGrid .member[data-id="gemini"]'), flow: !!document.querySelector('#flowList .flow[data-agent="gemini"]'),
+      sends: document.querySelectorAll('#sendRow .send[data-for="제미"]').length }));
+    check(`${width}: a repo and an agent added in settings survive a reload and extend chips, crew, team and flow`,
+      A.repos === before + 1 && A.studio && A.chip && A.crew && A.member && A.flow && A.sends === 2, JSON.stringify(A));
+    await show(page, 'crew');
+    const dl = page.waitForEvent('download');
+    await page.click('#setExport');
+    const file = await (await dl).path();
+    const text = fs.readFileSync(file, 'utf8');
+    const doc = JSON.parse(text);
+    check(`${width}: export JSON holds the added repo and no tokens, keys, emails or phones`,
+      doc.profile.github.repos.some((r) => r.key === 'studio') && !/ghp_|github_pat_|\bsk-[A-Za-z0-9]|xox[abprs]-|"[^"]*(token|secret|password|api[_-]?key)[^"]*"\s*:|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|\b\d{2,4}[\s.-]\d{3,4}[\s.-]\d{4}\b/i.test(text));
+    await page.setInputFiles('#setImport', { name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{"schemaVersion":1,"profile":{"github":{"owner":"x"}}}') });
+    await page.waitForSelector('#setMsg.bad');
+    const B = await page.evaluate(() => ({ msg: document.querySelector('#setMsg').textContent, bad: document.querySelector('#setMsg').classList.contains('bad'),
+      preview: document.querySelector('#setPreview').hidden, repos: document.querySelectorAll('#repoList .repo').length }));
+    check(`${width}: an invalid import is refused with one line and the profile stays`, B.bad && B.preview && B.repos === before + 1 && B.msg.length < 80, JSON.stringify(B));
+    // re-import what was exported → same result
+    await page.setInputFiles('#setImport', { name: 'profile.json', mimeType: 'application/json', buffer: Buffer.from(text) });
+    await page.waitForSelector('#setPreview:not([hidden])');
+    await page.click('#setPvApply');
+    check(`${width}: re-importing the export gives the same profile`, (await page.$$eval('#repoList .repo', (e) => e.length)) === before + 1);
+    // Acme: a different org, no code change
+    const acme = JSON.parse(text);
+    acme.profile.id = 'acme'; acme.profile.displayName = 'Acme';
+    acme.profile.brand = { name: 'Acme', mark: 'AC', accent: '#1d4ed8', locale: 'ko', timezone: 'America/New_York', tagline: 'Acme · Ops' };
+    acme.profile.github = { owner: 'acme-co', repos: [{ key: 'web', name: 'acme-web', short: 'Web', accent: 'tool' }, { key: 'api', name: 'acme-api', short: 'API', accent: 'svc' }] };
+    acme.profile.agents = [{ id: 'ann', name: 'Ann', emoji: '🦊', repos: ['*'], mention: true, preset: 'status?' }, { id: 'bob', name: 'Bob', repos: ['web'], queue: 'inbox', mention: true, preset: 'fix ci' }];
+    acme.profile.notion = { logPageId: '', logName: 'Ops log', items: 10, waitTags: ['needs-review'] }; acme.profile.alerts = { prStaleHours: 24 };
+    acme.profile.prompts = { all: '', quick: [], oneShot: [] }; acme.profile.links = { notion: [], web: [] }; acme.profile.liveApps = [];
+    await page.setInputFiles('#setImport', { name: 'acme.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(acme)) });
+    await page.waitForSelector('#setPreview:not([hidden])');
+    check(`${width}: import shows a preview first`, /Acme/.test(await page.textContent('#setPvText')));
+    await page.click('#setPvApply');
+    const C = await page.evaluate(() => ({ title: document.title, mark: document.querySelector('#brandMark').textContent, repos: [...document.querySelectorAll('#repoList .repo h3')].map((h) => h.textContent),
+      path: document.querySelector('#repoList .repo .path').textContent, chips: [...document.querySelectorAll('.mchip')].map((c) => c.getAttribute('data-target')),
+      team: document.querySelector('#teamTitle').textContent, info: document.querySelector('#infoNote').textContent,
+      // regions drawn from the profile (live GitHub/Notion data in this fixture is MonoMint's, so it is left out)
+      body: ['header.bar', '#mentions', '#sendRow', '#crewGrid', '#qlLinks', '#qlPrompts', '#repoList', '#teamGrid', '#flowList', '#flowNote', '#oneShot', '#notionLinks', '#webLinks', '#liveList', '#infoNote', '#setForm', '#nowLabel', '#boardProjects']
+        .map((s) => [...document.querySelectorAll(s)].map((e) => e.textContent + ' ' + [...e.querySelectorAll('a[href], input, select')].map((x) => x.getAttribute('href') || x.value).join(' ')).join(' ')).join(' ') }));
+    check(`${width}: Acme profile re-skins name, repos, team and chips`, /Acme/.test(C.title) && C.mark === 'AC' && C.repos.join() === 'acme-web,acme-api' &&
+      /^acme-co\/acme-web/.test(C.path) && C.chips.join() === 'Ann,Bob' && /2/.test(C.team) && /Ann/.test(C.info), JSON.stringify(Object.assign({}, C, { body: '' })));
+    check(`${width}: no MonoMint names leak into the Acme page`, !/MonoMint|Monomint|꼬망|소피|햄찌|Carpe/.test(C.body), (C.body.match(/.{0,30}(MonoMint|Monomint|꼬망|소피|햄찌|Carpe).{0,30}/) || [''])[0]);
+    const Au = await page.evaluate(audit, TAP);
+    check(`${width}: settings and Acme page keep tap targets ≥ 44px and no horizontal scroll`, Au.small.length === 0 && Au.overflow.length === 0 && Au.scrollWidth <= Au.vw, Au.small.concat(Au.overflow).slice(0, 6).join(' | '));
+    await page.click('#setUndo');
+    const U = await page.evaluate(() => ({ title: document.title, repos: document.querySelectorAll('#repoList .repo').length, undo: document.querySelector('#setUndo').disabled }));
+    check(`${width}: undo restores the previous profile once`, /MonoMint/.test(U.title) && U.repos === before + 1 && U.undo, JSON.stringify(U));
+    await page.click('#setReset');
+    check(`${width}: back to the deployed profile.json`, (await page.$$eval('#repoList .repo', (e) => e.length)) === before);
+    check(`${width}: settings flow has 0 console errors`, errors.length === 0, errors.join(' | '));
+    await context.close();
+  }
+
+  // 7) board (v3.4): now card → 내 확인, filters stay after reload, 4 columns on wide, filters above the tab bar on phones
+  for (const width of [320, 390, 1280]) {
+    const { context, page, errors } = await open({ width });
+    const N = await page.evaluate(() => ({ label: document.querySelector('#nowLabel').textContent, cnt: +document.querySelector('#nowCnt').textContent,
+      zero: document.querySelector('#nowCard').classList.contains('zero') }));
+    check(`${width}: home now card counts the decision items`, /대표님/.test(N.label) && N.cnt >= 1 && !N.zero, JSON.stringify(N));
+    await page.click('#nowCard');
+    await page.waitForSelector('#screen-board:not([hidden])');
+    const M = await page.evaluate(() => ({ mode: document.querySelector('.bchip[aria-pressed="true"]').dataset.m,
+      cards: document.querySelectorAll('#board .bcard').length, mine: document.querySelectorAll('#board .bcard.mine').length }));
+    check(`${width}: now card opens the board on 내 확인`, M.mode === 'mine' && M.cards === N.cnt && M.mine === M.cards, JSON.stringify(M));
+    await page.click('.bchip[data-m="all"]');
+    const S = await page.evaluate(() => {
+      const all = +document.querySelector('[data-cnt="all"]').textContent;
+      const sum = ['wait', 'doing', 'review', 'done'].reduce((n, c) => n + +document.querySelector(`[data-colcnt="${c}"]`).textContent, 0);
+      const tops = [...document.querySelectorAll('#board .bcol')].map((c) => Math.round(c.getBoundingClientRect().top));
+      const f = document.querySelector('#boardFilters').getBoundingClientRect(), t = document.querySelector('.tabbar').getBoundingClientRect();
+      const titles = [...document.querySelectorAll('#board .bcard .bt')].map((x) => x.textContent);
+      return { all, sum, cards: document.querySelectorAll('#board .bcard').length, sameRow: new Set(tops).size === 1, fBottom: f.bottom, tTop: t.top,
+        raw: titles.filter((x) => /^\[|→/.test(x)).length };
+    });
+    check(`${width}: 4 columns add up to every item and titles are easy`, S.all > 0 && S.sum === S.all && S.cards === S.all && S.raw === 0, JSON.stringify(S));
+    if (width >= 1024) check(`${width}: wide board shows 4 columns side by side`, S.sameRow, JSON.stringify(S));
+    else check(`${width}: board filters sit just above the tab bar`, !S.sameRow && S.fBottom <= S.tTop + 1, JSON.stringify(S));
+    await page.click('.bchip[data-m="doing"]');
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => document.querySelector('#tTime').textContent !== '—');
+    await show(page, 'board');
+    check(`${width}: board filter survives a reload`, (await page.getAttribute('.bchip[aria-pressed="true"]', 'data-m')) === 'doing');
+    const Ab = await page.evaluate(audit, TAP);
+    check(`${width}: board keeps tap targets ≥ 44px and no horizontal scroll`, Ab.small.length === 0 && Ab.overflow.length === 0 && Ab.scrollWidth <= Ab.vw, Ab.small.concat(Ab.overflow).slice(0, 6).join(' | '));
+    await page.screenshot({ path: path.join(SHOTS, `cc-${width}-board-doing.png`), fullPage: true });
+    check(`${width}: board flow has 0 console errors`, errors.length === 0, errors.join(' | '));
+    await context.close();
+  }
+
+  // 8) orchestration (v3.5): hand a task to a web AI (copy + new tab), paste the answer back, card moves to 완료
+  for (const width of [390, 1280]) {
+    const boot = JSON.parse(JSON.stringify(data.boot));
+    const ag = boot.profile.profile.agents[1];
+    ag.channel = { kind: 'web', url: 'https://example.com/new-chat' };
+    const { context, page, errors } = await open({ width, boot });
+    await page.evaluate(() => { window.__opened = []; window.open = (u, t, f) => { window.__opened.push([u, t, f]); return null; }; });
+    await show(page, 'board');
+    await page.click('#orchSend > summary');
+    await page.selectOption('#otTo', ag.name);
+    await page.fill('#otTitle', '보드 문구 다듬기');
+    await page.click('#otGo');
+    const O = await page.evaluate(() => ({ opened: window.__opened, msg: document.querySelector('#otMsg').textContent,
+      wait: [...document.querySelectorAll('#board .bcard[data-col="doing"] .bt')].map((x) => x.textContent) }));
+    check(`${width}: 넘기기 opens the agent's web AI in a new tab and puts the task in 진행중`,
+      O.opened.length === 1 && O.opened[0][0] === 'https://example.com/new-chat' && O.opened[0][2] === 'noopener' && O.wait.some((x) => x.includes('보드 문구 다듬기')), JSON.stringify(O));
+    await page.click('#orchPaste > summary');
+    await page.fill('#orPaste', '[완료] ' + ag.name + ' · 2026-12-13 10:05 · Global — 문구를 쉽게 바꿨어요');
+    await page.click('#orGo');
+    const P = await page.evaluate(() => ({ msg: document.querySelector('#orMsg').className, line: document.querySelector('#orLine').textContent,
+      copy: document.querySelector('#orCopy').disabled, done: [...document.querySelectorAll('#board .bcard[data-col="done"] .bt')].map((x) => x.textContent) }));
+    check(`${width}: a pasted [완료] line moves the card to 완료 and offers the Notion line`,
+      P.msg === 'om' && !P.copy && /^\[완료\]/.test(P.line) && P.done.some((x) => x.includes('문구를 쉽게 바꿨어요')), JSON.stringify(P));
+    await page.fill('#orPaste', '{"v":1,"taskId":"t-x","by":"a","status":"done","summary":"메일 a.b@example.com","finishedAt":"2026-12-13T00:00:00Z"}');
+    await page.click('#orGo');
+    check(`${width}: a result with an email is refused`, (await page.getAttribute('#orMsg', 'class')) === 'om bad');
+    const Ao = await page.evaluate(audit, TAP);
+    check(`${width}: open panels keep tap targets ≥ 44px and no horizontal scroll`, Ao.small.length === 0 && Ao.overflow.length === 0 && Ao.scrollWidth <= Ao.vw, Ao.small.concat(Ao.overflow).slice(0, 6).join(' | '));
+    await page.screenshot({ path: path.join(SHOTS, `cc-${width}-board-orch.png`), fullPage: true });
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => document.querySelector('#tTime').textContent !== '—');
+    await show(page, 'board');
+    check(`${width}: handed tasks and results survive a reload`, (await page.$$eval('#board .bcard[data-col="done"] .bt', (e) => e.map((x) => x.textContent))).some((x) => x.includes('문구를 쉽게 바꿨어요')));
+    check(`${width}: orchestration flow has 0 console errors`, errors.length === 0, errors.join(' | '));
+    await context.close();
+  }
+
+  // 7) static mode (GitHub Pages): no server API, the page boots from board.json { load, live } and refreshes from it
+  for (const width of [390, 1280]) {
+    const context = await browser.newContext({ viewport: { width, height: 800 }, hasTouch: width < 600, isMobile: width < 600 });
+    let boardHits = 0;
+    await context.route(/\/api\/(load|live)$/, (route) => route.fulfill({ status: 404, body: 'not found' }));
+    await context.route(/\/board\.json$/, (route) => { boardHits++; route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, version: 1, generated_at: NOW, load: Object.assign({ ok: true }, data.boot), live: data.live }) }); });
+    await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => route.abort());
+    const page = await context.newPage();
+    const errors = [];
+    page.on('console', (m) => { if (m.type() === 'error' && !/404|Failed to load resource/.test(m.text())) errors.push(m.text()); });
+    page.on('pageerror', (e) => errors.push(String(e)));
+    await page.goto(base, { waitUntil: 'load' });
+    await page.waitForFunction(() => document.querySelector('#tTime') && document.querySelector('#tTime').textContent !== '—', null, { timeout: 15000 });
+    const S = await page.evaluate(() => ({ note: (document.querySelector('#infoNote') || {}).textContent || '', repos: document.querySelectorAll('#repoList > *').length }));
+    check(`${width}: static mode boots from board.json and reads live data from it`, boardHits >= 2 && !/불러오지 못했어요/.test(S.note), JSON.stringify({ boardHits, S }));
+    check(`${width}: static mode has 0 console errors (besides the expected api 404)`, errors.length === 0, errors.join(' | '));
+    if (width === 390) await page.screenshot({ path: path.join(SHOTS, `cc-${width}-static.png`), fullPage: true });
+    await context.close();
+  }
+
+  await browser.close();
+  server.close();
+  console.log(`\nScreenshots: ${SHOTS}`);
+  console.log(fail ? `\n${fail} check(s) FAILED` : '\nAll command center browser checks passed');
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

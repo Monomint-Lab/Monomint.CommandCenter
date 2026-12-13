@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "command-center/schemas/result.v1.json",
+  "title": "Result v1 — 에이전트가 Task 하나를 끝내거나 멈췄을 때 돌려주는 결과",
+  "description": "done 은 보드의 완료, needs_review 는 PR 검수, blocked 는 대기 칸으로 간다. 비밀·이메일·전화 금지.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["v", "taskId", "by", "status", "summary", "finishedAt"],
+  "properties": {
+    "v": { "const": 1 },
+    "taskId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{2,63}$" },
+    "by": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "status": { "enum": ["done", "blocked", "needs_review"] },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 300, "description": "쉬운 한국어 한두 문장" },
+    "pr": { "type": "string", "pattern": "^https://github\\.com/" },
+    "ci": { "enum": ["success", "failure", "pending", "none"] },
+    "notionLine": { "type": "string", "minLength": 1, "maxLength": 300, "description": "노션 기록에 붙일 한 줄(줄바꿈 없음)" },
+    "finishedAt": { "type": "string", "format": "date-time" }
+  }
+}

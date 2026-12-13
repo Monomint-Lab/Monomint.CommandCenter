@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "command-center/schemas/task.v1.json",
+  "title": "Task v1 — 지휘본부가 에이전트(웹 AI·CLI·봇)에게 넘기는 일 한 건",
+  "description": "비밀·이메일·전화 금지(들어 있으면 통째로 거절). 사람이 읽는 prompt: 한 줄로도 바꿀 수 있다. 검증 규칙의 원본은 orchestration.py 와 index.html 의 orch 구간이며 이 파일과 같아야 한다.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["v", "id", "from", "to", "title", "createdAt"],
+  "properties": {
+    "v": { "const": 1 },
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{2,63}$", "description": "예: t-20261213-0930-kq7m. 브릿지 파일 이름이 된다." },
+    "from": { "type": "string", "minLength": 1, "maxLength": 40, "description": "넘기는 쪽 에이전트 이름(보통 컨트롤 타워)" },
+    "to": { "type": "string", "minLength": 1, "maxLength": 40, "description": "받는 에이전트 이름(profile.agents[].name)" },
+    "repo": { "type": "string", "minLength": 1, "maxLength": 40, "description": "profile.github.repos[].key" },
+    "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "body": { "type": "string", "maxLength": 2000 },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "due": { "type": "string", "format": "date-time" },
+    "links": { "type": "array", "maxItems": 5, "items": { "type": "string", "pattern": "^https://" } }
+  }
+}

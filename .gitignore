@@ -1,0 +1,9 @@
+node_modules/
+__pycache__/
+_site/
+board.json
+command-center/cache.json
+command-center/*.tmp
+command-center/seed_data.py
+command-center/bridge/*
+!command-center/bridge/README.md
