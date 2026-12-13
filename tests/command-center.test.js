@@ -14,7 +14,7 @@ const readme = read('command-center/README.md');
 const changelog = read('CHANGELOG.md');
 const ci = read('.github/workflows/ci.yml');
 const rules = read('command-center/alerts.py');
-const VERSION = '3.5.2';
+const VERSION = '3.5.3';
 const profileText = read('command-center/profile.json');
 
 let failed = 0;
@@ -131,7 +131,7 @@ test('Pages workflow: board.json built from secrets, never committed, read-only'
   assert.ok(pg.includes('NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}') && pg.includes('GH_TOKEN: ${{ github.token }}'), 'tokens from secrets');
   assert.ok(pg.includes('python3 scripts/build_board.py --out _site/board.json'), 'build step');
   assert.ok(pg.includes('actions/upload-pages-artifact') && pg.includes('actions/deploy-pages'), 'deploy');
-  assert.ok(/cron: "\*\/30 \* \* \* \*"/.test(pg) && pg.includes('workflow_dispatch'), 'schedule');
+  assert.ok(/cron: "7,37 \* \* \* \*"/.test(pg) && pg.includes('workflow_dispatch'), 'schedule');
   assert.ok(pg.includes("github.event.repository.private == false"), 'scheduled runs skipped while private');
   assert.ok(/contents: read/.test(pg) && !/contents: write/.test(pg), 'no repo writes');
   assert.ok(!/echo[^\n]*NOTION_TOKEN|git (add|commit|push)/.test(pg), 'token not echoed, nothing committed');
