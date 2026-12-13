@@ -1,0 +1,79 @@
+# Changelog
+
+지휘본부(command center)는 2026-12-13 `Monomint-Lab/Monomint.Global`의 `command-center/` 폴더에서 이 전용 저장소로 옮겨 왔습니다. 3.5.0 이하 기록은 이관 전 그 저장소의 CHANGELOG에서 command-center 절만 그대로 가져왔습니다.
+
+## [command-center 3.5.1] - 2026-12-13
+### Added
+- Moved to its own repository `Monomint-Lab/Monomint.CommandCenter` (folder layout kept: `command-center/`, `tests/`), so the board can be deployed with GitHub Pages without exposing the Global repository.
+- Static mode for GitHub Pages: when the server API is missing (`api/load` fails), the page boots from `board.json` (`{ load, live }`) and keeps refreshing from it on the same 60-second timer. The server mode (`python3 app.py`) is unchanged.
+- `scripts/build_board.py`: builds `board.json` by running the same `/api/load` and `/api/live` code once, with GitHub through `gh` (GraphQL, partial data kept when a private repository can't be read) and the Notion log through the Notion API with the `NOTION_TOKEN` Actions secret (no `notion` CLI). Emails, phone numbers and token-like strings are masked before anything is written, and the token is never printed. Read-only.
+- `.github/workflows/pages.yml`: builds `board.json` and deploys the page on push to `main`, every 30 minutes and on manual runs; `board.json` is a build artifact only (not committed). Scheduled runs are skipped while the repository is private.
+- `<meta name="robots" content="noindex, nofollow">` and a site `robots.txt` that disallows everything.
+- Tests: `tests/build_board.py` (offline: masking, Notion request shape, board with/without token, Notion down, partial GraphQL), static checks for the static mode and the Pages workflow, and a browser check that boots from `board.json` with no server.
+
+## [command-center 3.5.0] - 2026-12-13
+### Added
+- Shared web-AI + CLI task format v1: `command-center/schemas/task.v1.json` and `result.v1.json` (no extra keys; no secrets, emails or phones), checked the same way by `command-center/orchestration.py` (server) and the `/* orch:start */ … /* orch:end */` block in the page.
+- Agent channels: `profile.agents[].channel = { kind: "web" | "cli" | "bot", url? }`, edited on the settings screen; a web channel needs an https address and no AI service is named in code.
+- Board panels "＋ 일 넘기기" and "결과 붙여넣기". Hand-off copies the task as a prompt and opens the agent's web AI in a new tab (web), or copies the Task JSON with the `bridge/inbox/<id>.task.json` name (cli/bot), or copies the plain instruction (no channel); nothing is typed or sent for the user. The task waits in 진행중 until a result arrives.
+- Paste-back accepts a Result JSON (fenced or with prose around it) or a `[완료]`/`[검수]`/`[막힘] 이름 · YYYY-MM-DD HH:MM · repo — summary` line, links it to the task by `task t-…` (or the agent's only open task), moves the card to 완료 / PR 검수 / 대기 and offers a one-line Notion draft to copy. Tasks and pasted results live only in this browser (`localStorage` `monomint.command.orch.v1`, 50 each).
+- Local bridge spec `command-center/bridge/README.md`: `inbox/` / `outbox/` / `done/` file queue, atomic rename, 64 KB limit, latest result per task, executor duties, and the browser-extension design (copy only). `/api/live` adds `results` (latest 50 valid results from `bridge/outbox/`, read-only) and `bridge` (`state`, `read`, `skipped`); `BRIDGE_DIR` sets the folder. Queue files are git-ignored.
+- Tests: `tests/command_center_orchestration.py` (11 tests: task/result rules, leaks, outbox reading, schema files match the code; added to CI); static checks run the page's orch block in `vm`; browser checks hand a task to a web AI, paste the answer back, refuse an email, and keep both after a reload at 390 and 1280 px.
+
+## [command-center 3.4.0] - 2026-12-13
+### Added
+- 📋 Board screen (new tab between home and work): everything in flight in four columns — 대기 · 진행중 · PR 검수 · 완료 — built only from data the page already has (Notion log lines, open PRs with draft/conflict/CI state, merges today, P0 alerts); no new API calls. Wait-tag lines and P0 alerts wait, `[착수]`/`[진행]` lines and draft, conflicting, failing or running PRs are in progress, green PRs wait for review, `[완료]` lines from the last 24 h and today's merges are done; duplicate Notion lines are shown once.
+- Easy Korean card titles: tags, names, dates, arrows and links are stripped and the conventional-commit prefix dropped; branch and PR number move to a grey second line. Cards link out only to `https://github.com/…`.
+- Filters 전체 · 내 확인 · 진행중 · 완료 (pinned above the tab bar on phones, 44 px) and project chips drawn from the profile's repos; both are kept in `sessionStorage` (`cc.board`). Columns stack on narrow screens and become a 4-column board at 1024 px with `data-wide`.
+- Home card 「지금 {decisionLabel} 확인 필요」 on top of the summary: counts only decision-tag lines (`notion.waitTags[0]`) and P0 alerts; one tap opens the board on 내 확인. With nothing to check it shrinks to "지금 확인할 것 없음".
+- Profile: `notion.decisionLabel` (MonoMint default "대표님", editable on the settings screen); the default profile reads 20 Notion lines for the board.
+- Tests: the board block is extracted and run in `vm` on sample data (column totals, mine count, easy titles, filters, dedupe, 24 h cut-off); board markup checks; browser checks for the board screen at 320/390/1280 px, the now-card tap and filter persistence.
+### Changed
+- The tab bar has four tabs (관제홈 · 보드 · 작업실 · 팀·설정); "작업실·PR" is now "작업실". Info line shows `v3.4.0`.
+
+## [command-center 3.3.0] - 2026-12-13
+### Added
+- `command-center/profile.json` (`schemaVersion: 1`) — the org, its repos, agents, Notion log page and tags, links, live apps, alert thresholds and brand now live in one file. The default file is MonoMint's; another org swaps this file and the board shows its own name, repos and team with no code change. `PROFILE_FILE` can point elsewhere.
+- Settings on the ⚙️ screen: org, brand (name, 2-letter mark, accent), language, time zone, GitHub owner, Notion page and tags, alert thresholds; add/remove repos; add/edit/remove agents. Edits are kept in this browser only (`localStorage` `monomint.command.profile.v1`); export downloads `profile.json` (refused if anything looks like a token, key, email or phone), import shows a preview (repos N · agents N) before it applies, an invalid file is refused with one line and the current profile stays, undo restores the previous profile once, and "배포 프로필로" drops the local copy.
+- Pluggable agents: one more entry in `agents[]` adds its mention chip and send links, home crew row, team card (live status summed over its repos, Notion mentions), repo owner chips, alert prompt target and a row in the new "순환 구조" list (agent → queue → repos → report → control tower).
+- Missing keys are filled from defaults with the line "일부 설정이 기본값입니다"; unknown keys are kept. The accent is applied only at 4.5:1 contrast; times follow the profile's time zone. UI strings sit in a `ko`/`en` table (Korean complete).
+- Tests: profile schema, no secrets in the profile or export path, no org names outside the default profile (grep), settings markup, agents drawn from `agents[]`; two whitelabel rule tests; browser checks for add → reload → export → bad import → re-import → Acme profile → undo → reset at 390 and 1280 px.
+### Changed
+- `index.html`, `app.py` and `alerts.py` hold no MonoMint, repo or teammate names: the page draws its chips, crew, repo cards, team, links and live apps from the profile; the server builds repo lists, owners and alert settings (control tower, decision tag, log name, bot logins) from it.
+- `/api/load` returns the normalized `profile`, `profile_filled` and `profile_error` (old fields kept for compatibility). The page falls back to `/api/load` when no `initialData` is injected.
+- `UPGRADE_SPEC.md` §8 adds the 09:02–09:12 requirements: the work board and easy UX (PR D), the control-tower loop, Play Store packaging (design only), pluggable agents, and the shared web-AI + CLI orchestration format (PR E).
+- Info line shows `v3.3.0`.
+
+## [command-center 3.2.0] - 2026-12-13
+### Added
+- `command-center/alerts.py` — one rules module (standard library only) that turns the `/api/live` data into an `alerts` list with no extra API calls. P0: failed CI (`FAILURE`/`ERROR`/`TIMED_OUT`), failed CI on an automation commit (`chore(inbox)`, auto-merge, `woong0327-debug`, `[bot]`), two or more failed commits on the same repo/branch within 24 h. P1: conflicting PR, PR open over 24 h with green CI, Notion `[Carpe.diem확인필요]`/`[꼬망확인필요]` lines older than 48 h. P2: PR behind main for 12 h+, no merge for 24 h+, and "관측 불가" (gh or Notion failure, cache over 30 min, cached repos) shown as degraded, never as an anomaly.
+- Every alert carries evidence (repo, branch, 7-char SHA, PR, CI run link, detection time in KST), a one-line `prompt: @agent [repo] …` recovery instruction addressed to the repo's owner, and a `[Carpe.diem확인필요] YYYY-MM-DD HH:MM · repo · reason` Notion draft line. Nothing is run, merged, re-run or filed.
+- 30-minute cooldown per (repo, branch, signal), kept in `cache.json` as `alerts_state`; a re-detection inside the window only raises the item's count.
+- Board: red/amber/grey banner with a "보기" button, a number badge on the ⚙️ tab (P0/P1 only), the fourth carousel slide, and an "이상 탐지" list on the ⚙️ screen with 지시문 복사 · 노션 1줄 복사 · 24시간 미루기 · 무시 (44 px taps). Ignore and snooze live only in `localStorage` (`monomint.command.alerts.v1`); an ignored item comes back when it is re-detected with new evidence; a button restores hidden items.
+- `tests/command_center_alerts.py` — 19 rule tests (signals, grades, prompt format, repeat window, cooldown, PR rules, Notion tags, degraded handling, output shape, bad input); added to CI.
+### Changed
+- `app.py` asks GraphQL for the commit SHA and author, the CI run link, PR `mergeable`/`mergeStateStatus` and the PR head commit's CI, and falls back to the v3.0 query when the extended one fails; the REST fallback also returns the SHA, author and run link. `/api/live` adds `alerts` and `alerts_summary`.
+- The board refreshes every 60 s while visible (was 120 s); the info line shows `v3.2.0`.
+
+## [command-center 3.1.0] - 2026-12-13
+### Added
+- Wide layout with a real meaning for `data-wide` (the Pickle in-app renderer giving a wide canvas): at 1024 px and up, `data-wide` pages get a 1180 px board with two columns — home splits into summary/carousel/composer | team/Notion log, and the work screen shows the repo list beside a sticky PR detail panel (pick a repo by click or Enter; filters move the pick to a shown repo). Without `data-wide` the board stays one column, 980 px at most. 880 px and below are unchanged.
+- Room for a fourth carousel slide (alerts) and a fourth dot, both hidden until the anomaly checks fill them; the carousel counts only shown slides.
+- `tests/command-center.test.js` — static checks (head tags, themes, breakpoints, `100dvh`, `data-wide` rules, layout markup, reduced motion, focus ring, clamped text, no external assets or trackers, textContent only, read-only routes, optional seed import, no secrets, not on the public site, versions, CI steps).
+- `tests/command-center.browser.js` — Playwright checks at 320 · 390 · 640 (1280 at 200% zoom) · 768 · 1024 · 1280 · 1600 px, light and dark, all three screens, on sample data: no horizontal scroll, tap targets ≥ 44 px, no console errors, wide vs plain layout, PR detail selection, reduced motion, keyboard reach and focus ring, focused input kept in view. Screenshots are uploaded as a CI artifact, never committed.
+### Changed
+- `100dvh` minimum height and no pull-to-refresh bounce; every pulse, spinner and transition stops under reduced motion; a 2 px mint focus ring on buttons, links, inputs, summaries and focusable cards.
+- The focused text field is scrolled into view when the on-screen keyboard opens (`visualViewport` resize).
+- Info line shows `v3.1.0`.
+
+## [command-center 3.0.0] - 2026-12-13
+### Added
+- `command-center/` — internal ops dashboard (MonoMint 지휘본부), carried over from the Pickle mini-app: `index.html` (single-file UI, `<html data-wide>`, light/dark, bottom tab bar) and `app.py` (read-only Flask API: `/api/load`, `/api/live`, `/api/health`, plus `GET /` for local preview). It reads the `Monomint-Lab` repositories through the `gh` CLI with a 6-second budget and falls back to `cache.json`, and reads the last 10 Notion `뮤즈 작업 기록` blocks through the `notion` CLI. No tokens, keys or user data; no merge, push or rerun.
+- `command-center/README.md` — what it is (internal, never listed on the public site), how to run it (`pip install flask`, `python3 app.py` → `http://127.0.0.1:8123/`), and the public-switch exposure warning.
+- `command-center/UPGRADE_SPEC.md` — v3 upgrade brief for 소피2: (1) pixel-safe layout on mobile / PC / Pickle in-app at 320·390·1280 px in light and dark, with a concrete meaning for `data-wide`; (2) autonomous anomaly detection (broken bot commit, failed CI, conflicting or stalled PR, overdue backlog) with warning badges and a one-click `prompt:` recovery line plus copy buttons, still read-only; (3) a multi-tenant profile (`profile.json`, settings add/edit, JSON import/export, whitelabel branding) that turns the board into a sellable template without a server. The spec also asks for a `tests/command-center.test.js` static check in the first upgrade PR.
+### Changed
+- `seed_data.py` is no longer shipped; `app.py` treats it as an optional dev snapshot and starts from an empty skeleton (first `/api/live` fills it) when missing.
+- `GET /` serves `index.html` from the same origin so the board can be previewed locally; the mini-app runtime still serves the page itself and proxies only `/api`.
+- `.gitignore` ignores `command-center/cache.json`, `.tmp` files and `__pycache__/`; `robots.txt` disallows `/command-center/`.
+### Notes
+- Public tools are untouched — versions stay 0.8.0, and `command-center/` is not linked from the home page, the sitemap or GA4/AdSense.

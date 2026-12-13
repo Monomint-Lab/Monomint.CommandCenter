@@ -1,0 +1,523 @@
+{
+  "schemaVersion": 1,
+  "profile": {
+    "id": "monomint",
+    "displayName": "MonoMint",
+    "brand": {
+      "name": "MonoMint",
+      "mark": "M",
+      "accent": "#00E5A8",
+      "locale": "ko",
+      "timezone": "Asia/Seoul",
+      "tagline": "MonoMint · Command Deck"
+    },
+    "github": {
+      "owner": "Monomint-Lab",
+      "repos": [
+        {
+          "key": "hub",
+          "name": "monomint-lab.github.io",
+          "short": "루트 허브",
+          "kind": "허브",
+          "owner": "꼬망",
+          "accent": "hub",
+          "blurb": "12종 카드 · 브릿지 · 약관 · 사이트맵",
+          "live": "https://monomint-lab.github.io/",
+          "abbr": "허브",
+          "note": "루트 허브 · 12종 카드 · 브릿지 · 약관",
+          "ask": "지휘본부에서 봤어. 루트 허브 오픈 PR 검수해서 CI 통과한 건 머지까지 해줘"
+        },
+        {
+          "key": "arcade",
+          "name": "Monomint.Web-Arcade",
+          "short": "게임 포털",
+          "kind": "게임",
+          "owner": "햄찌",
+          "accent": "game",
+          "blurb": "게임 4종 + 1초 결정기 · QA 게이트",
+          "live": "https://monomint-lab.github.io/Monomint.Web-Arcade/",
+          "abbr": "Web-Arcade",
+          "note": "게임 포털 · 게임 4종 + 1초 결정기",
+          "ask": "지휘본부에서 봤어. Web-Arcade 오픈 PR 검수·머지하고 라이브 QA까지 확인해줘"
+        },
+        {
+          "key": "services",
+          "name": "Monomint.Services",
+          "short": "도구함",
+          "kind": "도구",
+          "owner": "햄찌",
+          "accent": "tool",
+          "blurb": "한국어 도구 4종 (02·05·06·10)",
+          "live": "https://monomint-lab.github.io/Monomint.Services/",
+          "abbr": "Services",
+          "note": "도구함 · 한국어 도구 4종",
+          "ask": "지휘본부에서 봤어. Services 오픈 PR 검수·머지하고 라이브 QA까지 확인해줘"
+        },
+        {
+          "key": "tools",
+          "name": "Monomint.Tools",
+          "short": "구독 누수 진단기",
+          "kind": "독립",
+          "owner": "수박이",
+          "accent": "tool",
+          "blurb": "고정비·구독 누수 · .ics · CSV",
+          "live": "https://monomint-lab.github.io/Monomint.Tools/",
+          "abbr": "Tools",
+          "note": "고정비·구독 누수 진단기",
+          "ask": "지휘본부에서 봤어. Monomint.Tools 오픈 PR 검수해서 머지해줘"
+        },
+        {
+          "key": "reviewreply",
+          "name": "Monomint.ReviewReply",
+          "short": "독소조항 체크",
+          "kind": "독립",
+          "owner": "수박이",
+          "accent": "tool",
+          "blurb": "ClauseGuard v2 · 100점 게이지",
+          "live": "https://monomint-lab.github.io/Monomint.ReviewReply/",
+          "abbr": "ReviewReply",
+          "note": "계약서 독소조항 체크기 ClauseGuard",
+          "ask": "지휘본부에서 봤어. ReviewReply 오픈 PR 검수해서 머지해줘"
+        },
+        {
+          "key": "clipbrief",
+          "name": "Monomint.ClipBrief",
+          "short": "회의 비용 타이머",
+          "kind": "독립",
+          "owner": "수박이",
+          "accent": "tool",
+          "blurb": "회의 비용 · 내 진짜 시급",
+          "live": "https://monomint-lab.github.io/Monomint.ClipBrief/",
+          "abbr": "ClipBrief",
+          "note": "회의 비용 타이머 · 내 진짜 시급",
+          "ask": "지휘본부에서 봤어. ClipBrief 오픈 PR 검수해서 머지해줘"
+        },
+        {
+          "key": "studyquest",
+          "name": "Monomint.StudyQuest",
+          "short": "학습 퀘스트",
+          "kind": "신규",
+          "owner": "소피1",
+          "accent": "lab",
+          "blurb": "React+PWA · Supabase · 게이미피케이션",
+          "live": "",
+          "abbr": "StudyQuest",
+          "note": "학습 퀘스트 · React+PWA · Supabase",
+          "ask": "지휘본부에서 봤어. StudyQuest 오픈 PR 검수·머지하고 소피1 다음 미션 하나 정해줘"
+        },
+        {
+          "key": "global",
+          "name": "Monomint.Global",
+          "short": "글로벌 도구",
+          "kind": "신규",
+          "owner": "소피2",
+          "accent": "lab",
+          "blurb": "해외 프리랜서 세금·수당 계산기",
+          "live": "",
+          "abbr": "Global",
+          "note": "글로벌 도구 · 프리랜서 세금·수당",
+          "ask": "지휘본부에서 봤어. Monomint.Global 오픈 PR 검수해서 머지하고 다음 호 스펙 이어서 시켜줘"
+        },
+        {
+          "key": "mintdungeon",
+          "name": "Monomint.MintDungeon",
+          "short": "민트 던전",
+          "kind": "신규",
+          "owner": "소피3",
+          "accent": "lab",
+          "blurb": "장기 게임 프로젝트 Phase 1~2",
+          "live": "",
+          "abbr": "MintDungeon",
+          "note": "민트 던전 · 장기 게임 Phase 1~2",
+          "ask": "지휘본부에서 봤어. MintDungeon 오픈 PR 정리해서 머지하고 Phase 다음 단계 이어줘"
+        }
+      ]
+    },
+    "notion": {
+      "logPageId": "433e8ab3-314b-8104-8b55-c4bcd966a8d1",
+      "logName": "뮤즈 작업 기록",
+      "items": 20,
+      "waitTags": [
+        "Carpe.diem확인필요",
+        "꼬망확인필요"
+      ],
+      "decisionLabel": "대표님"
+    },
+    "agents": [
+      {
+        "id": "kkomang",
+        "emoji": "🫧",
+        "name": "꼬망",
+        "engine": "Pickle",
+        "role": "컨트롤타워 — 기획 · 검수 · 배포 · 통계",
+        "repos": [
+          "*"
+        ],
+        "home": "hub",
+        "state": "상시",
+        "chips": [
+          "전 저장소 머지·배포",
+          "토큰: 앱에서 확인"
+        ],
+        "mention": false,
+        "preset": "",
+        "ask": {
+          "label": "전체 PR 머지 지시",
+          "text": "지휘본부 보고 있어. 오픈 PR 전부 검수해서 CI 통과한 건 머지까지 끝내줘"
+        },
+        "queue": "notion",
+        "reportsTo": ""
+      },
+      {
+        "id": "sophie1",
+        "emoji": "🌸",
+        "name": "소피1",
+        "engine": "Claude Duet",
+        "role": "StudyQuest 전담 — 화면 · 진도 · 저장",
+        "repos": [
+          "studyquest"
+        ],
+        "home": "studyquest",
+        "state": "가동",
+        "chips": [
+          "StudyQuest",
+          "$500 · ~01/08"
+        ],
+        "mention": true,
+        "preset": "지휘본부에서 불렀어. StudyQuest 진행 상황 확인하고 다음 미션 하나만 정해서 착수해줘",
+        "ask": {
+          "label": "다음 미션 지시",
+          "text": "지휘본부에서 봤어. 소피1 StudyQuest 진행 상황 확인하고 다음 미션 하나만 지시해줘"
+        },
+        "queue": "notion",
+        "reportsTo": "kkomang"
+      },
+      {
+        "id": "sophie2",
+        "emoji": "🌸",
+        "name": "소피2",
+        "engine": "Claude Duet",
+        "role": "글로벌 도구 6~8호 제작",
+        "repos": [
+          "global"
+        ],
+        "home": "global",
+        "state": "가동",
+        "chips": [
+          "Monomint.Global",
+          "$500 · ~01/08"
+        ],
+        "mention": true,
+        "preset": "지휘본부에서 불렀어. Monomint.Global 오픈 PR 검수해서 머지하고 다음 호 스펙 이어서 진행해줘",
+        "ask": {
+          "label": "다음 호 지시",
+          "text": "지휘본부에서 봤어. 소피2한테 Global 다음 호 스펙 주고 PR 올리게 해줘"
+        },
+        "queue": "notion",
+        "reportsTo": "kkomang"
+      },
+      {
+        "id": "sophie3",
+        "emoji": "🌸",
+        "name": "소피3",
+        "engine": "Claude Duet",
+        "role": "MintDungeon Phase 2 진행",
+        "repos": [
+          "mintdungeon"
+        ],
+        "home": "mintdungeon",
+        "state": "가동",
+        "chips": [
+          "MintDungeon",
+          "$500 · ~01/08"
+        ],
+        "mention": true,
+        "preset": "지휘본부에서 불렀어. MintDungeon 남은 단계 확인하고 다음 Phase 진행해줘",
+        "ask": {
+          "label": "Phase 이어가기",
+          "text": "지휘본부에서 봤어. 소피3 MintDungeon 남은 단계 확인하고 하나 더 진행시켜줘"
+        },
+        "queue": "notion",
+        "reportsTo": "kkomang"
+      },
+      {
+        "id": "hamzzi",
+        "emoji": "🐹",
+        "name": "햄찌",
+        "engine": "Claude Code · 맥미니",
+        "role": "CI · QA 게이트 · 자동 머지 보조",
+        "repos": [
+          "arcade",
+          "services"
+        ],
+        "home": "arcade",
+        "state": "상시",
+        "chips": [
+          "Web-Arcade · Services",
+          "5시간/주간"
+        ],
+        "mention": true,
+        "preset": "지휘본부에서 불렀어. 무인 데몬 상태 확인해서 안 돌고 있으면 켜줘",
+        "ask": {
+          "label": "무인 데몬 켜기",
+          "text": "지휘본부에서 봤어. 햄찌 무인 데몬 상태 확인해서 안 돌고 있으면 켜줘"
+        },
+        "queue": "notion",
+        "reportsTo": "kkomang"
+      },
+      {
+        "id": "jjokko",
+        "emoji": "🎀",
+        "name": "쪼꼬",
+        "engine": "Meta Muse",
+        "role": "SNS 홍보 · 리서치 · 미션 PR",
+        "repos": [
+          "services"
+        ],
+        "home": "services",
+        "state": "상시",
+        "chips": [
+          "Services 미션",
+          "노션 브릿지"
+        ],
+        "mention": true,
+        "preset": "지휘본부에서 불렀어. 오늘 홍보 할 일 한 줄로 정해서 바로 착수해줘",
+        "ask": {
+          "label": "홍보 지시 다시",
+          "text": "지휘본부에서 봤어. 쪼꼬가 놀지 않게 오늘 홍보 할 일 한 줄로 다시 지시해줘"
+        },
+        "queue": "notion",
+        "reportsTo": "kkomang"
+      },
+      {
+        "id": "subaki",
+        "emoji": "🍉",
+        "name": "수박이",
+        "engine": "Telegram @monomint_bot",
+        "role": "24시간 자율 개선 · inbox 큐 30초 폴링",
+        "repos": [
+          "tools",
+          "reviewreply",
+          "clipbrief"
+        ],
+        "home": "tools",
+        "state": "상시",
+        "chips": [
+          "Tools · ReviewReply · ClipBrief",
+          "무정지"
+        ],
+        "mention": true,
+        "preset": "지휘본부에서 불렀어. 봇 상태 점검하고 inbox 큐에 밀린 작업 있으면 처리해줘",
+        "ask": {
+          "label": "봇 상태 점검",
+          "text": "지휘본부에서 봤어. 수박이 봇 상태 점검해서 inbox 큐에 밀린 작업 있으면 처리해줘"
+        },
+        "queue": "inbox",
+        "reportsTo": "kkomang"
+      },
+      {
+        "id": "ollama",
+        "emoji": "🦙",
+        "name": "올라마",
+        "engine": "Ollama qwen2.5-coder:7b",
+        "role": "맥미니 로컬 추론 · 봇 폴백",
+        "repos": [],
+        "home": "reviewreply",
+        "state": "상시",
+        "chips": [
+          "맥미니 16GB",
+          "무료"
+        ],
+        "mention": true,
+        "preset": "지휘본부에서 불렀어. 맥미니 로컬 모델 상태 확인해서 봇 폴백 살아있는지 봐줘",
+        "ask": {
+          "label": "로컬 모델 점검",
+          "text": "지휘본부에서 봤어. 올라마 모델이 돌아가는지 확인해서 봇 폴백 상태 알려줘"
+        },
+        "queue": "local",
+        "reportsTo": "kkomang"
+      }
+    ],
+    "prompts": {
+      "all": "지휘본부에서 불렀어. 지금 오픈 PR·CI·밀린 작업 정리해서 각자 다음 한 가지씩 착수해줘",
+      "quick": [
+        {
+          "label": "📝 보고 올리기",
+          "text": "지휘본부에서 봤어. 오늘 일별 진행 보고 지금 올려줘. 6하원칙·완성/미완 나눠서"
+        },
+        {
+          "label": "🔀 PR 일괄 머지",
+          "text": "지휘본부에서 봤어. 전 저장소 오픈 PR 일괄 검수해서 CI 통과한 건 머지까지 해줘"
+        }
+      ],
+      "oneShot": [
+        {
+          "label": "오늘 일별 보고 올리기",
+          "text": "지휘본부에서 봤어. 오늘 일별 진행 보고 지금 바로 올려줘. 6하원칙·완성/미완 나눠서"
+        },
+        {
+          "label": "저장소 9개 현황 요약",
+          "text": "지휘본부에서 봤어. 지금 저장소 9개 상태 요약해서 한 화면으로 보고해줘"
+        },
+        {
+          "label": "꼬망확인필요 답변",
+          "text": "지휘본부에서 봤어. 노션에 꼬망확인필요로 올라온 것부터 답변해줘"
+        },
+        {
+          "label": "사이트 일일 점검",
+          "text": "지휘본부에서 봤어. 사이트 일일 점검 390·320·1280 QA 지금 돌려줘"
+        },
+        {
+          "label": "소피 사용량·다음 미션",
+          "text": "지휘본부에서 봤어. 소피1·2·3 사용량과 다음 미션 정리해서 알려줘"
+        },
+        {
+          "label": "신규 앱 하나 기획",
+          "text": "지휘본부에서 봤어. 다음 신규 앱 하나 골라서 스펙까지 만들어줘"
+        }
+      ]
+    },
+    "liveApps": [
+      {
+        "name": "Orbit Merge",
+        "group": "게임",
+        "url": "https://monomint-lab.github.io/Monomint.Web-Arcade/apps/01-orbit-merge/"
+      },
+      {
+        "name": "5초 감각 챌린지",
+        "group": "게임",
+        "url": "https://monomint-lab.github.io/Monomint.Web-Arcade/apps/03-five-sec/"
+      },
+      {
+        "name": "순서 기억",
+        "group": "게임",
+        "url": "https://monomint-lab.github.io/Monomint.Web-Arcade/apps/07-sequence-memory/"
+      },
+      {
+        "name": "닷지 러시",
+        "group": "게임",
+        "url": "https://monomint-lab.github.io/Monomint.Web-Arcade/apps/08-dodge-rush/"
+      },
+      {
+        "name": "월급 실수령 비교",
+        "group": "도구",
+        "url": "https://monomint-lab.github.io/Monomint.Services/apps/02-salary-2027/"
+      },
+      {
+        "name": "1초 결정기",
+        "group": "도구",
+        "url": "https://monomint-lab.github.io/Monomint.Web-Arcade/apps/04-quick-decision/"
+      },
+      {
+        "name": "AI 프롬프트 조립기",
+        "group": "도구",
+        "url": "https://monomint-lab.github.io/Monomint.Services/apps/05-prompt-builder/"
+      },
+      {
+        "name": "시험지·퀴즈 생성기",
+        "group": "도구",
+        "url": "https://monomint-lab.github.io/Monomint.Services/apps/06-exam-maker/"
+      },
+      {
+        "name": "퇴직금·연차수당",
+        "group": "도구",
+        "url": "https://monomint-lab.github.io/Monomint.Services/apps/10-severance-leave/"
+      },
+      {
+        "name": "구독 누수 진단기",
+        "group": "도구",
+        "url": "https://monomint-lab.github.io/Monomint.Tools/"
+      },
+      {
+        "name": "독소조항 체크기",
+        "group": "도구",
+        "url": "https://monomint-lab.github.io/Monomint.ReviewReply/"
+      },
+      {
+        "name": "회의 비용 타이머",
+        "group": "도구",
+        "url": "https://monomint-lab.github.io/Monomint.ClipBrief/"
+      }
+    ],
+    "links": {
+      "notion": [
+        {
+          "title": "🧱 MonoMint HQ",
+          "note": "뿌리",
+          "url": "https://app.notion.com/p/MonoMint-HQ-431e8ab3314b813da911cf2105be4aa7",
+          "quick": "🧱 HQ"
+        },
+        {
+          "title": "📊 일별 진행 보고",
+          "note": "6하원칙",
+          "url": "https://app.notion.com/p/434e8ab3314b81c39db5e9ae1de600e9",
+          "quick": "📊 일별 보고"
+        },
+        {
+          "title": "📣 협업 브릿지",
+          "note": "미션",
+          "url": "https://app.notion.com/p/432e8ab3314b81aaae18d617925e2be3",
+          "quick": "📣 브릿지"
+        },
+        {
+          "title": "📋 뮤즈 작업 기록",
+          "note": "기록",
+          "url": "https://app.notion.com/p/433e8ab3314b81048b55c4bcd966a8d1"
+        },
+        {
+          "title": "🚀 4주 마스터 로드맵",
+          "note": "~01/08",
+          "url": "https://app.notion.com/p/MonoMint-4-1-8-434e8ab3314b8168b11dd3e360fa3f5f"
+        },
+        {
+          "title": "🔁 에이전트 인계서",
+          "note": "현황",
+          "url": "https://app.notion.com/p/431e8ab3314b8126a19ed855652fd601"
+        }
+      ],
+      "web": [
+        {
+          "title": "라이브 허브",
+          "note": "12종",
+          "url": "https://monomint-lab.github.io/",
+          "quick": "🌐 라이브 허브"
+        },
+        {
+          "title": "게임 포털",
+          "note": "게임 4종",
+          "url": "https://monomint-lab.github.io/Monomint.Web-Arcade/"
+        },
+        {
+          "title": "도구함",
+          "note": "도구 4종",
+          "url": "https://monomint-lab.github.io/Monomint.Services/"
+        },
+        {
+          "title": "뮤즈 브릿지",
+          "note": "쪼꼬용",
+          "url": "https://monomint-lab.github.io/muse-bridge.html"
+        },
+        {
+          "title": "소스 색인",
+          "note": "공용",
+          "url": "https://monomint-lab.github.io/sources-index.md"
+        },
+        {
+          "title": "GitHub 조직",
+          "note": "9 저장소",
+          "url": "https://github.com/Monomint-Lab"
+        }
+      ]
+    },
+    "alerts": {
+      "ciFailP0": true,
+      "prStaleHours": 24,
+      "waitTagHours": 48,
+      "cooldownMin": 30,
+      "refreshSec": 60,
+      "botLogins": [
+        "woong0327-debug"
+      ]
+    }
+  }
+}

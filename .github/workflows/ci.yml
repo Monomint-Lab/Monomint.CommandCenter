@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Command center static tests
+        run: node tests/command-center.test.js
+
+      - name: Command center alert rules tests (Python, stdlib only)
+        run: python3 tests/command_center_alerts.py
+
+      - name: Command center orchestration format tests (Python, stdlib only)
+        run: python3 tests/command_center_orchestration.py
+
+      - name: board.json builder tests (offline)
+        run: |
+          python3 -m pip install --quiet "flask>=3,<4"
+          python3 tests/build_board.py
+
+      - name: Install Playwright (Chromium)
+        run: |
+          npm i --no-save --no-package-lock playwright@1.66.0
+          npx playwright install --with-deps chromium
+
+      - name: Command center browser QA (320–1600 px, light / dark, static board.json)
+        run: node tests/command-center.browser.js
+        env:
+          CC_SHOTS: ${{ runner.temp }}/cc-shots
+
+      - name: Upload command center screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: command-center-screenshots
+          path: ${{ runner.temp }}/cc-shots
+          if-no-files-found: ignore
