@@ -40,7 +40,7 @@ bridge/                 ← 기본 위치: DATA_DIR/bridge (BRIDGE_DIR 환경변
 | Result `status` | 보드 칸 | 카드 상태 |
 | --- | --- | --- |
 | `done` | 완료 | 끝남 |
-| `needs_review` | PR 검수 | 검수 기다리는 중 |
+| `needs_review` | 내 확인 대기 | 확인 기다리는 중 |
 | `blocked` | 대기 | 막힘 — 확인 필요 |
 
 결과가 아직 없는 Task(화면에서 넘긴 것)는 **진행중** 칸에 "넘김 — 결과 기다리는 중"으로 남고, 같은 `taskId`의 결과가

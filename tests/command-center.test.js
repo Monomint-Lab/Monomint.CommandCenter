@@ -14,7 +14,7 @@ const readme = read('command-center/README.md');
 const changelog = read('CHANGELOG.md');
 const ci = read('.github/workflows/ci.yml');
 const rules = read('command-center/alerts.py');
-const VERSION = '3.5.2';
+const VERSION = '3.6.0';
 const profileText = read('command-center/profile.json');
 
 let failed = 0;
@@ -48,11 +48,64 @@ test('data-wide has a meaning: 1180px two columns with it, 980px one column with
   assert.ok(readme.includes('data-wide') && /1180px/.test(readme) && /980px/.test(readme), 'README explains data-wide');
 });
 
-test('home is split into summary column and team/log column; work has a PR detail panel', () => {
-  assert.ok(/<div class="home-grid">\s*<div class="col-a">\s*<button class="now[^"]*" id="nowCard"[\s\S]*?<\/button>\s*<div class="carousel" id="carousel"/.test(html));
-  assert.ok(/<div class="col-b">\s*<section class="sec">[\s\S]*?id="crewGrid"[\s\S]*?id="homeLog"/.test(html));
-  assert.ok(/<div class="work-grid">\s*<div class="repo-list" id="repoList">/.test(html));
-  assert.ok(/<aside class="card work-aside" id="workAside" aria-label="PR 상세" aria-live="polite">/.test(html));
+test('home is split into office + summary column and my-review/one-line-order column; work has a detail panel', () => {
+  assert.ok(/<div class="home-grid">\s*<div class="col-a">\s*<section class="card office" id="office"[\s\S]*?id="officeFloor"[\s\S]*?<div class="carousel" id="carousel"/.test(html), 'office on top, then the summary carousel');
+  assert.ok(/<div class="col-b">\s*<section class="sec mine-sec">[\s\S]*?id="nowCard"[\s\S]*?id="mineList"[\s\S]*?id="composer"[\s\S]*?id="homeLog"/.test(html), 'my review, then the one-line order, then Notion');
+  assert.ok(/<div class="work-grid">\s*<div class="repo-list" id="repoList" data-view="list">/.test(html));
+  assert.ok(/<aside class="card work-aside" id="workAside" aria-label="프로젝트 상세" aria-live="polite">/.test(html));
+});
+
+test('4 tabs: 오늘 할 일 / 프로젝트 / 작업 흐름 / 알림·설정; desktop sidebar; room at the bottom', () => {
+  const tabs = [...html.matchAll(/<button class="tb" id="tb-(\w+)"[\s\S]*?<span class="tl"[^>]*>([^<]+)<\/span>/g)].map((m) => m[1] + ':' + m[2]);
+  assert.deepStrictEqual(tabs, ['home:오늘 할 일', 'work:프로젝트', 'board:작업 흐름', 'crew:알림·설정']);
+  const desk = (css.match(/@media \(min-width:880px\)\{([\s\S]*?)\n  \}/) || [])[1] || '';
+  assert.ok(/\.tabbar\{[^}]*top:0;bottom:0;width:200px/.test(desk), 'left sidebar from 880px');
+  assert.ok(/body\{[^}]*padding:0 0 [^}]*200px/.test(desk), 'content moves right of the sidebar');
+  assert.ok(/\.screen\{[^}]*padding-bottom:calc\([^)]*env\(safe-area-inset-bottom\)/.test(css), 'every tab keeps room above the bottom bar');
+  assert.ok(/\.mentions\{display:flex;flex-wrap:wrap/.test(css), '@agent chips wrap');
+});
+
+test('easy Korean: old jargon is gone from what people read', () => {
+  const body = html.replace(/<script>[\s\S]*?<\/script>/, '').replace(/<style>[\s\S]*?<\/style>/, '');
+  for (const w of ['>REPOS<', '>LIVE<', '>SYNC<', 'PR 검수', '진행중</', '관측 불가', '이상 탐지']) assert.ok(!body.includes(w), 'markup still says ' + w);
+  for (const w of ['전체 프로젝트', '운영 중 서비스', '승인 대기', '자동 점검', '마지막 확인', '바로 반영 가능', '내 확인 대기', '열려 있는 작업', '확인 필요']) assert.ok(body.includes(w), 'markup says ' + w);
+  for (const w of ['"이상 " + act.length', '"P0 " + p0', '"오픈 PR "', '"머지 대기 PR 없음"', '"CI 초록 "']) assert.ok(!js.includes(w), 'script still says ' + w);
+  assert.ok(js.includes('badge.textContent = String(vis.length)'), 'tab badge = number of items in the list');
+  assert.ok(js.includes('"확인 필요 " + vis.length + "건 — "'), 'banner counts the same list');
+  assert.ok(/label: "연결 끊김"/.test(js) && /label: "긴급"/.test(js), 'levels in plain words');
+});
+
+test('today: mini office with working / resting / needs-check counters', () => {
+  for (const k of ['work', 'rest', 'need']) assert.ok(html.includes(`data-oc="${k}"`), 'counter ' + k);
+  assert.ok(/\.office\{[^}]*max-height:190px/.test(css), 'office stays small');
+  assert.ok(js.includes('function renderOffice(items)') && js.includes('"⌨️ 일하는 중"') && js.includes('"☕ 노는 중"'));
+  assert.ok(js.includes('goMine(b.getAttribute("data-repo")'), 'a character with items opens my review');
+});
+
+test('flow: stacked bars per project with a yellow sticky note (hover, tap toggles)', () => {
+  assert.ok(js.includes('function renderFlowChart(items)') && js.includes('function openNote(key, pinned)'));
+  assert.ok(/\.sticky-note\{[^}]*position:absolute/.test(css) && /#FFF3A8/i.test(css), 'yellow note');
+  for (const s of ['wait', 'doing', 'review', 'done']) assert.ok(css.includes('.s-' + s + '{'), 'segment ' + s);
+  assert.ok(js.includes('"막힌 이유"') && js.includes('data-fc-board'), 'note shows why it is stuck and a shortcut');
+  assert.ok(js.includes('ev.key === "Escape" && fcOpenKey'), 'Escape closes the note');
+});
+
+test('projects: groups, one-line rows, search, field filter, favourites, card toggle, sticky panel', () => {
+  for (const g of ['act" open', 'doing" open', 'ok"><summary']) assert.ok(html.includes('class="pgroup" data-group="' + g), 'group ' + g);
+  for (const id of ['pjSearch', 'pjFields', 'pjFav', 'pjCount']) assert.ok(html.includes(`id="${id}"`), id);
+  assert.ok(html.includes('data-view="list"') && html.includes('data-view="card"'), 'list / card toggle');
+  assert.ok(js.includes('function applyProjects()') && js.includes('function repoGroup(r, alertRepos)'));
+  assert.ok(js.includes('"monomint.command.fav.v1"') && js.includes('sessionStorage.setItem("cc.pview"'));
+  assert.ok(/\.work-aside\{[^}]*position:sticky|html\[data-wide\] \.work-aside\{[^}]*position:sticky/.test(css), 'detail panel is sticky');
+});
+
+test('settings: basic / team / projects, advanced profile.json folded away', () => {
+  assert.ok(/① 기본 설정[\s\S]*② 팀원 관리[\s\S]*③ 프로젝트 관리[\s\S]*<details class="card adv" id="setAdvanced">/.test(html));
+  assert.ok(/id="setAdvanced"[\s\S]*id="setExport"[\s\S]*id="setImportBtn"/.test(html), 'export / import inside advanced');
+  assert.ok(js.includes('"data-set": "repo-edit"') && js.includes('act === "repo-edit"'), 'project edit button');
+  const prof = JSON.parse(profileText);
+  const kk = prof.profile.agents.filter((a) => a.name === '꼬망')[0];
+  assert.ok(kk && /비서/.test(kk.role) && /전달/.test(kk.role), '꼬망 = 비서·전달자');
 });
 
 test('carousel has room for a fourth (alerts) slide, hidden until it has content', () => {
@@ -225,9 +278,10 @@ test('settings: profile editor, localStorage v1, import preview, undo, reset, fi
 });
 
 test('pluggable agents: chips, crew, team, flow and send links are drawn from agents[]', () => {
-  for (const id of ['mentions', 'crewGrid', 'teamGrid', 'flowList', 'repoList', 'oneShot', 'notionLinks', 'webLinks', 'liveList']) {
+  for (const id of ['mentions', 'officeFloor', 'teamGrid', 'flowList', 'oneShot', 'notionLinks', 'webLinks', 'liveList']) {
     assert.ok(new RegExp(`id="${id}"[^>]*>\\s*</div>`).test(html), id + ' starts empty');
   }
+  for (const g of ['act', 'doing', 'ok']) assert.ok(html.includes(`<div class="plist" data-glist="${g}"></div>`), 'project group ' + g + ' starts empty');
   assert.ok(!/class="mchip"|class="crew"|class="member"|<article class="repo"/.test(html), 'no hard-coded cards');
   assert.ok(js.includes('function renderShell()') && js.includes('function agents()') && js.includes('function controller()'));
   assert.ok(/"prompt:@" \+ x\.name \+ " " \+ pair\[1\]/.test(js), 'send links built per agent');
@@ -238,7 +292,7 @@ const boardSrc = (js.match(/\/\* board:start[^\n]*\n([\s\S]*?)\/\* board:end \*\
 function boardLib() {
   const ctx = {};
   vm.createContext(ctx);
-  vm.runInContext(boardSrc + '\nthis.boardItems = boardItems; this.boardFilter = boardFilter; this.BOARD_COLS = BOARD_COLS; this.boardEasy = boardEasy;', ctx);
+  vm.runInContext(boardSrc + '\nthis.boardItems = boardItems; this.boardFilter = boardFilter; this.BOARD_COLS = BOARD_COLS; this.boardEasy = boardEasy; this.boardUiCol = boardUiCol; this.boardView = boardView; this.boardTally = boardTally;', ctx);
   return ctx;
 }
 const BCFG = {
@@ -288,6 +342,13 @@ test('board: pure classifier puts every source into 대기 / 진행중 / PR검�
   assert.strictEqual(b.boardFilter(items, 'all', 'api').every((x) => x.repo === 'api'), true);
   assert.ok(b.boardFilter(items, 'all', 'api').length >= 2, 'Ann lines land on her repo');
   assert.strictEqual(b.boardItems([], [], [], BCFG).length, 0, 'empty input, empty board');
+  // 화면 기준: 내 결정(mine)은 「내 확인 대기」 칸으로 간다.
+  assert.strictEqual(b.boardView(items, 'mine', '').length, 3, 'green PR + decision line + P0 alert wait for me');
+  assert.ok(b.boardView(items, 'mine', '').every((x) => b.boardUiCol(x) === 'review'));
+  assert.strictEqual(b.boardView(items, 'doing', '').length, items.length - 2, 'open work = everything not done');
+  const tl = b.boardTally(items);
+  assert.deepStrictEqual([tl.wait, tl.doing, tl.review, tl.done, tl.total], [1, 5, 3, 2, items.length]);
+  assert.ok(items.some((x) => x.state === '자동 점검 통과 — 확인 기다리는 중'), 'plain words for the green PR');
 });
 
 test('board UI: 4th tab, 4 columns, filters, project chips, home 「지금 확인 필요」 card', () => {
@@ -297,7 +358,7 @@ test('board UI: 4th tab, 4 columns, filters, project chips, home 「지금 확�
   for (const c of ['wait', 'doing', 'review', 'done']) assert.ok(html.includes(`class="bcol" data-col="${c}"`), 'column ' + c);
   for (const m of ['all', 'mine', 'doing', 'done']) assert.ok(html.includes(`class="bchip" type="button" data-m="${m}"`), 'filter ' + m);
   assert.ok(html.includes('id="boardProjects"'));
-  assert.ok(/<div class="col-a">\s*<button class="now zero" id="nowCard"/.test(html), 'now card on top of home');
+  assert.ok(/<button class="now zero" id="nowCard" type="button" data-goto-board="mine">/.test(html), 'my review card on home');
   assert.ok(/\.bchip\{min-height:44px/.test(css) && /\.pchip\{[^}]*min-height:44px/.test(css) && /\.bopen\{[^}]*min-height:44px/.test(css), '44px targets');
   assert.ok(/html\[data-wide\] \.board\{grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/.test(css), '4 columns on wide');
   assert.ok(/@media \(max-width:879px\)\{\s*#boardFilters\{position:fixed/.test(css), 'filters stick above the tab bar on phones');
