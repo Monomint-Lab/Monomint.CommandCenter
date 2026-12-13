@@ -75,7 +75,13 @@ def notion_blocks(page_id: str, token: str, limit: int, opener=None):
     try:
         with opener(req, timeout=NOTION_TIMEOUT) as res:
             body = json.loads(res.read().decode("utf-8"))
-    except (urllib.error.URLError, OSError, ValueError):
+    except urllib.error.HTTPError as e:
+        # 원인 진단용 1줄(상태 코드만, 토큰·본문 출력 없음). 404 = 통합이 페이지에 연결되지 않음, 401 = 토큰 무효.
+        hint = {401: "토큰 무효", 403: "권한 없음", 404: "통합이 페이지에 연결되지 않음"}.get(e.code, "")
+        print("노션 API 실패: HTTP %d %s" % (e.code, hint), file=sys.stderr)
+        return None
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        print("노션 API 실패: %s" % type(e).__name__, file=sys.stderr)
         return None
     results = body.get("results") if isinstance(body, dict) else None
     return results if isinstance(results, list) else None
@@ -171,6 +177,8 @@ def main(argv=None) -> int:
     ap.add_argument("--out", default=os.path.join(ROOT, "_site", "board.json"))
     args = ap.parse_args(argv)
     token = os.environ.get("NOTION_TOKEN", "").strip()
+    if not token:
+        print("노션 시크릿 없음 — 노션 칸은 비워 둡니다", file=sys.stderr)
     board = build(token)
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as fh:
