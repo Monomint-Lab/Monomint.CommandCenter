@@ -180,7 +180,25 @@ test('static mode: no server -> board.json { load, live }', () => {
   const vm = require('vm'); const ctx = {}; vm.runInNewContext(block.replace(/^\/\*[\s\S]*?\*\//, ''), ctx);
   assert.ok(ctx.staticHost('monomint-lab.github.io') && ctx.staticHost('x.pages.dev'), 'Pages hosts read board.json first (no api/load 404)');
   assert.ok(!ctx.staticHost('localhost') && !ctx.staticHost('127.0.0.1') && !ctx.staticHost('github.io.evil.com'), 'local server keeps api/load first');
-  assert.ok(/if \(staticHost\(location\.hostname\)\)/.test(js), 'boot order switch');
+  assert.ok(/if \(staticHost\(location\.hostname\) && !API\)/.test(js), 'boot order switch');
+});
+
+test('module 4: optional Worker API from <meta name="cc-api">, https only, board.json fallback', () => {
+  assert.ok(html.includes('<meta name="cc-api" content="">'), 'meta present and empty (no account yet)');
+  const block = (js.match(/\/\* static:start[\s\S]*?static:end \*\//) || [''])[0];
+  const vm = require('vm'); const ctx = { document: { querySelector: () => null } };
+  vm.runInNewContext(block.replace(/^\/\*[\s\S]*?\*\//, ''), ctx);
+  assert.strictEqual(ctx.apiBase(''), ''); assert.strictEqual(ctx.apiBase(null), '');
+  assert.strictEqual(ctx.apiBase('https://cc.acme.workers.dev'), 'https://cc.acme.workers.dev/');
+  assert.strictEqual(ctx.apiBase(' https://api.example.com/cc/ '), 'https://api.example.com/cc/');
+  ['http://cc.acme.workers.dev', 'javascript:alert(1)', '//evil.com', 'https://a.com/../x', 'https://a.com/?q=1', 'https://user@a.com/'].forEach((v) =>
+    assert.strictEqual(ctx.apiBase(v), '', v));
+  assert.strictEqual(ctx.liveUrl(), 'api/live', 'no meta -> same-origin api/live as before');
+  assert.ok(js.includes('fetch(API + "api/load", jsonOpts)'), 'boot asks the Worker when set');
+  assert.ok(/if \(!ok\) return bootStatic\(\);/.test(js), 'Worker 503 (no snapshot yet) still falls back to board.json');
+  const ci = read('.github/workflows/ci.yml');
+  assert.ok(ci.includes('node tests/worker.test.mjs'), 'worker tests run in CI');
+  assert.ok(!/database_id = "[^"]+"/.test(read('worker/wrangler.toml')), 'no D1 id committed before [확인]');
 });
 
 test('Pages workflow: board.json built from secrets, never committed, read-only', () => {
