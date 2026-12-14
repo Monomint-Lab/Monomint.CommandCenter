@@ -5,6 +5,9 @@
 ## [command-center 3.6.2] - 2026-12-14
 ### Fixed
 - On GitHub Pages and Cloudflare Pages hosts (`*.github.io`, `*.pages.dev`) the page now reads `board.json` first and only tries `api/load` when `board.json` is missing, so the live page no longer leaves an `api/load` 404 in the console (12-14 라이브 점검 P1). Local and server runs (`python3 app.py`) still ask `api/load` first. First step of the 통합 개편 (Cloudflare Workers/D1 comes later, after account setup).
+## [command-center 3.6.1] - 2026-12-14
+### Changed
+- Team roles in `profile.json` follow the 12-14 08:47 team sheet: 🍫 쪼꼬 is the work distributor (매시 05분 배분, chip 「업무 배분」), and each member's role line carries their slot in the one-hour cycle — 꼬망 상단 25줄 정리 56~59분 · 쪼꼬 배분 05분 · 올라마 아카이브 이동 05분 · 소피1·2·3·수박이 착수·제작 15분 · 햄찌 QA·머지·수박이 큐 중계 40분. 꼬망 stays 비서·전달자 (no planning, development, merge or distribution). Data only; no code change.
 
 ## [command-center 3.6.0] - 2026-12-14
 ### Changed
