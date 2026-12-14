@@ -149,7 +149,8 @@ function audit(tap) {
       const { context, page, errors } = await open({ width, scheme });
       for (const screen of SCREENS) {
         await show(page, screen);
-        if (screen === 'work') await page.$$eval('#repoList details.prs', (ds) => ds.forEach((d) => { d.open = true; }));
+        // 프로젝트: 접힌 그룹·한 줄 카드·승인 대기 목록까지 모두 펼쳐서 검사한다.
+        if (screen === 'work') await page.evaluate(() => { document.querySelectorAll('#repoList details').forEach((d) => { d.open = true; }); document.querySelectorAll('#repoList .repo').forEach((c) => c.classList.add('open')); });
         const a = await page.evaluate(audit, TAP);
         const tag = `${width}px ${scheme} ${screen}`;
         check(`${tag} no horizontal scroll`, a.scrollWidth <= a.vw && a.overflow.length === 0, `scrollWidth ${a.scrollWidth} > ${a.vw}; ${a.overflow.slice(0, 5).join(' | ')}`);
@@ -168,7 +169,11 @@ function audit(tap) {
       const r = (s) => document.querySelector(s).getBoundingClientRect();
       return { app: r('.app').width, a: r('.col-a').left, b: r('.col-b').left, bTop: r('.col-b').top, aTop: r('.col-a').top };
     });
-    check('1280 data-wide: .app ≤ 1180px', L.app <= 1180 && L.app > 1100, String(L.app));
+    check('1280 data-wide: .app ≤ 1180px beside the 200px sidebar', L.app <= 1180 && L.app >= 1000, String(L.app));
+    const SB = await page.evaluate(() => { const t = document.querySelector('.tabbar').getBoundingClientRect(), a = document.querySelector('.app').getBoundingClientRect();
+      return { left: t.left, top: t.top, w: t.width, h: t.height, vh: window.innerHeight, appLeft: a.left, tabs: [...document.querySelectorAll('.tb .tl')].map((x) => x.textContent) }; });
+    check('1280: tab bar is a fixed left sidebar that never covers the content', SB.left === 0 && SB.top === 0 && SB.w === 200 && SB.h >= SB.vh - 1 && SB.appLeft >= 200 &&
+      SB.tabs.join() === '오늘 할 일,프로젝트,작업 흐름,알림·설정', JSON.stringify(SB));
     check('1280 data-wide: home in two columns', L.b > L.a + 300 && Math.abs(L.bTop - L.aTop) < 2, JSON.stringify(L));
     await show(page, 'work');
     const W = await page.evaluate(() => {
@@ -179,16 +184,25 @@ function audit(tap) {
     });
     check('1280 data-wide: work shows the PR detail beside the list', W.asideShown && W.asideLeft >= W.listRight, JSON.stringify(W));
     check('1280 data-wide: first repo with PRs is selected', W.title === 'monomint-lab.github.io' && W.prs === 2 && W.current === 1, JSON.stringify(W));
-    await page.click('#repoList .repo[data-key="services"] h3');
-    check('1280 data-wide: picking a repo updates the detail', (await page.textContent('#workAside h3')) === 'Monomint.Services' && /CI FAIL/.test(await page.textContent('#workAside')));
-    await page.focus('#repoList .repo[data-key="global"]');
+    const G = await page.evaluate(() => ['act', 'doing', 'ok'].map((g) => g + ':' + [...document.querySelectorAll(`#repoList .plist[data-glist="${g}"] .repo`)].map((c) => c.dataset.key).join(',')));
+    check('1280: projects are grouped by state (조치 필요 · 작업 중 · 정상 운영)', /^act:.*services/.test(G[0]) && /global/.test(G[0]) && /^doing:hub/.test(G[1]), JSON.stringify(G));
+    await page.click('#repoList .repo[data-key="services"] .pline');
+    check('1280 data-wide: picking a project updates the detail', (await page.textContent('#workAside h3')) === 'Monomint.Services' && /자동 점검 실패/.test(await page.textContent('#workAside')));
+    await page.focus('#repoList .repo[data-key="global"] .pline');
     await page.keyboard.press('Enter');
-    check('1280 data-wide: Enter on a focused repo selects it', (await page.textContent('#workAside h3')) === 'Monomint.Global');
-    await page.click('.fchip[data-f="private"]');
-    check('1280 data-wide: filter keeps the detail on a shown repo', (await page.textContent('#workAside h3')) === 'Monomint.Global');
-    await page.click('.fchip[data-f="pr"]');
+    check('1280 data-wide: Enter on a focused row selects it', (await page.textContent('#workAside h3')) === 'Monomint.Global');
+    await page.fill('#pjSearch', 'Global');
+    check('1280 data-wide: search keeps the detail on a shown project', (await page.textContent('#workAside h3')) === 'Monomint.Global');
+    await page.fill('#pjSearch', 'Tools');
     const afterFilter = await page.textContent('#workAside h3');
-    check('1280 data-wide: filter moves the detail off a hidden repo', afterFilter !== 'Monomint.Global' && /monomint-lab\.github\.io|Monomint\.Tools|Monomint\.StudyQuest/.test(afterFilter), afterFilter);
+    check('1280 data-wide: search moves the detail off a hidden project', afterFilter !== 'Monomint.Global' && /Monomint\.Tools/.test(afterFilter), afterFilter);
+    await page.fill('#pjSearch', '');
+    await page.click('#repoList .repo[data-key="tools"] .pstar');
+    const F = await page.evaluate(() => ({ star: document.querySelector('.repo[data-key="tools"] .pstar').getAttribute('aria-pressed'), store: localStorage.getItem('monomint.command.fav.v1') }));
+    check('1280: a star keeps a favourite in localStorage', F.star === 'true' && /tools/.test(F.store), JSON.stringify(F));
+    await page.click('.vtoggle .fchip[data-view="card"]');
+    check('1280: card view toggle', (await page.getAttribute('#repoList', 'data-view')) === 'card');
+    await page.click('.vtoggle .fchip[data-view="list"]');
     await context.close();
   }
   {
@@ -199,9 +213,11 @@ function audit(tap) {
     });
     check('1280 without data-wide: .app ≤ 980px, one column', !L.wideAttr && L.app <= 980 && L.app > 900 && Math.abs(L.a - L.b) < 2, JSON.stringify(L));
     await show(page, 'work');
-    check('1280 without data-wide: no PR detail panel, PR lists stay in the cards',
-      await page.evaluate(() => getComputedStyle(document.querySelector('#workAside')).display === 'none' && getComputedStyle(document.querySelector('#repoList details.prs')).display !== 'none'));
-    check('1280 without data-wide: repo cards are not buttons', await page.evaluate(() => !document.querySelector('#repoList .repo[role]')));
+    await page.click('#repoList .repo[data-key="hub"] .pline');
+    check('1280 without data-wide: no detail panel, a row opens in place with its waiting list',
+      await page.evaluate(() => getComputedStyle(document.querySelector('#workAside')).display === 'none' && document.querySelector('.repo[data-key="hub"] .pline').getAttribute('aria-expanded') === 'true' &&
+        getComputedStyle(document.querySelector('.repo[data-key="hub"] .pbody')).display !== 'none' && getComputedStyle(document.querySelector('.repo[data-key="hub"] details.prs')).display !== 'none'));
+    check('1280 without data-wide: project cards are not buttons', await page.evaluate(() => !document.querySelector('#repoList .repo[role]')));
     await context.close();
   }
   {
@@ -218,15 +234,17 @@ function audit(tap) {
       big: document.querySelector('#c4big').textContent, badge: document.querySelector('#alertBadge').hidden ? '' : document.querySelector('#alertBadge').textContent,
       label: document.querySelector('#tb-crew').getAttribute('aria-label'), warn: document.querySelector('#warn').className, go: !!document.querySelector('#warn .wgo'),
       sw: document.documentElement.scrollWidth <= document.documentElement.clientWidth }));
-    check(`${width}: alerts make slide 4 and a 4th dot`, M.n === '4' && M.dots === 4 && M.big === '2', JSON.stringify(M));
-    check(`${width}: ⚙️ badge counts P0+P1 only, red banner with a button`, M.badge === '2' && /확인 필요 2건/.test(M.label) && /\bon\b/.test(M.warn) && /\bp0\b/.test(M.warn) && M.go, JSON.stringify(M));
+    check(`${width}: alerts make slide 4 and a 4th dot`, M.n === '4' && M.dots === 4 && M.big === '3', JSON.stringify(M));
+    check(`${width}: 🔔 badge = number of items in the list, red banner with a button`, M.badge === '3' && /확인 필요 3건/.test(M.label) && /\bon\b/.test(M.warn) && /\bp0\b/.test(M.warn) && M.go, JSON.stringify(M));
     check(`${width}: alerts add no horizontal scroll`, M.sw);
     await page.click('#warn .wgo');
     await page.waitForSelector('#screen-crew:not([hidden])');
     const items = await page.$$eval('#alertList .al', (els) => els.map((e) => ({ id: e.getAttribute('data-id'), cls: e.className,
       prompt: (e.querySelector('.al-p') || {}).textContent || '', btns: [...e.querySelectorAll('button')].map((b) => b.getAttribute('data-act')),
       h: Math.min(...[...e.querySelectorAll('button, a')].map((b) => b.getBoundingClientRect().height)) })));
-    check(`${width}: banner button opens the list with 3 items in P0 → P2 order`, items.length === 3 && /p0/.test(items[0].cls) && /p1/.test(items[1].cls) && /p2/.test(items[2].cls), JSON.stringify(items.map((i) => i.cls)));
+    check(`${width}: banner button opens the list with 3 items in 긴급 → 확인 필요 → 연결 끊김 order`, items.length === 3 && /p0/.test(items[0].cls) && /p1/.test(items[1].cls) && /p2/.test(items[2].cls), JSON.stringify(items.map((i) => i.cls)));
+    const lv = await page.$$eval('#alertList .al .lv', (e) => e.map((x) => x.textContent));
+    check(`${width}: levels read 긴급 / 확인 필요 / 연결 끊김`, lv.join() === '긴급,확인 필요,연결 끊김', lv.join());
     check(`${width}: prompt lines start with prompt: and carry repo, SHA and run link`, /^prompt: @햄찌 \[Monomint\.Services\] .*1a2b3c4.*actions\/runs\/12345678/.test(items[0].prompt), items[0].prompt);
     check(`${width}: copy / notion / snooze / ignore buttons are ≥ 44px`, items[0].btns.join() === 'prompt,notion,snooze,ignore' && items[2].btns.join() === 'snooze,ignore' && items.every((i) => i.h >= 43.5), JSON.stringify(items.map((i) => [i.btns, i.h])));
     await page.click('#alertList .al.p0 button[data-act="prompt"]');
@@ -236,16 +254,16 @@ function audit(tap) {
       warn: document.querySelector('#warn').className, store: JSON.parse(localStorage.getItem('monomint.command.alerts.v1') || '{}'),
       restore: !document.querySelector('#alertRestore').hidden }));
     check(`${width}: snooze hides the item for 24h in localStorage, badge drops, banner turns amber`,
-      S.n === 2 && S.badge === '1' && /\bp1\b/.test(S.warn) && S.store.snoozed && S.store.snoozed['ci_fail|services|main'] > Date.now() + 23 * 3600e3 && S.restore, JSON.stringify(S));
+      S.n === 2 && S.badge === '2' && /\bp1\b/.test(S.warn) && S.store.snoozed && S.store.snoozed['ci_fail|services|main'] > Date.now() + 23 * 3600e3 && S.restore, JSON.stringify(S));
     await page.click('#alertList .al.p1 button[data-act="ignore"]');
-    const I = await page.evaluate(() => ({ n: document.querySelectorAll('#alertList .al').length, badge: document.querySelector('#alertBadge').hidden,
+    const I = await page.evaluate(() => ({ n: document.querySelectorAll('#alertList .al').length, badge: document.querySelector('#alertBadge').hidden ? '' : document.querySelector('#alertBadge').textContent,
       store: JSON.parse(localStorage.getItem('monomint.command.alerts.v1') || '{}') }));
-    check(`${width}: ignore keeps the count it saw; no actionable items hides the badge`, I.n === 1 && I.badge && I.store.ignored['pr_conflict|global|claude/x#7'] === 3, JSON.stringify(I));
+    check(`${width}: ignore keeps the count it saw; the badge still matches the list`, I.n === 1 && I.badge === '1' && I.store.ignored['pr_conflict|global|claude/x#7'] === 3, JSON.stringify(I));
     await page.click('#refreshBtn');
     await page.waitForTimeout(300);
     check(`${width}: hidden items stay hidden after a refresh`, (await page.$$eval('#alertList .al', (e) => e.length)) === 1);
     await page.click('#alertRestore');
-    check(`${width}: restore brings hidden items back`, (await page.$$eval('#alertList .al', (e) => e.length)) === 3 && (await page.textContent('#alertBadge')) === '2');
+    check(`${width}: restore brings hidden items back`, (await page.$$eval('#alertList .al', (e) => e.length)) === 3 && (await page.textContent('#alertBadge')) === '3');
     check(`${width}: alerts flow has 0 console errors`, errors.length === 0, errors.join(' | '));
     await context.close();
   }
@@ -301,10 +319,12 @@ function audit(tap) {
     const { context, page, errors } = await open({ width });
     await show(page, 'crew');
     const before = await page.$$eval('#repoList .repo', (e) => e.length);
+    await page.click('#repoFormSum');
     await page.fill('#nrKey', 'studio');
     await page.fill('#nrName', 'Monomint.Studio');
     await page.fill('#nrShort', 'Studio');
     await page.click('#nrAdd');
+    await page.click('#agentFormSum');
     await page.fill('#naId', 'gemini');
     await page.fill('#naEmoji', '💎');
     await page.fill('#naName', '제미');
@@ -314,12 +334,19 @@ function audit(tap) {
     await page.reload({ waitUntil: 'load' });
     await page.waitForFunction(() => document.querySelector('#tTime').textContent !== '—');
     const A = await page.evaluate(() => ({ repos: document.querySelectorAll('#repoList .repo').length, studio: !!document.querySelector('.repo[data-key="studio"]'),
-      chip: !!document.querySelector('.mchip[data-target="제미"]'), crew: !!document.querySelector('#crewGrid .crew[data-id="gemini"]'),
+      chip: !!document.querySelector('.mchip[data-target="제미"]'), crew: !!document.querySelector('#officeFloor .oc[data-id="gemini"]'),
       member: !!document.querySelector('#teamGrid .member[data-id="gemini"]'), flow: !!document.querySelector('#flowList .flow[data-agent="gemini"]'),
       sends: document.querySelectorAll('#sendRow .send[data-for="제미"]').length }));
     check(`${width}: a repo and an agent added in settings survive a reload and extend chips, crew, team and flow`,
       A.repos === before + 1 && A.studio && A.chip && A.crew && A.member && A.flow && A.sends === 2, JSON.stringify(A));
     await show(page, 'crew');
+    await page.click('[data-set="repo-edit"][data-key="studio"]');
+    const E = await page.evaluate(() => ({ open: document.querySelector('#repoForm').open, sum: document.querySelector('#repoFormSum').textContent, name: document.querySelector('#nrName').value }));
+    check(`${width}: 편집 opens the project form filled in`, E.open && /Studio/.test(E.sum) && E.name === 'Monomint.Studio', JSON.stringify(E));
+    await page.fill('#nrKind', '스튜디오');
+    await page.click('#nrAdd');
+    check(`${width}: project edit saves in place`, await page.evaluate(() => !!document.querySelector('#pjFields .fchip[data-field="스튜디오"]') && document.querySelectorAll('#repoList .repo[data-key="studio"]').length === 1));
+    await page.click('#setAdvanced > summary');
     const dl = page.waitForEvent('download');
     await page.click('#setExport');
     const file = await (await dl).path();
@@ -351,9 +378,9 @@ function audit(tap) {
     await page.click('#setPvApply');
     const C = await page.evaluate(() => ({ title: document.title, mark: document.querySelector('#brandMark').textContent, repos: [...document.querySelectorAll('#repoList .repo h3')].map((h) => h.textContent),
       path: document.querySelector('#repoList .repo .path').textContent, chips: [...document.querySelectorAll('.mchip')].map((c) => c.getAttribute('data-target')),
-      team: document.querySelector('#teamTitle').textContent, info: document.querySelector('#infoNote').textContent,
+      team: document.querySelector('#teamCount').textContent, info: document.querySelector('#infoNote').textContent,
       // regions drawn from the profile (live GitHub/Notion data in this fixture is MonoMint's, so it is left out)
-      body: ['header.bar', '#mentions', '#sendRow', '#crewGrid', '#qlLinks', '#qlPrompts', '#repoList', '#teamGrid', '#flowList', '#flowNote', '#oneShot', '#notionLinks', '#webLinks', '#liveList', '#infoNote', '#setForm', '#nowLabel', '#boardProjects']
+      body: ['header.bar', '#mentions', '#sendRow', '#officeFloor', '#qlLinks', '#qlPrompts', '#repoList', '#teamGrid', '#flowList', '#flowNote', '#oneShot', '#notionLinks', '#webLinks', '#liveList', '#infoNote', '#setForm', '#nowLabel', '#boardProjects']
         .map((s) => [...document.querySelectorAll(s)].map((e) => e.textContent + ' ' + [...e.querySelectorAll('a[href], input, select')].map((x) => x.getAttribute('href') || x.value).join(' ')).join(' ')).join(' ') }));
     check(`${width}: Acme profile re-skins name, repos, team and chips`, /Acme/.test(C.title) && C.mark === 'AC' && C.repos.join() === 'acme-web,acme-api' &&
       /^acme-co\/acme-web/.test(C.path) && C.chips.join() === 'Ann,Bob' && /2/.test(C.team) && /Ann/.test(C.info), JSON.stringify(Object.assign({}, C, { body: '' })));
@@ -378,8 +405,8 @@ function audit(tap) {
     await page.click('#nowCard');
     await page.waitForSelector('#screen-board:not([hidden])');
     const M = await page.evaluate(() => ({ mode: document.querySelector('.bchip[aria-pressed="true"]').dataset.m,
-      cards: document.querySelectorAll('#board .bcard').length, mine: document.querySelectorAll('#board .bcard.mine').length }));
-    check(`${width}: now card opens the board on 내 확인`, M.mode === 'mine' && M.cards === N.cnt && M.mine === M.cards, JSON.stringify(M));
+      cards: document.querySelectorAll('#board .bcard').length, review: document.querySelectorAll('#board .bcard[data-col="review"]').length }));
+    check(`${width}: now card opens the board on 내 확인 대기`, M.mode === 'mine' && M.cards === N.cnt && M.review === M.cards, JSON.stringify(M));
     await page.click('.bchip[data-m="all"]');
     const S = await page.evaluate(() => {
       const all = +document.querySelector('[data-cnt="all"]').textContent;
@@ -439,6 +466,34 @@ function audit(tap) {
     await show(page, 'board');
     check(`${width}: handed tasks and results survive a reload`, (await page.$$eval('#board .bcard[data-col="done"] .bt', (e) => e.map((x) => x.textContent))).some((x) => x.includes('문구를 쉽게 바꿨어요')));
     check(`${width}: orchestration flow has 0 console errors`, errors.length === 0, errors.join(' | '));
+    await context.close();
+  }
+
+  // 9) v3.6: 오늘 할 일 mini office and 작업 흐름 sticky note
+  for (const width of [390, 1280]) {
+    const { context, page, errors } = await open({ width });
+    const O = await page.evaluate(() => ({ h: document.querySelector('#office').getBoundingClientRect().height, n: document.querySelectorAll('#officeFloor .oc').length,
+      cnt: [...document.querySelectorAll('#officeCount b')].map((b) => +b.textContent), need: [...document.querySelectorAll('#officeFloor .oc')].filter((b) => b.dataset.need !== '0').length,
+      mine: +document.querySelector('#mineCount').textContent, rows: document.querySelectorAll('#mineList .mrow').length }));
+    check(`${width}: mini office stays small, one character per member, counters add up`, O.h <= 190 && O.n === 8 && O.cnt[0] + O.cnt[1] === 8 && O.cnt[2] === O.need, JSON.stringify(O));
+    check(`${width}: 내 확인 대기 lists up to 4 items`, O.mine >= 1 && O.rows === Math.min(4, O.mine), JSON.stringify(O));
+    await page.click('#officeFloor .oc[data-id="hamzzi"]');
+    await page.waitForSelector('#screen-board:not([hidden])');
+    check(`${width}: a character with items opens 내 확인 대기`, (await page.getAttribute('.bchip[aria-pressed="true"]', 'data-m')) === 'mine');
+    await page.click('.bchip[data-m="all"]');
+    const rows = await page.$$eval('#fcRows .fc-row', (e) => e.map((x) => x.dataset.key));
+    check(`${width}: flow chart starts with 전체 and one row per project`, rows[0] === '_all' && rows.length >= 3, rows.join());
+    if (width >= 1024) await page.hover('#fcRows .fc-row[data-key="services"]');
+    else await page.click('#fcRows .fc-row[data-key="services"]');
+    const N = await page.evaluate(() => { const n = document.querySelector('#fcNote'); const s = getComputedStyle(n);
+      return { shown: !n.hidden, bg: s.backgroundColor, text: n.textContent, go: !!n.querySelector('[data-fc-board]') }; });
+    check(`${width}: the yellow sticky note shows why it is stuck and a shortcut`, N.shown && /255, 243, 168/.test(N.bg) && /막힌 이유/.test(N.text) && N.go, JSON.stringify(N));
+    const An = await page.evaluate(audit, TAP);
+    check(`${width}: open sticky note keeps tap targets ≥ 44px and no horizontal scroll`, An.small.length === 0 && An.overflow.length === 0 && An.scrollWidth <= An.vw, An.small.concat(An.overflow).slice(0, 6).join(' | '));
+    await page.screenshot({ path: path.join(SHOTS, `cc-${width}-flow-note.png`), fullPage: true });
+    await page.keyboard.press('Escape');
+    check(`${width}: Escape closes the note`, await page.evaluate(() => document.querySelector('#fcNote').hidden));
+    check(`${width}: office and flow have 0 console errors`, errors.length === 0, errors.join(' | '));
     await context.close();
   }
 

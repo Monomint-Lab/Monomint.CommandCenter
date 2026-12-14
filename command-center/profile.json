@@ -149,21 +149,21 @@
         "emoji": "🫧",
         "name": "꼬망",
         "engine": "Pickle",
-        "role": "컨트롤타워 — 기획 · 검수 · 배포 · 통계",
+        "role": "대표님 비서·전달자 — 말씀 해석·전달·계정/외부 설정 지원",
         "repos": [
           "*"
         ],
         "home": "hub",
         "state": "상시",
         "chips": [
-          "전 저장소 머지·배포",
-          "토큰: 앱에서 확인"
+          "비서·전달자",
+          "기획·개발·머지 제외"
         ],
-        "mention": false,
-        "preset": "",
+        "mention": true,
+        "preset": "지휘본부에서 불렀어. 대표님 말씀을 한 줄 할 일로 정리해서 담당 팀원에게 전달해줘",
         "ask": {
-          "label": "전체 PR 머지 지시",
-          "text": "지휘본부 보고 있어. 오픈 PR 전부 검수해서 CI 통과한 건 머지까지 끝내줘"
+          "label": "할 일 전달",
+          "text": "지휘본부에서 봤어. 내 확인 대기 건을 정리해서 담당 팀원에게 전달해줘"
         },
         "queue": "notion",
         "reportsTo": ""
@@ -197,7 +197,7 @@
         "emoji": "🌸",
         "name": "소피2",
         "engine": "Claude Duet",
-        "role": "글로벌 도구 6~8호 제작",
+        "role": "Global · Studio · 지휘본부 주인",
         "repos": [
           "global"
         ],
@@ -245,7 +245,7 @@
         "emoji": "🐹",
         "name": "햄찌",
         "engine": "Claude Code · 맥미니",
-        "role": "CI · QA 게이트 · 자동 머지 보조",
+        "role": "게이트 — CI·머지·실기기 QA · 역할표·문서 정합성",
         "repos": [
           "arcade",
           "services"
@@ -267,10 +267,10 @@
       },
       {
         "id": "jjokko",
-        "emoji": "🎀",
+        "emoji": "🍫",
         "name": "쪼꼬",
         "engine": "Meta Muse",
-        "role": "SNS 홍보 · 리서치 · 미션 PR",
+        "role": "뮤즈 · SNS 홍보 · 리서치",
         "repos": [
           "services"
         ],
