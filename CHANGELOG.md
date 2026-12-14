@@ -2,7 +2,7 @@
 
 지휘본부(command center)는 2026-12-13 `Monomint-Lab/Monomint.Global`의 `command-center/` 폴더에서 이 전용 저장소로 옮겨 왔습니다. 3.5.0 이하 기록은 이관 전 그 저장소의 CHANGELOG에서 command-center 절만 그대로 가져왔습니다.
 
-## [command-center 3.6.0] - 2026-12-13
+## [command-center 3.6.0] - 2026-12-14
 ### Changed
 - Four tabs, renamed and regrouped: ☀️ 오늘 할 일 (mini office, progress summary, my review queue, one-line @agent order), 📦 프로젝트 (projects + live services together), 📊 작업 흐름 (flow chart + board), 🔔 알림·설정 (alerts + settings). From 880px the tab bar is a fixed left sidebar (200px) so it never covers content; every tab keeps bottom room above the bar and the safe area.
 - Plain Korean everywhere people read: 전체 프로젝트, 운영 중 서비스, 승인 대기, 자동 점검 (통과 · 진행 · 실패), 마지막 확인, 바로 반영 가능, 내 확인 대기, 열려 있는 작업, 확인 필요 (긴급 · 확인 필요 · 연결 끊김). The tab badge now equals the number of items in the 확인 필요 list, and the banner and 4th slide count the same list.
@@ -12,6 +12,10 @@
 - Mini office widget on 오늘 할 일 (~150px): one character per team member, working / resting / needs-check, counters; tapping a character opens their items in 내 확인 대기 or picks them for the one-line order.
 - 작업 흐름 chart: stacked horizontal bars per project (대기 / 작업 중 / 내 확인 대기 / 완료) with a yellow sticky note on hover (tap toggles on phones) showing counts, why it is stuck, my review items and shortcuts.
 - Projects for 30–50 repositories: automatic groups (조치 필요 and 작업 중 open, 정상 운영 folded), one-line rows (status light, name, field, waiting, owner, last change) with a card view toggle, search, field filter, favourites (`localStorage` `monomint.command.fav.v1`) and a sticky detail panel on wide screens.
+
+## [command-center 3.5.3] - 2026-12-14
+### Fixed
+- `.github/workflows/pages.yml`: the 30-minute schedule moves from `*/30` (minutes 0 and 30) to minutes 7 and 37. After the 12-13 merge the `schedule` trigger produced zero runs in 7 hours (push and manual runs worked), and on-the-hour slots are the ones GitHub drops first under load. Still every 30 minutes.
 
 ## [command-center 3.5.2] - 2026-12-13
 ### Fixed
