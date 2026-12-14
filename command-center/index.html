@@ -307,6 +307,22 @@
   .orch .om.bad{color:var(--red)}
   .orch .ol{margin:6px 0 0;padding:8px 10px;border-radius:10px;background:var(--card2);font-size:11px;overflow-wrap:anywhere}
   .orch .ol[hidden]{display:none}
+  .orch.brief{grid-column:1 / -1}
+  .orch.brief>summary{justify-content:flex-start;gap:6px}
+  .bf-q{margin:10px 0 0;font-size:13px;font-weight:700;color:var(--ink);overflow-wrap:anywhere}
+  .bf-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;min-width:0}
+  .bf-chip{min-height:44px;max-width:100%;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);
+    font:inherit;font-size:12px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bf-chip:hover,.bf-chip:focus-visible{border-color:var(--mint);background:var(--mint-soft);color:var(--mint-ink)}
+  .bf-own{display:flex;gap:6px;margin-top:6px;min-width:0}
+  .bf-own input{flex:1 1 auto;min-width:0;min-height:44px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--ink);font:inherit;font-size:13px}
+  .bf-card{margin-top:10px;padding:10px 12px;border-radius:12px;border:1px solid var(--mint);background:var(--card2);min-width:0}
+  .bf-card[hidden]{display:none}
+  .bf-card dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;margin:8px 0 0;font-size:12px}
+  .bf-card dt{color:var(--dim)}
+  .bf-card dd{margin:0;overflow-wrap:anywhere}
+  .bf-warn{margin:6px 0 0;padding:0;list-style:none;font-size:12px;color:var(--red)}
+  .bf-warn li{overflow-wrap:anywhere}
   .bcol[hidden]{display:none}
   .bcard{display:grid;gap:3px;min-width:0;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);box-shadow:var(--shadow)}
   .bcard + .bcard{margin-top:7px}
@@ -796,6 +812,25 @@
         <button class="bchip" type="button" data-m="done" aria-pressed="false">완료 <span class="mono" data-cnt="done">0</span></button>
       </div>
       <div class="orch-row">
+        <details class="orch brief" id="orchBrief">
+          <summary>✍️ 지시 작성기</summary>
+          <div class="ob">
+            <label class="set-f"><span>한 줄로 적기 — 예: @담당 프로젝트키 할 일 [3단계] 완료기준: PR + CI 통과</span><textarea id="bfIn" maxlength="600" rows="2" autocomplete="off"></textarea></label>
+            <div class="set-btns"><button class="btn-primary" type="button" id="bfGo">다듬기</button><button class="btn-ghost" type="button" id="bfReset">처음부터</button></div>
+            <div id="bfAsk" aria-live="polite"></div>
+            <div class="bf-card" id="bfCard" hidden>
+              <p class="ol mono" id="bfLine"></p>
+              <dl id="bfFields"></dl>
+              <ul class="bf-warn" id="bfWarn"></ul>
+              <div class="set-btns">
+                <button class="btn-primary" type="button" id="bfCopy">노션 1줄 복사</button>
+                <button class="btn-ghost" type="button" id="bfSend">넘기기</button>
+                <button class="btn-ghost" type="button" id="bfJson">Task JSON 복사</button>
+              </div>
+            </div>
+            <p class="om" id="bfMsg" role="status" aria-live="polite"></p>
+          </div>
+        </details>
         <details class="orch" id="orchSend">
           <summary>＋ 일 넘기기</summary>
           <div class="ob">
@@ -2456,6 +2491,130 @@
   }
   /* orch:end */
 
+  /* brief:start — 모듈2 지시 작성기: 한 줄 → 빠진 칸만 되묻기 → 노션 [지시] 1줄 + Task v1 (순수 함수 · 토큰 0원 · 화면·네트워크 없음 · orch 구간 함수 사용) */
+  var BRIEF_STAGES = ["아이디어", "기획", "제작", "QA", "배포", "홍보", "회고"];
+  var BRIEF_STAGE_WORDS = { "아이디어": 1, "기획": 2, "제작": 3, "개발": 3, "QA": 4, "검수": 4, "배포": 5, "홍보": 6, "회고": 7 };
+  var BRIEF_ASK_ORDER = ["title", "to", "stage", "done"];
+  var BRIEF_DONE_PRESETS = ["PR 1개 + CI 통과", "노션 스펙 1개", "QA PASS 표 1개", "노션 보고 1줄"];
+  function briefNorm(s) { return String(s == null ? "" : s).replace(/\s+/g, " ").trim(); }
+  // 서버 /api/load 와 board.json 의 load 는 같은 모양 — 담당·저장소 후보만 꺼낸다.
+  function briefCtx(load) {
+    var doc = load && load.profile, p = (doc && doc.profile) || doc || {};
+    var ag = Array.isArray(p.agents) ? p.agents : (load && Array.isArray(load.team) ? load.team : []);
+    var rp = p.github && Array.isArray(p.github.repos) ? p.github.repos : (load && Array.isArray(load.repos) ? load.repos : []);
+    return {
+      agents: ag.filter(function (a) { return a && typeof a.name === "string" && a.name; }).map(function (a) { return { name: a.name, emoji: a.emoji || "" }; }),
+      repos: rp.filter(function (r) { return r && typeof r.key === "string" && r.key; }).map(function (r) { return { key: r.key, name: r.name || r.key, short: r.short || "" }; })
+    };
+  }
+  function briefEsc(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+  function briefMissing(d) {
+    return BRIEF_ASK_ORDER.filter(function (k) { return k === "stage" ? !d.stage : !d[k]; });
+  }
+  // 한 줄 → 초안. 규칙 사전만 쓴다: @이름 · 담당 이름 · →이름 / 저장소 키·이름 / N단계 · [기획] / 완료기준: … / MM-DD까지
+  function briefParse(text, ctx) {
+    ctx = ctx || { agents: [], repos: [] };
+    var s = briefNorm(text), d = { title: "", to: "", repo: "", stage: 0, done: "", due: "" };
+    var m = /(?:^|\s)(\d{1,2})[-\/](\d{1,2})\s*까지/.exec(s);
+    if (m && +m[1] >= 1 && +m[1] <= 12 && +m[2] >= 1 && +m[2] <= 31) {
+      d.due = ("0" + m[1]).slice(-2) + "-" + ("0" + m[2]).slice(-2);
+      s = s.slice(0, m.index) + " " + s.slice(m.index + m[0].length);
+    }
+    m = /\s*완료\s*기준\s*[:：]\s*(.+)$/.exec(s);
+    if (m) { d.done = briefNorm(m[1]).slice(0, 200); s = s.slice(0, m.index); }
+    var names = ctx.agents.map(function (a) { return a.name; }).sort(function (a, b) { return b.length - a.length; });
+    names.some(function (n) {
+      var re = new RegExp("(?:@|담당\\s*[:：]?\\s*|→\\s*)" + briefEsc(n) + "(?![0-9A-Za-z가-힣])");
+      var hit = re.exec(s);
+      if (!hit) return false;
+      d.to = n; s = s.slice(0, hit.index) + " " + s.slice(hit.index + hit[0].length);
+      return true;
+    });
+    m = /(?:^|\s|\[)([1-7])\s*단계\]?/.exec(s);
+    if (m) { d.stage = +m[1]; s = s.slice(0, m.index) + " " + s.slice(m.index + m[0].length); }
+    else {
+      m = /\[(아이디어|기획|제작|개발|QA|검수|배포|홍보|회고)\]/.exec(s);
+      if (m) { d.stage = BRIEF_STAGE_WORDS[m[1]]; s = s.slice(0, m.index) + " " + s.slice(m.index + m[0].length); }
+    }
+    ctx.repos.some(function (r) {
+      var keys = [r.name, r.short, r.key].filter(Boolean).sort(function (a, b) { return b.length - a.length; });
+      return keys.some(function (k) {
+        var re = new RegExp("(^|[^0-9A-Za-z가-힣._-])" + briefEsc(k) + "(?![0-9A-Za-z가-힣._-])", "i");
+        var hit = re.exec(s);
+        if (!hit) return false;
+        d.repo = r.key; s = s.slice(0, hit.index + hit[1].length) + " " + s.slice(hit.index + hit[0].length);
+        return true;
+      });
+    });
+    d.title = briefNorm(s.replace(/^[-·:\s]+|[-·:\s]+$/g, "")).slice(0, 120);
+    d.missing = briefMissing(d);
+    return d;
+  }
+  // 빈 칸 질문(최대 3개). 각 질문은 고르는 칩 + 직접 입력.
+  function briefAsk(d, ctx) {
+    ctx = ctx || { agents: [], repos: [] };
+    var qs = [];
+    briefMissing(d).forEach(function (k) {
+      if (qs.length >= 3) return;
+      if (k === "title") qs.push({ key: "title", q: "무슨 일을 맡길까요? 한 줄로 적어 주세요.", options: [] });
+      if (k === "to") qs.push({ key: "to", q: "누구에게 맡길까요?", options: ctx.agents.map(function (a) { return { value: a.name, label: (a.emoji ? a.emoji + " " : "") + a.name }; }) });
+      if (k === "stage") qs.push({ key: "stage", q: "몇 단계 일인가요?", options: BRIEF_STAGES.map(function (w, i) { return { value: String(i + 1), label: (i + 1) + "단계 " + w }; }) });
+      if (k === "done") qs.push({ key: "done", q: "무엇이 되면 끝인가요?", options: BRIEF_DONE_PRESETS.map(function (w) { return { value: w, label: w }; }) });
+    });
+    return qs;
+  }
+  // 되묻기 답을 넣은 새 초안(원본은 그대로)
+  function briefApply(d, key, value) {
+    var c = { title: d.title, to: d.to, repo: d.repo, stage: d.stage, done: d.done, due: d.due };
+    var v = briefNorm(value);
+    if (key === "stage") { var n = parseInt(v, 10); c.stage = n >= 1 && n <= 7 ? n : 0; }
+    else if (key === "title") c.title = v.slice(0, 120);
+    else if (key === "done") c.done = v.slice(0, 200);
+    else if (key === "to" || key === "repo") c[key] = v;
+    c.missing = briefMissing(c);
+    return c;
+  }
+  function briefRepoName(d, ctx) {
+    var hit = ""; ((ctx && ctx.repos) || []).forEach(function (r) { if (!hit && r.key === d.repo) hit = r.name; });
+    return hit || d.repo || "";
+  }
+  function briefPad(n) { return ("0" + n).slice(-2); }
+  // 노션 표준 [지시] 1줄. offMin = 프로필 시간대(분)
+  function briefLine(d, ctx, now, offMin) {
+    var t = new Date(now.getTime() + (offMin || 0) * 60000);
+    var stamp = briefPad(t.getUTCMonth() + 1) + "-" + briefPad(t.getUTCDate()) + " " + briefPad(t.getUTCHours()) + ":" + briefPad(t.getUTCMinutes());
+    var parts = ["- [지시] " + stamp, "대표 직접지시"];
+    if (d.stage) parts.push("[" + d.stage + "단계]");
+    var rn = briefRepoName(d, ctx);
+    var head = (rn ? rn + " " : "") + d.title;
+    if (d.to) head += " — 담당 " + d.to;
+    parts.push(head);
+    if (d.done) parts.push("완료기준: " + d.done);
+    if (d.due) parts.push(d.due + "까지");
+    return parts.join(" · ");
+  }
+  // Task v1 — 기존 일 넘기기(orchTask·orchValidateTask) 흐름에 그대로 합류
+  function briefTask(d, from, now, rnd) {
+    var body = [];
+    if (d.done) body.push("완료기준: " + d.done);
+    if (d.due) body.push("기한: " + d.due);
+    var title = (d.stage ? "[" + d.stage + "단계] " : "") + d.title;
+    return orchTask({ from: from || d.to, to: d.to, repo: d.repo, title: title.slice(0, 120), body: body.join("\n") }, now, rnd);
+  }
+  // 품질 경고(프롬프트 조립기의 빈 괄호 검사 이식) — 빈 배열이면 깨끗함
+  function briefQuality(d) {
+    var w = [];
+    var all = [d.title, d.done].join(" ");
+    if (/\[\s*\]|\[\s*(여기|입력|내용|\.\.\.|…)\s*\]/.test(all)) w.push("빈 괄호 [ ] 가 남아 있어요");
+    if (!d.title) w.push("할 일이 비어 있어요");
+    if (!d.done) w.push("완료기준이 없어요");
+    if ((d.title || "").length >= 120) w.push("할 일이 120자를 넘어요");
+    var lk = orchLeaks({ title: d.title, done: d.done });
+    if (lk.length) w.push("비밀·개인정보처럼 보이는 값: " + lk.join(", "));
+    return w;
+  }
+  /* brief:end */
+
   /* ── 넘기기 · 결과 붙여넣기 (이 브라우저에만 저장) ── */
   var ORCH_KEY = "monomint.command.orch.v1";
   function orchStore() {
@@ -2553,6 +2712,85 @@
     if (ox) ox.addEventListener("click", function () {
       saveOrch({ tasks: [], results: [] });
       orchMsg("#orMsg", "이 브라우저의 넘긴 일과 붙여 넣은 결과를 비웠어요(브릿지 결과는 그대로).");
+      renderBoard();
+    });
+  })();
+
+  /* ── 지시 작성기 화면 (모듈2) ── */
+  (function () {
+    var inp = $("#bfIn"), go = $("#bfGo"), rs = $("#bfReset"), ask = $("#bfAsk"), card = $("#bfCard");
+    if (!inp || !go || !ask || !card) return;
+    var draft = null;
+    function bctx() { return { agents: agents().map(function (a) { return { name: a.name, emoji: a.emoji || "" }; }),
+                               repos: META.map(function (r) { return { key: r.key, name: r.name || r.key, short: r.short || "" }; }) }; }
+    function offMin() { return tzOffsetMin(new Date()); }
+    function paint() {
+      clear(ask);
+      if (!draft) { card.hidden = true; return; }
+      var ctx = bctx();
+      briefAsk(draft, ctx).forEach(function (q) {
+        var box = el("div", "bf-ask");
+        box.appendChild(el("p", "bf-q", q.q));
+        if (q.options.length) {
+          var row = el("div", "bf-chips");
+          q.options.forEach(function (o) {
+            var b = el("button", "bf-chip", o.label); b.type = "button";
+            b.addEventListener("click", function () { draft = briefApply(draft, q.key, o.value); paint(); });
+            row.appendChild(b);
+          });
+          box.appendChild(row);
+        }
+        var own = el("div", "bf-own"), fi = document.createElement("input"), ok = el("button", "btn-ghost", "넣기");
+        fi.maxLength = q.key === "title" ? 120 : 200; fi.setAttribute("aria-label", q.q); ok.type = "button";
+        function put() { if (briefNorm(fi.value)) { draft = briefApply(draft, q.key, fi.value); paint(); } }
+        ok.addEventListener("click", put);
+        fi.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); put(); } });
+        own.appendChild(fi); own.appendChild(ok); box.appendChild(own);
+        ask.appendChild(box);
+      });
+      var line = briefLine(draft, ctx, new Date(), offMin());
+      txt($("#bfLine"), line);
+      var dl = clear($("#bfFields"));
+      [["담당", draft.to || "—"], ["저장소", briefRepoName(draft, ctx) || "없음"], ["단계", draft.stage ? draft.stage + "단계 " + BRIEF_STAGES[draft.stage - 1] : "—"], ["완료기준", draft.done || "—"]]
+        .forEach(function (f) { dl.appendChild(el("dt", "", f[0])); dl.appendChild(el("dd", "", f[1])); });
+      var wl = clear($("#bfWarn"));
+      briefQuality(draft).forEach(function (w) { wl.appendChild(el("li", "", w)); });
+      card.hidden = false;
+      orchMsg("#bfMsg", draft.missing.length ? "빈 칸 " + draft.missing.length + "개만 골라 주세요." : "다 됐어요. 복사하거나 넘겨 주세요.");
+    }
+    function ready() {
+      if (!draft) { orchMsg("#bfMsg", "먼저 한 줄을 적고 다듬기를 눌러 주세요", true); return false; }
+      if (draft.missing.length) { orchMsg("#bfMsg", "빈 칸을 먼저 채워 주세요", true); return false; }
+      var lk = orchLeaks({ title: draft.title, done: draft.done });
+      if (lk.length) { orchMsg("#bfMsg", "비밀·개인정보처럼 보이는 값이 있어요", true); return false; }
+      return true;
+    }
+    function task() { var boss = controller(); return briefTask(draft, boss ? boss.name : "", new Date(), Math.random); }
+    go.addEventListener("click", function () {
+      if (!briefNorm(inp.value)) { orchMsg("#bfMsg", "한 줄을 적어 주세요", true); return; }
+      draft = briefParse(inp.value, bctx()); paint();
+    });
+    inp.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); go.click(); } });
+    if (rs) rs.addEventListener("click", function () { draft = null; inp.value = ""; paint(); orchMsg("#bfMsg", ""); });
+    $("#bfCopy").addEventListener("click", function () {
+      if (!ready()) return;
+      copyText(briefLine(draft, bctx(), new Date(), offMin()), "노션 1줄을 복사했어요", "복사하지 못했어요 — 길게 눌러 복사해 주세요");
+    });
+    $("#bfJson").addEventListener("click", function () {
+      if (!ready()) return;
+      var t = task(), errs = orchValidateTask(t);
+      if (errs.length) { orchMsg("#bfMsg", errs[0], true); return; }
+      copyText(JSON.stringify(t, null, 2), "Task JSON을 복사했어요", "복사하지 못했어요");
+    });
+    $("#bfSend").addEventListener("click", function () {
+      if (!ready()) return;
+      var t = task(), errs = orchValidateTask(t);
+      if (errs.length) { orchMsg("#bfMsg", errs[0], true); return; }
+      var st = orchStore(); st.tasks.push(t); saveOrch(st);
+      var repo = null; META.forEach(function (r) { if (r.key === t.repo) repo = r; });
+      copyText(orchPrompt(t, repo ? repo.name : ""), "지시문을 복사했어요", "복사하지 못했어요");
+      orchMsg("#bfMsg", t.to + " 에게 넘겼어요. 지시문을 복사했으니 붙여 넣어 주세요.");
+      draft = null; inp.value = ""; paint();
       renderBoard();
     });
   })();

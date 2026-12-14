@@ -466,6 +466,98 @@ test('orchestration UI: send and paste panels, channels in settings, copy + new 
   assert.ok(readme.includes('넘기기') && readme.includes('결과 붙여넣기') && readme.includes('bridge/README.md'));
 });
 
+// ── 모듈2: 지시 작성기 (brief 구간 · 순수 함수 · 토큰 0원) ───────────────
+const briefSrc = (js.match(/\/\* brief:start[^\n]*\n([\s\S]*?)\/\* brief:end \*\//) || [])[1] || '';
+function briefLib() {
+  const ctx = {};
+  vm.createContext(ctx);
+  vm.runInContext(orchSrc + '\n' + briefSrc + '\nthis.B = { briefCtx, briefParse, briefAsk, briefApply, briefLine, briefTask, briefQuality, briefRepoName, orchValidateTask };', ctx);
+  return ctx.B;
+}
+const BLOAD = { profile: { schemaVersion: 1, profile: {
+  agents: [{ name: 'Ann', emoji: '🌸' }, { name: 'Ann2', emoji: '🌸' }, { name: 'Bob' }],
+  github: { repos: [{ key: 'web', name: 'Acme.Web', short: 'Web' }, { key: 'api', name: 'Acme.Api' }] } } } };
+
+test('brief: pure block after orch, no screen or network', () => {
+  assert.ok(briefSrc.length > 1000, 'brief:start … brief:end block');
+  assert.ok(!/document|window|localStorage|fetch\(/.test(briefSrc), 'brief block is pure');
+  assert.ok(js.indexOf('/* brief:start') > js.indexOf('/* orch:end */'), 'brief sits after orch (uses orchTask)');
+});
+
+test('brief: load object from server or board.json gives the same candidates', () => {
+  const B = briefLib();
+  const a = B.briefCtx(BLOAD);
+  assert.strictEqual(a.agents.map((x) => x.name).join(), 'Ann,Ann2,Bob');
+  assert.strictEqual(a.repos.map((x) => x.key).join(), 'web,api');
+  const legacy = B.briefCtx({ team: [{ name: 'Ann' }], repos: [{ key: 'web' }] });
+  assert.strictEqual(legacy.agents.map((x) => x.name).join(), 'Ann');
+  assert.strictEqual(JSON.stringify(B.briefCtx(null)), JSON.stringify({ agents: [], repos: [] }));
+});
+
+test('brief: one line is split into owner, repo, stage, done and due', () => {
+  const B = briefLib(); const c = B.briefCtx(BLOAD);
+  let d = B.briefParse('@Ann2 web 결제 문구 정리 [3단계] 완료기준: PR + CI 통과', c);
+  assert.strictEqual(d.to, 'Ann2', 'longest name wins');
+  assert.strictEqual(d.repo, 'web'); assert.strictEqual(d.stage, 3);
+  assert.strictEqual(d.done, 'PR + CI 통과'); assert.strictEqual(d.title, '결제 문구 정리');
+  assert.deepStrictEqual(Array.from(d.missing), []);
+  d = B.briefParse('Acme.Api 로그인 오류 수정 담당 Bob [기획] 12-20까지', c);
+  assert.strictEqual(d.to, 'Bob'); assert.strictEqual(d.repo, 'api'); assert.strictEqual(d.stage, 2);
+  assert.strictEqual(d.due, '12-20'); assert.strictEqual(d.title, '로그인 오류 수정');
+  d = B.briefParse('→Ann 2단계 기획 스펙', c);
+  assert.strictEqual(d.to, 'Ann'); assert.strictEqual(d.stage, 2); assert.strictEqual(d.title, '기획 스펙');
+  d = B.briefParse('webhook 문서 정리', c);
+  assert.strictEqual(d.repo, '', 'repo key inside a word does not match');
+  assert.strictEqual(d.to, '', 'a name without @ / 담당 / → is not taken');
+});
+
+test('brief: missing fields are asked in order, at most 3, with chips', () => {
+  const B = briefLib(); const c = B.briefCtx(BLOAD);
+  let d = B.briefParse('', c);
+  assert.deepStrictEqual(Array.from(d.missing), ['title', 'to', 'stage', 'done']);
+  let qs = B.briefAsk(d, c);
+  assert.strictEqual(qs.map((q) => q.key).join(), 'title,to,stage');
+  d = B.briefParse('web 버튼 정리', c);
+  qs = B.briefAsk(d, c);
+  assert.strictEqual(qs.map((q) => q.key).join(), 'to,stage,done');
+  assert.strictEqual(qs[0].options.length, 3); assert.strictEqual(qs[1].options.length, 7);
+  assert.ok(qs[2].options.length >= 3, 'done presets');
+  d = B.briefApply(d, 'to', 'Bob'); d = B.briefApply(d, 'stage', '4'); d = B.briefApply(d, 'done', 'QA PASS 표 1개');
+  assert.deepStrictEqual(Array.from(d.missing), []);
+  assert.strictEqual(B.briefApply(d, 'stage', '9').stage, 0, 'stage out of 1-7 is cleared');
+});
+
+test('brief: Notion [지시] line and Task v1 that passes the orch check', () => {
+  const B = briefLib(); const c = B.briefCtx(BLOAD);
+  const d = B.briefParse('@Ann web 결제 문구 정리 [3단계] 완료기준: PR + CI 통과 12-20까지', c);
+  const now = new Date('2026-12-14T08:30:00Z');
+  assert.strictEqual(B.briefLine(d, c, now, 540), '- [지시] 12-14 17:30 · 대표 직접지시 · [3단계] · Acme.Web 결제 문구 정리 — 담당 Ann · 완료기준: PR + CI 통과 · 12-20까지');
+  const t = B.briefTask(d, 'Lead', now, () => 0);
+  assert.deepStrictEqual(Array.from(B.orchValidateTask(t)), []);
+  assert.strictEqual(t.to, 'Ann'); assert.strictEqual(t.from, 'Lead'); assert.strictEqual(t.repo, 'web');
+  assert.strictEqual(t.title, '[3단계] 결제 문구 정리');
+  assert.strictEqual(t.body, '완료기준: PR + CI 통과\n기한: 12-20');
+  const bare = B.briefTask(B.briefApply(B.briefParse('정리', c), 'to', 'Bob'), '', now, () => 0);
+  assert.strictEqual(bare.from, 'Bob', 'no controller: from falls back to owner');
+  assert.ok(!('repo' in bare) && !('body' in bare));
+});
+
+test('brief: quality warnings for empty brackets, no done and secrets', () => {
+  const B = briefLib(); const c = B.briefCtx(BLOAD);
+  assert.deepStrictEqual(Array.from(B.briefQuality(B.briefParse('@Ann web 정리 [3단계] 완료기준: PR', c))), []);
+  const w = B.briefQuality(B.briefParse('@Ann [ ] 정리', c));
+  assert.ok(w.some((x) => /빈 괄호/.test(x)) && w.some((x) => /완료기준/.test(x)));
+  assert.ok(B.briefQuality(B.briefParse('@Ann ghp_abcdefghijklmnop 넣기 완료기준: x', c)).some((x) => /비밀/.test(x)));
+  assert.ok(B.briefQuality(B.briefParse('@Ann a@b.co 에게 보내기 완료기준: x', c)).some((x) => /email/.test(x)));
+});
+
+test('brief UI: one panel above 일 넘기기, joins the same task store', () => {
+  assert.ok(/<details class="orch brief" id="orchBrief">[\s\S]*?<details class="orch" id="orchSend">/.test(html), 'brief panel comes first in the orch row');
+  ['bfIn', 'bfGo', 'bfAsk', 'bfCard', 'bfLine', 'bfCopy', 'bfSend', 'bfJson', 'bfMsg'].forEach((id) => assert.ok(html.includes(`id="${id}"`), id));
+  assert.ok(/st\.tasks\.push\(t\); saveOrch\(st\)/.test(js), 'brief send uses the existing orch store (no new storage key)');
+  assert.ok(/\.bf-chip\{min-height:44px/.test(html), 'chips are 44px touch targets');
+});
+
 test('version: page, README and CHANGELOG agree', () => {
   assert.ok(html.includes(`<span id="ccVersion">v${VERSION}</span>`), 'page');
   assert.ok(readme.includes(`**v${VERSION}**`), 'README');
