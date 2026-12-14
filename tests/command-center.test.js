@@ -14,7 +14,7 @@ const readme = read('command-center/README.md');
 const changelog = read('CHANGELOG.md');
 const ci = read('.github/workflows/ci.yml');
 const rules = read('command-center/alerts.py');
-const VERSION = '3.7.0';
+const VERSION = '3.8.0';
 const profileText = read('command-center/profile.json');
 
 let failed = 0;
@@ -48,9 +48,9 @@ test('data-wide has a meaning: 1180px two columns with it, 980px one column with
   assert.ok(readme.includes('data-wide') && /1180px/.test(readme) && /980px/.test(readme), 'README explains data-wide');
 });
 
-test('home is split into office + summary column and my-review/one-line-order column; work has a detail panel', () => {
-  assert.ok(/<div class="home-grid">\s*<div class="col-a">\s*<section class="card office" id="office"[\s\S]*?id="officeFloor"[\s\S]*?<div class="carousel" id="carousel"/.test(html), 'office on top, then the summary carousel');
-  assert.ok(/<div class="col-b">\s*<section class="sec mine-sec">[\s\S]*?id="nowCard"[\s\S]*?id="mineList"[\s\S]*?id="composer"[\s\S]*?id="homeLog"/.test(html), 'my review, then the one-line order, then Notion');
+test('home is split into party + folded numbers column and quest-board/one-line-order column; work has a detail panel', () => {
+  assert.ok(/<div class="home-grid">\s*<div class="col-a">\s*<section class="card party" id="office"[\s\S]*?id="officeFloor"[\s\S]*?<details class="sumbox" id="sumBox">\s*<summary>[^<]+<\/summary>\s*<div class="carousel" id="carousel"/.test(html), 'party on top, then the summary carousel folded away');
+  assert.ok(/<div class="col-b">\s*<section class="sec mine-sec quest" id="quest">[\s\S]*?id="qtMine"[\s\S]*?id="qtDoing"[\s\S]*?id="nowCard"[\s\S]*?id="mineList"[\s\S]*?id="questDoing"[\s\S]*?id="composer"[\s\S]*?id="homeLog"/.test(html), 'quest board (내 턴 · 진행 중), then the one-line order, then Notion');
   assert.ok(/<div class="work-grid">\s*<div class="repo-list" id="repoList" data-view="list">/.test(html));
   assert.ok(/<aside class="card work-aside" id="workAside" aria-label="프로젝트 상세" aria-live="polite">/.test(html));
 });
@@ -75,11 +75,11 @@ test('easy Korean: old jargon is gone from what people read', () => {
   assert.ok(/label: "연결 끊김"/.test(js) && /label: "긴급"/.test(js), 'levels in plain words');
 });
 
-test('today: mini office with working / resting / needs-check counters', () => {
+test('today: party with fighting / waiting / stuck counters', () => {
   for (const k of ['work', 'rest', 'need']) assert.ok(html.includes(`data-oc="${k}"`), 'counter ' + k);
-  assert.ok(/\.office\{[^}]*max-height:190px/.test(css), 'office stays small');
-  assert.ok(js.includes('function renderOffice(items)') && js.includes('"⌨️ 일하는 중"') && js.includes('"☕ 노는 중"'));
-  assert.ok(js.includes('goMine(b.getAttribute("data-repo")'), 'a character with items opens my review');
+  assert.ok(/\.office-floor\{display:grid;grid-template-columns:repeat\(auto-fill,minmax\(150px,1fr\)\)/.test(css), 'party cards wrap into a grid (no sideways scroller)');
+  assert.ok(js.includes('function renderOffice(items)') && js.includes('battle: "⚔️ 전투 중"') && js.includes('blocked: "🧱 막힘"'));
+  assert.ok(js.includes('goMine(b.getAttribute("data-repo")') && js.includes('goMine(st.repo || "")'), 'my-review rows and the sheet button open 내 확인 대기');
 });
 
 test('flow: stacked bars per project with a yellow sticky note (hover, tap toggles)', () => {
@@ -670,6 +670,84 @@ test('talk UI: one collapsible card under the board, own storage key, wired into
   assert.ok(/renderBoard\(\); renderTalk\(\);/.test(js), 'renderAll draws the talk view');
   assert.ok(js.includes('"monomint.command.btw.v1"'), 'btw has its own versioned key');
   assert.ok(/function toBrief\(text\)[\s\S]*?#bfIn/.test(js), '@mention lines go to the brief maker');
+});
+
+test('v3.8 mobile scroll: one scroller (the viewport), nothing that freezes or yanks the page', () => {
+  assert.ok(!/html\s*,\s*body\s*\{[^}]*overflow/.test(css), 'html and body never both get overflow — that turns body into its own scroll box');
+  assert.ok(/\n  body\{max-width:100%;overflow-x:hidden\}/.test(css), 'sideways overflow is hidden on body only (propagates to the viewport)');
+  assert.ok(!/(^|[\s}])(html|body)\{[^}]*overscroll-behavior/.test(css), 'no overscroll lock on html/body');
+  assert.ok(!/(^|[\s}])(html|body|\.app|main|\.screen)\{[^}]*overflow-y:(hidden|auto|scroll)/.test(css), 'page wrappers never become scroll boxes');
+  assert.ok(!/(^|[\s}])(html|body|\.app|main)\{[^}]*[{;\s]height:100(vh|dvh|%)/.test(css), 'no fixed 100vh height on the page wrappers (min-height only)');
+  assert.ok(!/touch-action:\s*none/.test(css), 'no touch-action:none');
+  assert.ok(!/\.style\.overflow\s*=/.test(js) && !/addEventListener\("touchmove"/.test(js), 'no script scroll locks');
+  assert.ok(js.includes('window.visualViewport.addEventListener("resize", onViewportResize)'), 'viewport resize goes through the keyboard guard');
+  assert.ok(!js.includes('window.visualViewport.addEventListener("resize", keepFieldVisible)'), 'address-bar resizes no longer pull the page back to the input');
+  assert.ok(/var keyboard = vv\.height < vvTallest - 120;/.test(js) && /if \(keyboard\) keepFieldVisible\(\);/.test(js), 'only a keyboard-sized shrink scrolls');
+  assert.ok(/if \(r\.top >= 0 && r\.bottom <= vh\) return;/.test(js), 'a visible field is left alone');
+  assert.ok(/\.pc-sheet\{position:fixed;[^}]*overflow-y:auto;[^}]*overscroll-behavior:contain/.test(css), 'detail sheet scrolls itself');
+  assert.ok(/<div class="pc-sheet" id="pcSheet" role="dialog" aria-modal="false"/.test(html), 'detail sheet is not modal: the page behind keeps scrolling');
+});
+
+test('v3.8 HUD: goal gauge, 5 stages, uptime / live / my-turn badges; ticker folded inside', () => {
+  assert.ok(/<header class="bar">[\s\S]*?<\/header>\s*<section class="hud" id="hud"/.test(html), 'HUD right under the app bar on every tab');
+  for (const id of ['hudGoalV', 'hudBar', 'hudFill', 'hudStages', 'hudSub', 'hbUpV', 'hbLiveV', 'hbTurn', 'hbTurnV']) assert.ok(html.includes(`id="${id}"`), id);
+  assert.ok(/<details class="hud-more" id="hudMore">[\s\S]*?id="ticker"[\s\S]*?<\/details>/.test(html), 'old number strip folded into 숫자 더 보기');
+  assert.ok(/role="progressbar" aria-valuemin="0" aria-valuemax="100"/.test(html), 'gauge is a progressbar');
+  const block = (js.match(/\/\* hud:start[\s\S]*?hud:end \*\//) || [''])[0];
+  assert.ok(block, 'hud block');
+  const ctx = {}; vm.runInNewContext(block + '\nthis.f={hudGoal,hudWon,partyState,partyMp,partyUptime,partyQuest,partyClean,PARTY_LABEL};', ctx);
+  const f = ctx.f;
+  let g = f.hudGoal({ targetKRW: 10000000, currentKRW: 3200000 }, { ok: 10, ga: 3, ads: 1 });
+  assert.strictEqual([g.pct, g.stage, g.known, g.stages.map((x) => (x.on ? 1 : 0)).join('')].join('|'), '32|4|true|11110');
+  g = f.hudGoal({ targetKRW: 10000000, currentKRW: null }, { ok: 10, ga: 3, ads: 0 });
+  assert.strictEqual([g.pct, g.stage, g.known, g.stages[2].now].join('|'), '0|2|false|true', 'no revenue typed: 0%, stage from service checks, never invented');
+  g = f.hudGoal({ targetKRW: 10000000, currentKRW: 12500000 }, { ok: 1, ga: 1, ads: 1 });
+  assert.strictEqual([g.pct, g.stage].join('|'), '100|5', 'capped at 100%');
+  g = f.hudGoal(null, null);
+  assert.strictEqual([g.target, g.pct, g.stage, g.label].join('|'), '|0|0|월 매출', 'no goal in the profile: gauge stays empty');
+  assert.strictEqual(f.hudGoal({ targetKRW: -5, currentKRW: 'abc' }, {}).known, false, 'junk numbers are ignored');
+  assert.strictEqual([f.hudWon(10000000), f.hudWon(3200000), f.hudWon(5000), f.hudWon(250000000), f.hudWon(null)].join(' '), '1,000만 320만 5,000원 2.5억 —');
+  assert.ok(/renderHud\(states\);/.test(js) && /svcSummary\(\(P && P\.liveApps\) \|\| \[\], live && live\.services\)/.test(js), 'HUD redrawn with the party and the service checks');
+  assert.ok(/"profile\.goal\.targetKRW"/.test(js) && /"profile\.goal\.currentKRW"/.test(js), 'goal and this month are typed in settings (this browser only)');
+  assert.ok(/\["goal", "object"\]/.test(js), 'profile.goal must be an object');
+  const prof = JSON.parse(profileText).profile;
+  assert.strictEqual(prof.goal.targetKRW, 10000000, 'deployed goal = 10,000,000');
+  assert.strictEqual(prof.goal.currentKRW, null, 'no revenue figure is committed');
+  assert.ok(!/innerHTML\s*=\s*[^"]/.test(block), 'textContent only');
+});
+
+test('v3.8 party: 8 RPG cards with state, quest, token bar and a detail sheet', () => {
+  const block = (js.match(/\/\* hud:start[\s\S]*?hud:end \*\//) || [''])[0];
+  const ctx = {}; vm.runInNewContext(block + '\nthis.f={partyState,partyMp,partyUptime,partyQuest,partyClean,PARTY_LABEL};', ctx);
+  const f = ctx.f;
+  assert.strictEqual([f.partyState({ blocked: true, busy: true }), f.partyState({ busy: true }), f.partyState({ lastAgeH: 5 }), f.partyState({ lastAgeH: 30 }), f.partyState({})].join(','),
+    'blocked,battle,idle,rest,rest', 'stuck beats busy; quiet for a day = 휴식');
+  assert.strictEqual(Object.keys(f.PARTY_LABEL).join(','), 'battle,idle,rest,blocked');
+  assert.strictEqual(f.partyMp(null), null, 'no budget data → 미연결, never a made-up bar');
+  assert.strictEqual(JSON.stringify(f.partyMp({ left: 15, total: 100 })), '{"pct":15,"level":"low","label":"15%"}');
+  assert.strictEqual(f.partyMp({ left: 40, total: 100 }).level, 'mid');
+  assert.strictEqual(f.partyMp({ left: 5, total: 0 }), null);
+  assert.strictEqual(JSON.stringify(f.partyUptime(['battle', 'idle', 'battle', 'rest'])), '{"n":2,"total":4,"pct":50}');
+  assert.strictEqual(f.partyQuest([{ tag: '착수', text: 'A' }, { tag: '완료', text: 'B' }]).kind, 'doing');
+  assert.strictEqual(f.partyQuest([{ tag: '보고', text: '실패' }]).kind, 'note');
+  assert.strictEqual(f.partyQuest([{ tag: '막힘', text: 'x' }]).kind, 'blocked');
+  assert.strictEqual(f.partyQuest([]).kind, 'none');
+  assert.strictEqual(f.partyClean('[착수] 🌸 에이전트2 · 12-14 20:46 · 대표 직접지시 · 모바일 스크롤', '에이전트2'), '모바일 스크롤');
+  assert.strictEqual(f.partyClean('\\[완료\\] 🐹 봇 · 2026-12-14 20:47 · 12-14 20:05 지시 · [PR #9](https://x) 머지', '봇'), 'PR #9 머지');
+  for (const r of ['ostate', 'oquest', 'otrack', 'ompl', 'oneed']) assert.ok(js.includes(`"data-role", "${r}"`), 'card part ' + r);
+  assert.ok(/b\.setAttribute\("aria-haspopup", "dialog"\)/.test(js), 'a card opens the sheet');
+  assert.ok(/function openSheet\(id, from\)/.test(js) && /function closeSheet\(refocus\)/.test(js), 'sheet open / close');
+  assert.ok(/if \(ev\.key === "Escape"\) closeSheet\(true\)/.test(js), 'Escape closes the sheet');
+  assert.ok(/\.oc\{position:relative;display:grid;[^}]*min-height:92px/.test(css), 'cards are big enough to tap');
+});
+
+test('v3.8 quest board: 내 턴 / 진행 중 tabs, ≥ 44px, one-hand', () => {
+  assert.ok(/<div class="qtabs" role="tablist"/.test(html), 'tablist');
+  assert.ok(/id="qtMine" type="button" role="tab" aria-selected="true" aria-controls="qpMine"/.test(html), '내 턴 first');
+  assert.ok(/id="qtDoing" type="button" role="tab" aria-selected="false" aria-controls="qpDoing"/.test(html), '진행 중');
+  assert.ok(/\.qtab\{min-height:44px/.test(css) && /\.qcard\{[^}]*min-height:52px/.test(css), 'tap targets');
+  assert.ok(/boardUiCol\(x\) === "doing"/.test(js) && /doingQ\.slice\(0, 6\)/.test(js), '진행 중 = the board\'s 작업 중 column, top 6');
+  assert.ok(/function showQuestTab\(name\)/.test(js) && /ev\.key !== "ArrowLeft" && ev\.key !== "ArrowRight"/.test(js), 'arrow keys switch tabs');
 });
 
 test('version: page, README and CHANGELOG agree', () => {
