@@ -8,6 +8,8 @@ board.json 한 파일({ load, live })로 씁니다. 화면(index.html)은 서버
 - 노션: `notion` CLI 대신 노션 공개 API를 NOTION_TOKEN(Actions 시크릿)으로 읽습니다. 토큰이 없거나
   실패하면 노션 칸만 비고 나머지는 그대로 만들어집니다. 토큰 값은 출력·파일 어디에도 쓰지 않습니다.
 - 공개 페이지에 올라가므로 노션 줄에서 이메일 · 전화번호 · 토큰처럼 보이는 값을 지우고 씁니다.
+- 모듈5: 프로필의 운영 중 서비스(liveApps) https 주소마다 GET 1회로 응답 상태 · 걸린 시간 ·
+  GA(gtag) · 광고(AdSense) 태그 유무를 확인해 live.services 에 넣습니다(키·로그인 없음).
 - 쓰기 명령은 없습니다(머지·푸시·노션 수정 없음).
 
 실행: python3 scripts/build_board.py --out _site/board.json
@@ -21,7 +23,9 @@ import os
 import re
 import sys
 import tempfile
+import time
 import urllib.error
+from concurrent.futures import ThreadPoolExecutor
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
@@ -132,6 +136,49 @@ def tolerate_graphql_errors(app_mod):
     app_mod._run = run
 
 
+SVC_TIMEOUT = 8.0
+SVC_MAX = 40
+SVC_READ = 256 * 1024
+_GA = re.compile(r"googletagmanager\.com/gtag|gtag\(\s*['\"]config|google-analytics\.com/analytics", re.I)
+_ADS = re.compile(r"adsbygoogle|google-adsense-account|pagead2\.googlesyndication\.com", re.I)
+_HTTPS = re.compile(r"^https://[A-Za-z0-9.-]+(?::\d+)?(?:/[^\s]*)?$")
+
+
+def check_service(url: str, opener=None) -> dict:
+    """서비스 주소 하나: GET 1회 → { url, ok, status, ms, ga, ads }. 실패해도 예외 없이 ok=False."""
+    opener = opener or urllib.request.urlopen
+    rec = {"url": url, "ok": False, "status": 0, "ms": 0, "ga": False, "ads": False}
+    req = urllib.request.Request(url, headers={"User-Agent": "command-center-board/1", "Accept": "text/html"})
+    t0 = time.monotonic()
+    try:
+        with opener(req, timeout=SVC_TIMEOUT) as res:
+            rec["status"] = int(getattr(res, "status", 0) or getattr(res, "code", 0) or 200)
+            body = res.read(SVC_READ).decode("utf-8", "replace")
+        rec["ok"] = 200 <= rec["status"] < 400
+        rec["ga"] = bool(_GA.search(body))
+        rec["ads"] = bool(_ADS.search(body))
+    except urllib.error.HTTPError as e:
+        rec["status"] = int(e.code or 0)
+    except (urllib.error.URLError, OSError, ValueError):
+        rec["status"] = 0
+    rec["ms"] = int((time.monotonic() - t0) * 1000)
+    return rec
+
+
+def check_services(apps, opener=None, workers: int = 8) -> list:
+    """liveApps 의 https 주소(중복 제외, 최대 SVC_MAX 개)를 나란히 확인한다. 순서는 프로필 순서."""
+    urls = []
+    for a in apps or []:
+        u = str((a or {}).get("url") or "").strip() if isinstance(a, dict) else ""
+        if _HTTPS.match(u) and u not in urls:
+            urls.append(u)
+    urls = urls[:SVC_MAX]
+    if not urls:
+        return []
+    with ThreadPoolExecutor(max_workers=max(1, min(workers, len(urls)))) as pool:
+        return list(pool.map(lambda u: check_service(u, opener), urls))
+
+
 def load_app(data_dir: str):
     """command-center/app.py 를 임시 DATA_DIR(캐시·브릿지 빈 폴더)로 불러온다."""
     os.environ["DATA_DIR"] = data_dir
@@ -154,7 +201,8 @@ def scrub_live(live: dict) -> dict:
     return live
 
 
-def build(token: str = "", opener=None, app_mod=None) -> dict:
+def build(token: str = "", opener=None, app_mod=None, svc_opener=None) -> dict:
+    """svc_opener 를 주면(실행 시 urlopen) 운영 중 서비스 상태도 확인한다. 테스트는 가짜를 넘기거나 생략한다."""
     tmp = tempfile.mkdtemp(prefix="cc-board-")
     app_mod = app_mod or load_app(tmp)
     tolerate_graphql_errors(app_mod)
@@ -163,6 +211,9 @@ def build(token: str = "", opener=None, app_mod=None) -> dict:
     load = client.get("/api/load").get_json()
     live = scrub_live(client.get("/api/live").get_json())
     load.setdefault("snapshot", {})["notion"] = []  # 정적 판은 live 칸만 쓴다(중복 줄이기)
+    if svc_opener is not None:
+        live["services"] = check_services(load.get("live_apps") or [], svc_opener)
+        live["services_checked_at"] = datetime.now(KST).replace(microsecond=0).isoformat()
     return {
         "ok": True,
         "version": 1,
@@ -179,16 +230,17 @@ def main(argv=None) -> int:
     token = os.environ.get("NOTION_TOKEN", "").strip()
     if not token:
         print("노션 시크릿 없음 — 노션 칸은 비워 둡니다", file=sys.stderr)
-    board = build(token)
+    board = build(token, svc_opener=urllib.request.urlopen)
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as fh:
         json.dump(board, fh, ensure_ascii=False, separators=(",", ":"))
     live = board["live"]
     repos = live.get("repos") or []
     seen = sum(1 for r in repos if not r.get("stale"))
-    print("board.json: 저장소 %d/%d 관측 · 노션 %s %d줄 · 경고 %d건" % (
+    svc = live.get("services") or []
+    print("board.json: 저장소 %d/%d 관측 · 노션 %s %d줄 · 경고 %d건 · 서비스 %d/%d 응답" % (
         seen, len(repos), live.get("notion_source"), len(live.get("notion") or []),
-        len(live.get("alerts") or [])))
+        len(live.get("alerts") or []), sum(1 for x in svc if x.get("ok")), len(svc)))
     return 0
 
 

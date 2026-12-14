@@ -14,7 +14,7 @@ const readme = read('command-center/README.md');
 const changelog = read('CHANGELOG.md');
 const ci = read('.github/workflows/ci.yml');
 const rules = read('command-center/alerts.py');
-const VERSION = '3.6.0';
+const VERSION = '3.7.0';
 const profileText = read('command-center/profile.json');
 
 let failed = 0;
@@ -106,6 +106,12 @@ test('settings: basic / team / projects, advanced profile.json folded away', () 
   const prof = JSON.parse(profileText);
   const kk = prof.profile.agents.filter((a) => a.name === '꼬망')[0];
   assert.ok(kk && /비서/.test(kk.role) && /전달/.test(kk.role), '꼬망 = 비서·전달자');
+  const by = (n) => prof.profile.agents.filter((a) => a.name === n)[0] || {};
+  assert.ok(/배분/.test(by('쪼꼬').role) && /05분/.test(by('쪼꼬').role), '쪼꼬 = 업무 배분 (05분)');
+  assert.ok(/56~59분/.test(kk.role), '꼬망 상단 정리 56~59분');
+  assert.ok(/40분/.test(by('햄찌').role), '햄찌 QA·머지 40분');
+  ['소피1', '소피2', '소피3', '수박이'].forEach((n) => assert.ok(/15분/.test(by(n).role), n + ' 착수 15분'));
+  assert.ok(/05분/.test(by('올라마').role), '올라마 아카이브 05분');
 });
 
 test('carousel has room for a fourth (alerts) slide, hidden until it has content', () => {
@@ -176,7 +182,50 @@ test('static mode: no server -> board.json { load, live }', () => {
   assert.ok(block.includes('"board.json"') && block.includes('"api/live"'), 'live url switch');
   assert.ok(js.includes('fetch(liveUrl(), opts)') && js.includes('data = unwrapLive(data);'), 'refresh reads board.json');
   assert.ok(/d && d\.load && bootWith\(d\.load\)\) \{ STATIC = true; fetchLive\(true\); \}/.test(js), 'boots from board.json');
-  assert.ok(/\.catch\(bootStatic\)/.test(js) && /else return bootStatic\(\);/.test(js), 'falls back when api/load fails');
+  assert.ok(/if \(!ok\) return bootStatic\(\);/.test(js), 'falls back when api/load fails');
+  const vm = require('vm'); const ctx = {}; vm.runInNewContext(block.replace(/^\/\*[\s\S]*?\*\//, ''), ctx);
+  assert.ok(ctx.staticHost('monomint-lab.github.io') && ctx.staticHost('x.pages.dev'), 'Pages hosts read board.json first (no api/load 404)');
+  assert.ok(!ctx.staticHost('localhost') && !ctx.staticHost('127.0.0.1') && !ctx.staticHost('github.io.evil.com'), 'local server keeps api/load first');
+  assert.ok(/if \(staticHost\(location\.hostname\) && !API\)/.test(js), 'boot order switch');
+});
+
+test('module 5: service status summary (pure) and the service list wiring', () => {
+  const block = (js.match(/\/\* svc:start[\s\S]*?svc:end \*\//) || [''])[0];
+  assert.ok(block, 'svc block');
+  const vm = require('vm'); const ctx = {}; vm.runInNewContext(block.replace(/^\/\*[\s\S]*?\*\//, '') + '\nthis.f={svcSummary,svcLine,svcState,svcIndex};', ctx);
+  const f = ctx.f;
+  const apps = [{ name: 'A', url: 'https://x/a' }, { name: 'B', url: 'https://x/b' }, { name: 'C', url: 'https://x/c' }, null];
+  const services = [{ url: 'https://x/a', ok: true, status: 200, ms: 120, ga: true, ads: true },
+    { url: 'https://x/b', ok: false, status: 404, ms: 50, ga: false, ads: false }, 'junk'];
+  const sum = f.svcSummary(apps, services);
+  assert.strictEqual([sum.total, sum.ok, sum.fail, sum.unknown, sum.ga, sum.ads].join(','), '3,1,1,1,1,1');
+  assert.strictEqual(sum.down.join(','), 'B');
+  assert.strictEqual(f.svcLine(sum, '5분 전'), '응답 1/3 · 응답 없음 1 · 확인 전 1 · GA 1 · 광고 1 · 5분 전 확인');
+  assert.strictEqual(f.svcLine(f.svcSummary(apps, null), ''), '서비스 3개 · 상태 확인 전', 'Flask mode has no checks yet');
+  assert.strictEqual(f.svcLine(f.svcSummary([], services), ''), '');
+  assert.strictEqual(f.svcSummary(apps, [{ url: 'https://x/a', ok: true, ms: 4200 }]).slow, 1);
+  assert.strictEqual(f.svcState(undefined) + f.svcState({ ok: true }) + f.svcState({ ok: false }), 'unknownokfail');
+  assert.ok(html.includes('id="liveSum"') && html.includes('id="liveList"'), 'summary line sits above the list');
+  assert.ok(/renderTalk\(\); renderServices\(\);/.test(js), 'redrawn when board.json/live refreshes');
+  assert.ok(!/innerHTML\s*=\s*[^"]/.test(block), 'textContent only');
+});
+
+test('module 4: optional Worker API from <meta name="cc-api">, https only, board.json fallback', () => {
+  assert.ok(html.includes('<meta name="cc-api" content="">'), 'meta present and empty (no account yet)');
+  const block = (js.match(/\/\* static:start[\s\S]*?static:end \*\//) || [''])[0];
+  const vm = require('vm'); const ctx = { document: { querySelector: () => null } };
+  vm.runInNewContext(block.replace(/^\/\*[\s\S]*?\*\//, ''), ctx);
+  assert.strictEqual(ctx.apiBase(''), ''); assert.strictEqual(ctx.apiBase(null), '');
+  assert.strictEqual(ctx.apiBase('https://cc.acme.workers.dev'), 'https://cc.acme.workers.dev/');
+  assert.strictEqual(ctx.apiBase(' https://api.example.com/cc/ '), 'https://api.example.com/cc/');
+  ['http://cc.acme.workers.dev', 'javascript:alert(1)', '//evil.com', 'https://a.com/../x', 'https://a.com/?q=1', 'https://user@a.com/'].forEach((v) =>
+    assert.strictEqual(ctx.apiBase(v), '', v));
+  assert.strictEqual(ctx.liveUrl(), 'api/live', 'no meta -> same-origin api/live as before');
+  assert.ok(js.includes('fetch(API + "api/load", jsonOpts)'), 'boot asks the Worker when set');
+  assert.ok(/if \(!ok\) return bootStatic\(\);/.test(js), 'Worker 503 (no snapshot yet) still falls back to board.json');
+  const ci = read('.github/workflows/ci.yml');
+  assert.ok(ci.includes('node tests/worker.test.mjs'), 'worker tests run in CI');
+  assert.ok(!/database_id = "[^"]+"/.test(read('worker/wrangler.toml')), 'no D1 id committed before [확인]');
 });
 
 test('Pages workflow: board.json built from secrets, never committed, read-only', () => {
@@ -460,6 +509,167 @@ test('orchestration UI: send and paste panels, channels in settings, copy + new 
   for (const w of ['inbox/', 'outbox/', '원자적', '64KB', 'activeTab']) assert.ok(br.includes(w), 'bridge README: ' + w);
   assert.ok(read('.gitignore').includes('command-center/bridge/*'), 'queue files stay out of git');
   assert.ok(readme.includes('넘기기') && readme.includes('결과 붙여넣기') && readme.includes('bridge/README.md'));
+});
+
+// ── 모듈2: 지시 작성기 (brief 구간 · 순수 함수 · 토큰 0원) ───────────────
+const briefSrc = (js.match(/\/\* brief:start[^\n]*\n([\s\S]*?)\/\* brief:end \*\//) || [])[1] || '';
+function briefLib() {
+  const ctx = {};
+  vm.createContext(ctx);
+  vm.runInContext(orchSrc + '\n' + briefSrc + '\nthis.B = { briefCtx, briefParse, briefAsk, briefApply, briefLine, briefTask, briefQuality, briefRepoName, orchValidateTask };', ctx);
+  return ctx.B;
+}
+const BLOAD = { profile: { schemaVersion: 1, profile: {
+  agents: [{ name: 'Ann', emoji: '🌸' }, { name: 'Ann2', emoji: '🌸' }, { name: 'Bob' }],
+  github: { repos: [{ key: 'web', name: 'Acme.Web', short: 'Web' }, { key: 'api', name: 'Acme.Api' }] } } } };
+
+test('brief: pure block after orch, no screen or network', () => {
+  assert.ok(briefSrc.length > 1000, 'brief:start … brief:end block');
+  assert.ok(!/document|window|localStorage|fetch\(/.test(briefSrc), 'brief block is pure');
+  assert.ok(js.indexOf('/* brief:start') > js.indexOf('/* orch:end */'), 'brief sits after orch (uses orchTask)');
+});
+
+test('brief: load object from server or board.json gives the same candidates', () => {
+  const B = briefLib();
+  const a = B.briefCtx(BLOAD);
+  assert.strictEqual(a.agents.map((x) => x.name).join(), 'Ann,Ann2,Bob');
+  assert.strictEqual(a.repos.map((x) => x.key).join(), 'web,api');
+  const legacy = B.briefCtx({ team: [{ name: 'Ann' }], repos: [{ key: 'web' }] });
+  assert.strictEqual(legacy.agents.map((x) => x.name).join(), 'Ann');
+  assert.strictEqual(JSON.stringify(B.briefCtx(null)), JSON.stringify({ agents: [], repos: [] }));
+});
+
+test('brief: one line is split into owner, repo, stage, done and due', () => {
+  const B = briefLib(); const c = B.briefCtx(BLOAD);
+  let d = B.briefParse('@Ann2 web 결제 문구 정리 [3단계] 완료기준: PR + CI 통과', c);
+  assert.strictEqual(d.to, 'Ann2', 'longest name wins');
+  assert.strictEqual(d.repo, 'web'); assert.strictEqual(d.stage, 3);
+  assert.strictEqual(d.done, 'PR + CI 통과'); assert.strictEqual(d.title, '결제 문구 정리');
+  assert.deepStrictEqual(Array.from(d.missing), []);
+  d = B.briefParse('Acme.Api 로그인 오류 수정 담당 Bob [기획] 12-20까지', c);
+  assert.strictEqual(d.to, 'Bob'); assert.strictEqual(d.repo, 'api'); assert.strictEqual(d.stage, 2);
+  assert.strictEqual(d.due, '12-20'); assert.strictEqual(d.title, '로그인 오류 수정');
+  d = B.briefParse('→Ann 2단계 기획 스펙', c);
+  assert.strictEqual(d.to, 'Ann'); assert.strictEqual(d.stage, 2); assert.strictEqual(d.title, '기획 스펙');
+  d = B.briefParse('webhook 문서 정리', c);
+  assert.strictEqual(d.repo, '', 'repo key inside a word does not match');
+  assert.strictEqual(d.to, '', 'a name without @ / 담당 / → is not taken');
+});
+
+test('brief: missing fields are asked in order, at most 3, with chips', () => {
+  const B = briefLib(); const c = B.briefCtx(BLOAD);
+  let d = B.briefParse('', c);
+  assert.deepStrictEqual(Array.from(d.missing), ['title', 'to', 'stage', 'done']);
+  let qs = B.briefAsk(d, c);
+  assert.strictEqual(qs.map((q) => q.key).join(), 'title,to,stage');
+  d = B.briefParse('web 버튼 정리', c);
+  qs = B.briefAsk(d, c);
+  assert.strictEqual(qs.map((q) => q.key).join(), 'to,stage,done');
+  assert.strictEqual(qs[0].options.length, 3); assert.strictEqual(qs[1].options.length, 7);
+  assert.ok(qs[2].options.length >= 3, 'done presets');
+  d = B.briefApply(d, 'to', 'Bob'); d = B.briefApply(d, 'stage', '4'); d = B.briefApply(d, 'done', 'QA PASS 표 1개');
+  assert.deepStrictEqual(Array.from(d.missing), []);
+  assert.strictEqual(B.briefApply(d, 'stage', '9').stage, 0, 'stage out of 1-7 is cleared');
+});
+
+test('brief: Notion [지시] line and Task v1 that passes the orch check', () => {
+  const B = briefLib(); const c = B.briefCtx(BLOAD);
+  const d = B.briefParse('@Ann web 결제 문구 정리 [3단계] 완료기준: PR + CI 통과 12-20까지', c);
+  const now = new Date('2026-12-14T08:30:00Z');
+  assert.strictEqual(B.briefLine(d, c, now, 540), '- [지시] 12-14 17:30 · 대표 직접지시 · [3단계] · Acme.Web 결제 문구 정리 — 담당 Ann · 완료기준: PR + CI 통과 · 12-20까지');
+  const t = B.briefTask(d, 'Lead', now, () => 0);
+  assert.deepStrictEqual(Array.from(B.orchValidateTask(t)), []);
+  assert.strictEqual(t.to, 'Ann'); assert.strictEqual(t.from, 'Lead'); assert.strictEqual(t.repo, 'web');
+  assert.strictEqual(t.title, '[3단계] 결제 문구 정리');
+  assert.strictEqual(t.body, '완료기준: PR + CI 통과\n기한: 12-20');
+  const bare = B.briefTask(B.briefApply(B.briefParse('정리', c), 'to', 'Bob'), '', now, () => 0);
+  assert.strictEqual(bare.from, 'Bob', 'no controller: from falls back to owner');
+  assert.ok(!('repo' in bare) && !('body' in bare));
+});
+
+test('brief: quality warnings for empty brackets, no done and secrets', () => {
+  const B = briefLib(); const c = B.briefCtx(BLOAD);
+  assert.deepStrictEqual(Array.from(B.briefQuality(B.briefParse('@Ann web 정리 [3단계] 완료기준: PR', c))), []);
+  const w = B.briefQuality(B.briefParse('@Ann [ ] 정리', c));
+  assert.ok(w.some((x) => /빈 괄호/.test(x)) && w.some((x) => /완료기준/.test(x)));
+  assert.ok(B.briefQuality(B.briefParse('@Ann ghp_abcdefghijklmnop 넣기 완료기준: x', c)).some((x) => /비밀/.test(x)));
+  assert.ok(B.briefQuality(B.briefParse('@Ann a@b.co 에게 보내기 완료기준: x', c)).some((x) => /email/.test(x)));
+});
+
+test('brief UI: one panel above 일 넘기기, joins the same task store', () => {
+  assert.ok(/<details class="orch brief" id="orchBrief">[\s\S]*?<details class="orch" id="orchSend">/.test(html), 'brief panel comes first in the orch row');
+  ['bfIn', 'bfGo', 'bfAsk', 'bfCard', 'bfLine', 'bfCopy', 'bfSend', 'bfJson', 'bfMsg'].forEach((id) => assert.ok(html.includes(`id="${id}"`), id));
+  assert.ok(/st\.tasks\.push\(t\); saveOrch\(st\)/.test(js), 'brief send uses the existing orch store (no new storage key)');
+  assert.ok(/\.bf-chip\{min-height:44px/.test(html), 'chips are 44px touch targets');
+});
+
+// ── 모듈3: 대화 보기 (talk 구간 · 순수 함수) ───────────────
+const talkSrc = (js.match(/\/\* talk:start[^\n]*\n([\s\S]*?)\/\* talk:end \*\//) || [])[1] || '';
+function talkLib() {
+  const ctx = {};
+  vm.createContext(ctx);
+  vm.runInContext(orchSrc + '\n' + talkSrc + '\nthis.K = { talkParse, talkThread, talkCommand, libraryItems, btwAdd };', ctx);
+  return ctx.K;
+}
+const TAG = [{ name: 'Ann' }, { name: 'Ann2' }, { name: 'Bob' }, { name: 'Lead' }];
+
+test('talk: pure block, every Notion head tag becomes a bubble kind', () => {
+  assert.ok(talkSrc.length > 1000, 'talk:start … talk:end block');
+  assert.ok(!/document|window|localStorage|fetch\(/.test(talkSrc), 'talk block is pure');
+  const K = talkLib();
+  const cases = [
+    ['[착수] 🌸 Ann2 · 12-14 17:35 · 모듈 작업', 'start', 'Ann2'],
+    ['[완료] 🌸 Ann · 12-14 17:32 · PR #5 머지 대기 · 개선점: 줄임', 'done', 'Ann'],
+    ['[막힘] Bob · 12-14 15:15 · push 403', 'blocked', 'Bob'],
+    ['[배정→Ann2] Lead · 12-14 17:05 · 할 일: 스펙', 'assign', 'Lead'],
+    ['[재배정→Bob] Lead · 12-14 15:05 · 다시', 'assign', 'Lead'],
+    ['[지시] 12-14 10:37 · 대표 직접지시 · [3·4단계] · 연출 개선', 'order', ''],
+    ['[확인] Lead · 12-14 14:05 · 결정 필요', 'ask', 'Lead'],
+    ['[Lead확인필요] 키 발급', 'ask', ''],
+    ['[보고] Bob · 2026-12-14 14:27 · 바꿀 수 없음', 'report', 'Bob'],
+    ['[대기] Ann · 12-14 16:15 · 배정 없음', 'wait', 'Ann'],
+    ['\\[검수\\] Ann · 12-14 9:05 · 확인', 'review', 'Ann'],
+    ['그냥 메모 한 줄', 'other', ''],
+  ];
+  cases.forEach(([line, kind, who]) => {
+    const b = K.talkParse({ text: line }, TAG);
+    assert.strictEqual(b.kind, kind, line);
+    assert.strictEqual(b.who, who, line);
+  });
+  const a = K.talkParse('[배정→Ann2] Lead · 12-14 17:05 · 할 일', TAG);
+  assert.strictEqual(a.to, 'Ann2'); assert.strictEqual(a.at, '12-14 17:05');
+  assert.strictEqual(K.talkParse('[검수] Ann · 12-14 9:05 · x', TAG).at, '12-14 09:05');
+  assert.strictEqual(K.talkParse('[완료] Ann · 12-14 · PR #5 · #5 · #12', TAG).refs.join(), '#5,#12');
+  assert.strictEqual(K.talkParse('[완료] Ann · [PR #3](https://github.com/x/y/pull/3) 끝', TAG).text, 'Ann · PR #3 끝', 'markdown links become plain text');
+});
+
+test('talk: filter by person, commands, library and btw', () => {
+  const K = talkLib();
+  const items = [{ text: '[배정→Ann] Lead · 12-14 17:05 · 스펙' }, { text: '[완료] Ann · 12-14 17:30 · PR #7' }, { text: '[완료] Bob · 12-14 17:31 · 점검표' }, { text: '[대기] Bob · 12-14 16:00 · 없음' }];
+  assert.strictEqual(K.talkThread(items, TAG, '').length, 4);
+  assert.strictEqual(K.talkThread(items, TAG, 'Ann').length, 2, 'own lines and lines assigned to them');
+  assert.strictEqual(K.talkCommand('/library PR', TAG).cmd, 'library');
+  assert.strictEqual(K.talkCommand('/btw 나중에 볼 것', TAG).text, '나중에 볼 것');
+  assert.strictEqual(K.talkCommand('@An', TAG).list.join(), 'Ann2,Ann');
+  assert.strictEqual(K.talkCommand('@Ann 결제 문구 정리', TAG).cmd, 'brief');
+  assert.strictEqual(K.talkCommand('  ', TAG).cmd, 'none');
+  const lib = K.libraryItems(items, TAG, '');
+  assert.strictEqual(lib.length, 2, 'done lines and lines with PR numbers');
+  assert.strictEqual(K.libraryItems(items, TAG, '점검').length, 1);
+  let r = K.btwAdd([], '  옆길 메모  ', new Date('2026-12-14T08:00:00Z'));
+  assert.ok(r.ok); assert.strictEqual(r.list[0].text, '옆길 메모'); assert.strictEqual(r.list[0].at, '2026-12-14T08:00:00Z');
+  assert.ok(!K.btwAdd([], '', new Date()).ok);
+  assert.ok(!K.btwAdd([], 'ghp_abcdefghijklmnop', new Date()).ok, 'secrets are refused');
+  const many = Array.from({ length: 60 }, (_, i) => ({ text: 'm' + i, at: '' }));
+  assert.strictEqual(K.btwAdd(many, 'new', new Date()).list.length, 50, 'keeps the last 50');
+});
+
+test('talk UI: one collapsible card under the board, own storage key, wired into renderAll', () => {
+  assert.ok(/id="boardNote"[\s\S]*?<details class="card talk" id="talkBox">/.test(html), 'talk card sits under the board');
+  ['talkWho', 'talkIn', 'talkGo', 'talkSug', 'talkLib', 'talkBtw', 'talkList', 'talkCnt'].forEach((id) => assert.ok(html.includes(`id="${id}"`), id));
+  assert.ok(/renderBoard\(\); renderTalk\(\);/.test(js), 'renderAll draws the talk view');
+  assert.ok(js.includes('"monomint.command.btw.v1"'), 'btw has its own versioned key');
+  assert.ok(/function toBrief\(text\)[\s\S]*?#bfIn/.test(js), '@mention lines go to the brief maker');
 });
 
 test('version: page, README and CHANGELOG agree', () => {

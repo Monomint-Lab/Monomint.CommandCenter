@@ -1,0 +1,16 @@
+# 지휘본부 실시간 백엔드(모듈4) — Cloudflare Workers + D1
+# 아직 배포하지 않습니다. 계정·API 토큰·D1 생성은 [확인] 대기(노션 모듈4 체크리스트).
+# 배포할 때 채울 칸: database_id(wrangler d1 create 결과), ALLOWED_ORIGIN.
+# 비밀 값(CC_WRITE_TOKEN)은 이 파일에 쓰지 않고 `wrangler secret put CC_WRITE_TOKEN` 으로만 넣습니다.
+name = "monomint-command-center"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# 지휘본부 Pages 주소(끝 / 없이). 이 주소에서 온 요청만 CORS 허용.
+ALLOWED_ORIGIN = ""
+
+[[d1_databases]]
+binding = "DB"
+database_name = "monomint-cc"
+database_id = ""

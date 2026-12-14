@@ -1,6 +1,7 @@
 # CLAUDE.md — Monomint.CommandCenter (지휘본부)
 
 - 주인: 🌸 소피2 · 게이트(CI·머지): 🐹 햄찌. 규칙 원본은 노션 「📣 뮤즈 ↔ 꼬망 협업 브릿지」와 「뮤즈 작업 기록」.
+- 업무 배분: 🍫 쪼꼬. 1시간 순환 — 56~59분 꼬망(상단 25줄 정리) → 05분 쪼꼬(배분)·올라마(아카이브) → 15분 소피·수박이(착수·제작) → 40분 햄찌(QA·머지·수박이 큐 중계). 팀 카드 역할 줄은 `command-center/profile.json`에서 같은 내용으로 유지.
 - `main` 직접 푸시 금지. 브랜치 → 아래 검증 전부 통과 → `main` 기준 PR(스택 PR 금지) + `auto-merge` 라벨.
 - 비밀 금지: 토큰·키·`.env`·이메일·전화번호·`cache.json`·`board.json`을 커밋하지 않습니다. 이 저장소는 공개를 전제로 합니다.
 - 버전은 `command-center/index.html`의 `ccVersion` · `command-center/README.md` · `CHANGELOG.md`를 같은 커밋에서 올립니다.

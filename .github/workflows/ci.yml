@@ -28,6 +28,9 @@ jobs:
       - name: Command center static tests
         run: node tests/command-center.test.js
 
+      - name: Cloudflare Worker tests (mock D1, no account)
+        run: node tests/worker.test.mjs
+
       - name: Command center alert rules tests (Python, stdlib only)
         run: python3 tests/command_center_alerts.py
 

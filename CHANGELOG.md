@@ -2,6 +2,22 @@
 
 지휘본부(command center)는 2026-12-13 `Monomint-Lab/Monomint.Global`의 `command-center/` 폴더에서 이 전용 저장소로 옮겨 왔습니다. 3.5.0 이하 기록은 이관 전 그 저장소의 CHANGELOG에서 command-center 절만 그대로 가져왔습니다.
 
+## [command-center 3.7.0] - 2026-12-14
+통합 개편 1차 묶음(모듈1~5). 3.6.1(역할표)과 3.6.2(정적 호스트)를 함께 담는다.
+### Added
+- 모듈2 지시 작성기 (작업 흐름 탭 맨 위): 한 줄로 쓰면 담당 · 저장소 · 단계 · 완료기준 · 기한을 읽어 내고, 빠진 것만 최대 3개 묻는다. 노션 `[지시]` 한 줄과 Task v1 JSON을 함께 만들고, 보내기는 기존 작업 목록에 넣고 프롬프트를 복사한다.
+- 모듈3 대화 보기 (보드 아래 접는 카드): 노션 기록을 사람별 말풍선으로 보여 준다. `/library` 모아보기, `/btw` 옆길 메모(브라우저에만 저장), `@이름` 자동완성, `@이름 할 일`은 지시 작성기로 넘긴다.
+- 모듈4 `worker/`: Cloudflare Worker + D1 뼈대. `/api/load`·`/api/live`는 Actions 가 올린 스냅샷을 그대로 돌려주고, `/api/orders`는 Task v1 검사를 거쳐 저장한다. 쓰기는 `CC_WRITE_TOKEN`(24자 이상) 없이는 닫혀 있다. 가짜 D1 테스트 `tests/worker.test.mjs`를 CI 에 추가. 계정 · 토큰 · D1 적용 · 배포는 확인 뒤에 한다(`database_id`는 비워 둠).
+- 페이지 `<meta name="cc-api">`: https Worker 주소가 들어가면 api/* 를 그 주소로 보낸다. 비어 있으면 지금처럼 동작하고, Worker 가 503(스냅샷 없음)이면 board.json 으로 넘어간다.
+- 모듈5 운영 중 서비스 상태: board.json 을 만들 때 프로필의 서비스 주소마다 GET 1회로 응답 · 걸린 시간 · GA · 광고 태그를 확인해 `live.services`에 넣는다(최대 40개, 키 없음). 프로젝트 탭의 서비스 목록에 상태 점과 GA·광고 표시, 위에 요약 한 줄(응답 n/N · 응답 없음 · 확인 전 · GA · 광고 · 언제 확인).
+
+## [command-center 3.6.2] - 2026-12-14
+### Fixed
+- On GitHub Pages and Cloudflare Pages hosts (`*.github.io`, `*.pages.dev`) the page now reads `board.json` first and only tries `api/load` when `board.json` is missing, so the live page no longer leaves an `api/load` 404 in the console (12-14 라이브 점검 P1). Local and server runs (`python3 app.py`) still ask `api/load` first. First step of the 통합 개편 (Cloudflare Workers/D1 comes later, after account setup).
+## [command-center 3.6.1] - 2026-12-14
+### Changed
+- Team roles in `profile.json` follow the 12-14 08:47 team sheet: 🍫 쪼꼬 is the work distributor (매시 05분 배분, chip 「업무 배분」), and each member's role line carries their slot in the one-hour cycle — 꼬망 상단 25줄 정리 56~59분 · 쪼꼬 배분 05분 · 올라마 아카이브 이동 05분 · 소피1·2·3·수박이 착수·제작 15분 · 햄찌 QA·머지·수박이 큐 중계 40분. 꼬망 stays 비서·전달자 (no planning, development, merge or distribution). Data only; no code change.
+
 ## [command-center 3.6.0] - 2026-12-14
 ### Changed
 - Four tabs, renamed and regrouped: ☀️ 오늘 할 일 (mini office, progress summary, my review queue, one-line @agent order), 📦 프로젝트 (projects + live services together), 📊 작업 흐름 (flow chart + board), 🔔 알림·설정 (alerts + settings). From 880px the tab bar is a fixed left sidebar (200px) so it never covers content; every tab keeps bottom room above the bar and the safe area.
