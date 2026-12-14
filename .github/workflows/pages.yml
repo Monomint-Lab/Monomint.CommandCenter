@@ -6,7 +6,8 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: "*/30 * * * *"
+    # 정각·30분은 GitHub 예약 실행이 몰려 누락되기 쉬워 7·37분에 돈다(12-13 머지 후 7시간 예약 실행 0건).
+    - cron: "7,37 * * * *"
   workflow_dispatch:
 
 permissions:
