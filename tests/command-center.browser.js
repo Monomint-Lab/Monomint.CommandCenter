@@ -530,7 +530,16 @@ function audit(tap) {
   {
     const { context, page, errors } = await open({ width: 390, height: 844 });
     const cdp = await context.newCDPSession(page);
-    const swipe = (dy) => cdp.send('Input.synthesizeScrollGesture', { x: 195, y: 600, yDistance: dy, gestureSourceType: 'touch', speed: 1600, repeatCount: 1 });
+    // 손가락 한 번: touchStart → 짧은 touchMove 여러 번 → touchEnd (실제 터치 이벤트, 브라우저가 스스로 스크롤한다)
+    const swipe = async (dy) => {
+      const x = 195, y0 = dy < 0 ? 700 : 200, steps = 16;
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: y0 }] });
+      for (let i = 1; i <= steps; i++) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y0 + (dy / steps) * i }] });
+        await page.waitForTimeout(16);
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
     for (const screen of SCREENS) {
       await show(page, screen);
       await page.evaluate(() => window.scrollTo(0, 0));
@@ -539,14 +548,15 @@ function audit(tap) {
       check(`390×844 ${screen}: the page itself is the scroller (html not clipped, no touch-action lock)`,
         pre.scroller && pre.htmlY === 'visible' && !pre.touch.includes('none'), JSON.stringify(pre));
       if (pre.tall > pre.vh + 40) {
-        await swipe(-600);
+        await swipe(-450);
         await page.waitForTimeout(400);
         const y1 = await page.evaluate(() => window.scrollY);
-        await swipe(-3000);
+        for (let k = 0; k < 4; k++) await swipe(-450);
         await page.waitForTimeout(500);
         const y2 = await page.evaluate(() => ({ y: window.scrollY, max: document.scrollingElement.scrollHeight - window.innerHeight }));
-        check(`390×844 ${screen}: a finger swipe scrolls down, and keeps going toward the bottom`, y1 > 100 && y2.y > y1, JSON.stringify({ y1, y2 }));
-        await swipe(4000);
+        const wheel = y1 > 100 ? null : await page.evaluate(async () => { window.scrollTo(0, 0); window.scrollBy(0, 300); await new Promise((r) => setTimeout(r, 100)); const y = window.scrollY; window.scrollTo(0, 0); return y; });
+        check(`390×844 ${screen}: a finger swipe scrolls down, and keeps going toward the bottom`, y1 > 100 && y2.y > y1, JSON.stringify({ y1, y2, scrollByWorks: wheel }));
+        for (let k = 0; k < 14; k++) await swipe(450);
         await page.waitForTimeout(500);
         check(`390×844 ${screen}: swiping back up returns to the top`, (await page.evaluate(() => window.scrollY)) < 5);
       }
