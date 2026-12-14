@@ -105,6 +105,68 @@ class Build(unittest.TestCase):
         self.assertIn("노션 조회 실패 — 캐시로 표시", board["live"]["warnings"])
 
 
+class FakePage(FakeRes):
+    def __init__(self, body, status=200):
+        super().__init__(body.encode("utf-8"))
+        self.status = status
+
+
+def svc_opener(pages):
+    """url -> (status, html) | Exception. 실제 네트워크 없이 서비스 확인을 흉내 낸다."""
+    def opener(req, timeout=None):
+        v = pages.get(req.full_url)
+        if isinstance(v, Exception):
+            raise v
+        if v is None:
+            raise urllib.error.URLError("dns")
+        status, html = v
+        if status >= 400:
+            raise urllib.error.HTTPError(req.full_url, status, "x", {}, None)
+        return FakePage(html, status)
+    return opener
+
+
+class Services(unittest.TestCase):
+    PAGES = {
+        "https://a.example/game/": (200, "<script async src='https://www.googletagmanager.com/gtag/js?id=G-X'></script>"
+                                         "<script async src='https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js'></script>"),
+        "https://a.example/tool/": (200, "<h1>no tags</h1>"),
+        "https://a.example/gone/": (404, ""),
+    }
+
+    def test_status_ga_ads(self):
+        apps = [{"name": "G", "url": "https://a.example/game/"}, {"name": "T", "url": "https://a.example/tool/"},
+                {"name": "X", "url": "https://a.example/gone/"}, {"name": "D", "url": "https://down.example/"},
+                {"name": "dup", "url": "https://a.example/game/"}, {"name": "http", "url": "http://a.example/"},
+                {"name": "js", "url": "javascript:alert(1)"}, "bad", None]
+        out = bb.check_services(apps, svc_opener(self.PAGES))
+        self.assertEqual([r["url"] for r in out], ["https://a.example/game/", "https://a.example/tool/",
+                                                   "https://a.example/gone/", "https://down.example/"])
+        g, t, x, d = out
+        self.assertTrue(g["ok"] and g["ga"] and g["ads"] and g["status"] == 200)
+        self.assertTrue(t["ok"] and not t["ga"] and not t["ads"])
+        self.assertEqual((x["ok"], x["status"]), (False, 404))
+        self.assertEqual((d["ok"], d["status"]), (False, 0))
+        for r in out:
+            self.assertEqual(set(r), {"url", "ok", "status", "ms", "ga", "ads"})
+
+    def test_capped_and_empty(self):
+        apps = [{"url": "https://a.example/%d" % i} for i in range(bb.SVC_MAX + 5)]
+        self.assertEqual(len(bb.check_services(apps, svc_opener({}))), bb.SVC_MAX)
+        self.assertEqual(bb.check_services([], svc_opener({})), [])
+
+    def test_build_adds_services_only_when_asked(self):
+        if os.path.exists(APP.CACHE_FILE):
+            os.remove(APP.CACHE_FILE)
+        board = bb.build("", opener_for([]), app_mod=APP)
+        self.assertNotIn("services", board["live"])
+        board = bb.build("", opener_for([]), app_mod=APP, svc_opener=svc_opener(self.PAGES))
+        self.assertIn("services_checked_at", board["live"])
+        apps = board["load"].get("live_apps") or []
+        self.assertEqual(len(board["live"]["services"]),
+                         len({a["url"] for a in apps if str(a.get("url", "")).startswith("https://")}))
+
+
 class GraphQLPartial(unittest.TestCase):
     def test_partial_data_is_used(self):
         class P:

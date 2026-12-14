@@ -14,7 +14,7 @@ const readme = read('command-center/README.md');
 const changelog = read('CHANGELOG.md');
 const ci = read('.github/workflows/ci.yml');
 const rules = read('command-center/alerts.py');
-const VERSION = '3.6.2';
+const VERSION = '3.7.0';
 const profileText = read('command-center/profile.json');
 
 let failed = 0;
@@ -187,6 +187,27 @@ test('static mode: no server -> board.json { load, live }', () => {
   assert.ok(ctx.staticHost('monomint-lab.github.io') && ctx.staticHost('x.pages.dev'), 'Pages hosts read board.json first (no api/load 404)');
   assert.ok(!ctx.staticHost('localhost') && !ctx.staticHost('127.0.0.1') && !ctx.staticHost('github.io.evil.com'), 'local server keeps api/load first');
   assert.ok(/if \(staticHost\(location\.hostname\) && !API\)/.test(js), 'boot order switch');
+});
+
+test('module 5: service status summary (pure) and the service list wiring', () => {
+  const block = (js.match(/\/\* svc:start[\s\S]*?svc:end \*\//) || [''])[0];
+  assert.ok(block, 'svc block');
+  const vm = require('vm'); const ctx = {}; vm.runInNewContext(block.replace(/^\/\*[\s\S]*?\*\//, '') + '\nthis.f={svcSummary,svcLine,svcState,svcIndex};', ctx);
+  const f = ctx.f;
+  const apps = [{ name: 'A', url: 'https://x/a' }, { name: 'B', url: 'https://x/b' }, { name: 'C', url: 'https://x/c' }, null];
+  const services = [{ url: 'https://x/a', ok: true, status: 200, ms: 120, ga: true, ads: true },
+    { url: 'https://x/b', ok: false, status: 404, ms: 50, ga: false, ads: false }, 'junk'];
+  const sum = f.svcSummary(apps, services);
+  assert.strictEqual([sum.total, sum.ok, sum.fail, sum.unknown, sum.ga, sum.ads].join(','), '3,1,1,1,1,1');
+  assert.strictEqual(sum.down.join(','), 'B');
+  assert.strictEqual(f.svcLine(sum, '5분 전'), '응답 1/3 · 응답 없음 1 · 확인 전 1 · GA 1 · 광고 1 · 5분 전 확인');
+  assert.strictEqual(f.svcLine(f.svcSummary(apps, null), ''), '서비스 3개 · 상태 확인 전', 'Flask mode has no checks yet');
+  assert.strictEqual(f.svcLine(f.svcSummary([], services), ''), '');
+  assert.strictEqual(f.svcSummary(apps, [{ url: 'https://x/a', ok: true, ms: 4200 }]).slow, 1);
+  assert.strictEqual(f.svcState(undefined) + f.svcState({ ok: true }) + f.svcState({ ok: false }), 'unknownokfail');
+  assert.ok(html.includes('id="liveSum"') && html.includes('id="liveList"'), 'summary line sits above the list');
+  assert.ok(/renderTalk\(\); renderServices\(\);/.test(js), 'redrawn when board.json/live refreshes');
+  assert.ok(!/innerHTML\s*=\s*[^"]/.test(block), 'textContent only');
 });
 
 test('module 4: optional Worker API from <meta name="cc-api">, https only, board.json fallback', () => {

@@ -391,6 +391,12 @@
   .row .ar{font-family:"JetBrains Mono",monospace;color:var(--mint-ink);font-size:11px;flex:0 0 auto}
   .applist{display:grid;grid-template-columns:minmax(0,1fr)}
   .applist .row .rt{font-size:12px;font-weight:500}
+  .applist .row .sv{flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:var(--line2);margin-right:2px}
+  .applist .row .sv.ok{background:var(--mint)}
+  .applist .row .sv.fail{background:var(--red)}
+  .applist .row .sb{flex:0 0 auto;font-size:9px;letter-spacing:.04em;color:var(--dim);border:1px solid var(--line2);border-radius:4px;padding:0 4px}
+  .svc-sum{margin:0 0 6px;font-size:11px;color:var(--dim)}
+  .svc-sum .bad{color:var(--red);font-weight:700}
   .ql{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
   .ql a{display:flex;align-items:center;gap:6px;min-height:44px;padding:0 11px;border-radius:12px;
     border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;font-size:11.5px;font-weight:600;min-width:0}
@@ -809,6 +815,7 @@
       <section class="sec">
         <div class="sec-h"><h2>운영 중 서비스</h2><span class="cnt mono" id="liveCount">0</span></div>
         <div class="card">
+          <p class="svc-sum" id="liveSum"></p>
           <div class="applist" id="liveList"></div>
         </div>
       </section>
@@ -995,7 +1002,7 @@
             <span id="infoSrc">source —</span>
             <span id="infoSync">마지막 확인 —</span>
             <span>읽기 전용</span>
-            <span id="ccVersion">v3.6.2</span>
+            <span id="ccVersion">v3.7.0</span>
           </div>
           <p class="note" id="infoNote"></p>
         </div>
@@ -1503,8 +1510,7 @@
     txt($("#notionCount"), String(nl.children.length));
     var wl = clear($("#webLinks")); ((P.links && P.links.web) || []).forEach(function (l) { wl.appendChild(rowLink(l, true)); });
     txt($("#webCount"), String(wl.children.length));
-    var lv = clear($("#liveList")); (P.liveApps || []).forEach(function (l) { lv.appendChild(rowLink(l, false)); });
-    txt($("#liveCount"), String(lv.children.length));
+    renderServices();
     txt($("#infoNote"), boss ? t("infoNote", { who: boss.name }) : t("infoNoteBare"));
     renderSettings();
   }
@@ -2222,7 +2228,7 @@
   }
 
   function renderAll() {
-    renderTop(); renderRepos(); renderCrew(); renderNotion(); renderAlerts(); renderBoard(); renderTalk(); syncSlides(); syncSend(false);
+    renderTop(); renderRepos(); renderCrew(); renderNotion(); renderAlerts(); renderBoard(); renderTalk(); renderServices(); syncSlides(); syncSend(false);
   }
 
 
@@ -2707,6 +2713,61 @@
     return { ok: true, list: next.slice(-BTW_MAX) };
   }
   /* talk:end */
+
+  /* svc:start — 모듈5 운영 중 서비스 상태(순수 함수 · 정적 테스트가 이 구간만 떼어 돌린다).
+     live.services = [{ url, ok, status, ms, ga, ads }] 는 board.json 생성 때(Actions) 채워진다. 없으면 '확인 전'. */
+  function svcIndex(services) {
+    var m = {};
+    (Array.isArray(services) ? services : []).forEach(function (r) { if (r && typeof r.url === "string") m[r.url] = r; });
+    return m;
+  }
+  function svcState(rec) { return !rec ? "unknown" : rec.ok ? "ok" : "fail"; }
+  function svcSummary(apps, services) {
+    var idx = svcIndex(services), out = { total: 0, ok: 0, fail: 0, unknown: 0, ga: 0, ads: 0, slow: 0, down: [] };
+    (Array.isArray(apps) ? apps : []).forEach(function (a) {
+      if (!a || typeof a !== "object") return;
+      out.total++;
+      var r = idx[a.url], st = svcState(r);
+      out[st]++;
+      if (st === "fail") out.down.push(a.name || a.url || "");
+      if (r && r.ga) out.ga++;
+      if (r && r.ads) out.ads++;
+      if (r && r.ok && r.ms >= 3000) out.slow++;
+    });
+    return out;
+  }
+  function svcLine(sum, checkedAgo) {
+    if (!sum.total) return "";
+    if (sum.unknown === sum.total) return "서비스 " + sum.total + "개 · 상태 확인 전";
+    var parts = ["응답 " + sum.ok + "/" + sum.total];
+    if (sum.fail) parts.push("응답 없음 " + sum.fail);
+    if (sum.slow) parts.push("느림 " + sum.slow);
+    if (sum.unknown) parts.push("확인 전 " + sum.unknown);
+    parts.push("GA " + sum.ga + " · 광고 " + sum.ads);
+    if (checkedAgo) parts.push(checkedAgo + " 확인");
+    return parts.join(" · ");
+  }
+  /* svc:end */
+  function renderServices() {
+    var apps = (P && P.liveApps) || [], services = live && live.services, idx = svcIndex(services);
+    var lv = clear($("#liveList"));
+    apps.forEach(function (l) {
+      var row = rowLink(l, false), r = idx[l.url], st = svcState(r);
+      var dot = node("span", "sv " + st);
+      dot.setAttribute("title", st === "ok" ? "응답 " + r.status + " · " + r.ms + "ms" : st === "fail" ? "응답 없음" + (r.status ? " (" + r.status + ")" : "") : "확인 전");
+      row.insertBefore(dot, row.firstChild);
+      if (r && r.ga) row.appendChild(node("span", "sb", "GA"));
+      if (r && r.ads) row.appendChild(node("span", "sb", "광고"));
+      lv.appendChild(row);
+    });
+    txt($("#liveCount"), String(lv.children.length));
+    var sum = svcSummary(apps, services), box = clear($("#liveSum"));
+    if (!box) return;
+    var line = svcLine(sum, live && live.services_checked_at ? ago(live.services_checked_at) : "");
+    if (sum.fail) { box.appendChild(node("span", "bad", "● ")); }
+    box.appendChild(document.createTextNode(line));
+    box.hidden = !line;
+  }
 
   /* ── 넘기기 · 결과 붙여넣기 (이 브라우저에만 저장) ── */
   var ORCH_KEY = "monomint.command.orch.v1";
