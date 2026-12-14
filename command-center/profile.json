@@ -143,6 +143,11 @@
       ],
       "decisionLabel": "대표님"
     },
+    "goal": {
+      "label": "월 매출",
+      "targetKRW": 10000000,
+      "currentKRW": null
+    },
     "agents": [
       {
         "id": "kkomang",

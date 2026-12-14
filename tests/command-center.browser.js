@@ -469,17 +469,46 @@ function audit(tap) {
     await context.close();
   }
 
-  // 9) v3.6: 오늘 할 일 mini office and 작업 흐름 sticky note
+  // 9) v3.8: 파티 카드(상태·퀘스트·토큰) → 상세 시트 → 내 확인 대기, and 작업 흐름 sticky note
   for (const width of [390, 1280]) {
     const { context, page, errors } = await open({ width });
-    const O = await page.evaluate(() => ({ h: document.querySelector('#office').getBoundingClientRect().height, n: document.querySelectorAll('#officeFloor .oc').length,
-      cnt: [...document.querySelectorAll('#officeCount b')].map((b) => +b.textContent), need: [...document.querySelectorAll('#officeFloor .oc')].filter((b) => b.dataset.need !== '0').length,
-      mine: +document.querySelector('#mineCount').textContent, rows: document.querySelectorAll('#mineList .mrow').length }));
-    check(`${width}: mini office stays small, one character per member, counters add up`, O.h <= 190 && O.n === 8 && O.cnt[0] + O.cnt[1] === 8 && O.cnt[2] === O.need, JSON.stringify(O));
+    const O = await page.evaluate(() => {
+      const cards = [...document.querySelectorAll('#officeFloor .oc')];
+      return { n: cards.length, states: cards.map((b) => b.dataset.state),
+        cnt: [...document.querySelectorAll('#officeCount b')].map((b) => +b.textContent),
+        blocked: cards.filter((b) => b.dataset.state === 'blocked').length,
+        bars: cards.filter((b) => b.querySelector('.mp-track')).length,
+        mine: +document.querySelector('#mineCount').textContent, rows: document.querySelectorAll('#mineList .mrow').length,
+        hud: { goal: document.querySelector('#hudGoalV').textContent, up: document.querySelector('#hbUpV').textContent, live: document.querySelector('#hbLiveV').textContent, stages: document.querySelectorAll('#hudStages li').length } };
+    });
+    check(`${width}: party has one card per member with a known state, counters add up`,
+      O.n === 8 && O.states.every((x) => ['battle', 'idle', 'rest', 'blocked'].includes(x)) && O.cnt[0] + O.cnt[1] + O.cnt[2] === 8 && O.cnt[2] === O.blocked && O.bars === 8, JSON.stringify(O));
+    check(`${width}: HUD shows the 1,000만 goal, uptime, live count and 5 stage pips`, /1,000만/.test(O.hud.goal) && /%/.test(O.hud.up) && O.hud.stages === 5, JSON.stringify(O.hud));
     check(`${width}: 내 확인 대기 lists up to 4 items`, O.mine >= 1 && O.rows === Math.min(4, O.mine), JSON.stringify(O));
     await page.click('#officeFloor .oc[data-id="hamzzi"]');
+    await page.waitForSelector('#pcSheet:not([hidden])');
+    const Sh = await page.evaluate(() => { const s = document.querySelector('#pcSheet'); const r = s.getBoundingClientRect();
+      return { name: document.querySelector('#pcName').textContent, state: document.querySelector('#pcState').textContent, mine: !document.querySelector('#pcMine').hidden,
+        inView: r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= document.documentElement.clientWidth, focus: s.contains(document.activeElement) }; });
+    check(`${width}: tapping a party card opens its detail sheet inside the screen`, Sh.name === '햄찌' && Sh.state && Sh.mine && Sh.inView && Sh.focus, JSON.stringify(Sh));
+    const As = await page.evaluate(audit, TAP);
+    check(`${width}: open sheet keeps tap targets ≥ 44px and no horizontal scroll`, As.small.length === 0 && As.overflow.length === 0 && As.scrollWidth <= As.vw, As.small.concat(As.overflow).slice(0, 6).join(' | '));
+    await page.screenshot({ path: path.join(SHOTS, `cc-${width}-party-sheet.png`) });
+    await page.keyboard.press('Escape');
+    check(`${width}: Escape closes the sheet`, await page.evaluate(() => document.querySelector('#pcSheet').hidden));
+    await page.click('#officeFloor .oc[data-id="hamzzi"]');
+    await page.waitForSelector('#pcSheet:not([hidden])');
+    await page.click('#pcMine');
     await page.waitForSelector('#screen-board:not([hidden])');
-    check(`${width}: a character with items opens 내 확인 대기`, (await page.getAttribute('.bchip[aria-pressed="true"]', 'data-m')) === 'mine');
+    check(`${width}: the sheet's button opens 내 확인 대기`, (await page.getAttribute('.bchip[aria-pressed="true"]', 'data-m')) === 'mine');
+    await show(page, 'home');
+    await page.click('#qtDoing');
+    const Q = await page.evaluate(() => ({ doing: !document.querySelector('#qpDoing').hidden, mine: document.querySelector('#qpMine').hidden,
+      sel: document.querySelector('#qtDoing').getAttribute('aria-selected'), cards: document.querySelectorAll('#questDoing .qcard').length }));
+    check(`${width}: quest board switches to 진행 중 with at most 6 cards`, Q.doing && Q.mine && Q.sel === 'true' && Q.cards >= 1 && Q.cards <= 6, JSON.stringify(Q));
+    await page.click('#hbTurn');
+    check(`${width}: 내 턴 badge jumps back to the 내 턴 tab`, await page.evaluate(() => !document.querySelector('#qpMine').hidden));
+    await show(page, 'board');
     await page.click('.bchip[data-m="all"]');
     const rows = await page.$$eval('#fcRows .fc-row', (e) => e.map((x) => x.dataset.key));
     check(`${width}: flow chart starts with 전체 and one row per project`, rows[0] === '_all' && rows.length >= 3, rows.join());
@@ -493,7 +522,73 @@ function audit(tap) {
     await page.screenshot({ path: path.join(SHOTS, `cc-${width}-flow-note.png`), fullPage: true });
     await page.keyboard.press('Escape');
     check(`${width}: Escape closes the note`, await page.evaluate(() => document.querySelector('#fcNote').hidden));
-    check(`${width}: office and flow have 0 console errors`, errors.length === 0, errors.join(' | '));
+    check(`${width}: party, quest board and flow have 0 console errors`, errors.length === 0, errors.join(' | '));
+    await context.close();
+  }
+
+  // 10) v3.8: 390×844 phone — real touch scrolling on every screen, no snap-back to a focused field, no sideways overflow
+  {
+    const { context, page, errors } = await open({ width: 390, height: 844 });
+    const cdp = await context.newCDPSession(page);
+    // 손가락 한 번: touchStart → 짧은 touchMove 여러 번 → touchEnd (실제 터치 이벤트, 브라우저가 스스로 스크롤한다)
+    const swipe = async (dy) => {
+      const x = 195, y0 = dy < 0 ? 700 : 200, steps = 16;
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: y0 }] });
+      for (let i = 1; i <= steps; i++) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y0 + (dy / steps) * i }] });
+        await page.waitForTimeout(16);
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    for (const screen of SCREENS) {
+      await show(page, screen);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const pre = await page.evaluate(() => { const b = getComputedStyle(document.body), h = getComputedStyle(document.documentElement);
+        return { bodyY: b.overflowY, htmlY: h.overflowY, scroller: document.scrollingElement === document.documentElement, tall: document.scrollingElement.scrollHeight, vh: window.innerHeight, touch: [b.touchAction, h.touchAction] }; });
+      check(`390×844 ${screen}: the page itself is the scroller (html not clipped, no touch-action lock)`,
+        pre.scroller && pre.htmlY === 'visible' && !pre.touch.includes('none'), JSON.stringify(pre));
+      if (pre.tall > pre.vh + 40) {
+        await swipe(-450);
+        await page.waitForTimeout(400);
+        const y1 = await page.evaluate(() => window.scrollY);
+        for (let k = 0; k < 4; k++) await swipe(-450);
+        await page.waitForTimeout(500);
+        const y2 = await page.evaluate(() => ({ y: window.scrollY, max: document.scrollingElement.scrollHeight - window.innerHeight }));
+        const wheel = y1 > 100 ? null : await page.evaluate(async () => { window.scrollTo(0, 0); window.scrollBy(0, 300); await new Promise((r) => setTimeout(r, 100)); const y = window.scrollY; window.scrollTo(0, 0); return y; });
+        check(`390×844 ${screen}: a finger swipe scrolls down, and keeps going toward the bottom`, y1 > 100 && y2.y > y1, JSON.stringify({ y1, y2, scrollByWorks: wheel }));
+        for (let k = 0; k < 14; k++) await swipe(450);
+        await page.waitForTimeout(500);
+        check(`390×844 ${screen}: swiping back up returns to the top`, (await page.evaluate(() => window.scrollY)) < 5);
+      }
+      const a = await page.evaluate(audit, TAP);
+      check(`390×844 ${screen}: no sideways overflow`, a.scrollWidth <= a.vw && a.overflow.length === 0, a.overflow.slice(0, 5).join(' | '));
+      await page.screenshot({ path: path.join(SHOTS, `cc-390x844-${screen}.png`) });
+    }
+    // 주소창이 접히고 펴질 때(visualViewport resize) 입력칸으로 되돌아가던 문제
+    await show(page, 'home');
+    await page.focus('#mentionInput');
+    await page.waitForTimeout(450);
+    const R = await page.evaluate(async () => {
+      const el = document.querySelector('#mentionInput');
+      const off = () => { const r = el.getBoundingClientRect(); return r.bottom < 0 || r.top > window.innerHeight; };
+      window.scrollTo(0, 0);
+      if (!off()) window.scrollTo(0, document.scrollingElement.scrollHeight);
+      await new Promise((r) => setTimeout(r, 150));
+      const y0 = window.scrollY, away = off();
+      if (window.visualViewport) window.visualViewport.dispatchEvent(new Event('resize'));
+      window.dispatchEvent(new Event('resize'));
+      await new Promise((r) => setTimeout(r, 350));
+      return { y0, away, y1: window.scrollY, focused: document.activeElement && document.activeElement.id };
+    });
+    check('390×844: a URL-bar resize does not yank the page back to the focused field', R.away && R.y1 === R.y0 && R.focused === 'mentionInput', JSON.stringify(R));
+    await page.evaluate(() => document.activeElement && document.activeElement.blur());
+    // 시트가 열린 상태에서도 페이지 스크롤은 살아 있어야 한다(모달 잠금 없음)
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.click('#officeFloor .oc[data-id="sophie2"]');
+    await page.waitForSelector('#pcSheet:not([hidden])');
+    const lock = await page.evaluate(() => ({ body: getComputedStyle(document.body).overflowY, html: getComputedStyle(document.documentElement).overflowY, sheetY: getComputedStyle(document.querySelector('#pcSheet')).overflowY }));
+    check('390×844: the detail sheet does not lock page scrolling and scrolls itself', !/hidden/.test(lock.body + lock.html) && lock.sheetY === 'auto', JSON.stringify(lock));
+    check('390×844: 0 console errors', errors.length === 0, errors.join(' | '));
     await context.close();
   }
 

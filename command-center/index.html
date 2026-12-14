@@ -61,12 +61,13 @@
   *{box-sizing:border-box}
   [hidden]{display:none !important}
   html{-webkit-text-size-adjust:100%}
-  html,body{max-width:100%;overflow-x:hidden}
+  /* 모바일 스크롤(v3.8): html·body 둘 다에 overflow 를 주면 body 가 따로 스크롤 상자가 되어
+     iOS·안드로이드에서 세로 스크롤·관성이 막힌다. body 에만 두면 화면(viewport)으로 넘어가 한 곳만 스크롤된다. */
+  body{max-width:100%;overflow-x:hidden}
   body{
     margin:0;
     padding:0 0 calc(104px + env(safe-area-inset-bottom));
     min-height:100vh;min-height:100dvh;
-    overscroll-behavior-y:none;
     background:var(--bg);
     color:var(--ink);
     font-family:Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;
@@ -531,30 +532,117 @@
   .sum-h h2{margin:0;font-size:12px;font-weight:800;letter-spacing:.02em}
   .sum-h + .carousel{margin-top:6px}
 
-  /* ── 미니 오피스 ────────────────────────────────── */
-  .office{padding:12px 13px 10px;max-height:190px;overflow:hidden}
+  /* ── 파티(오늘 할 일) — 팀원 1명 = RPG 캐릭터 카드 1장 ───── */
+  .party{padding:12px 12px 12px}
   .office-h{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
   .office-h h2{margin:0;font-size:13.5px;font-weight:800}
   .office-c{margin:0;display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11px;color:var(--dim)}
   .oc-k b{color:var(--ink);font-weight:700}
   .oc-k.work b{color:var(--mint-ink)}
   .oc-k.need b{color:var(--red)}
-  .office-floor{display:flex;gap:6px;margin-top:8px;overflow-x:auto;scrollbar-width:none;padding:2px 0 4px;min-width:0;
-    background:linear-gradient(transparent 70%,var(--line2) 70%,var(--line2) 72%,transparent 72%)}
-  .office-floor::-webkit-scrollbar{display:none}
-  .oc{position:relative;flex:0 0 72px;min-width:64px;min-height:84px;padding:6px 4px 5px;border-radius:14px;border:1px solid var(--line);
-    background:var(--card2);color:var(--ink);font-family:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
-  .oc .oc-ava{font-size:22px;line-height:1.1;display:block}
-  .oc .oc-n{font-size:11px;font-weight:800;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .oc .oc-s{font-size:9.5px;color:var(--dim);white-space:nowrap}
-  .oc.busy{border-color:var(--mint);background:var(--mint-soft)}
-  .oc.busy .oc-s{color:var(--mint-ink);font-weight:700}
-  .oc.busy .oc-ava{animation:typing 1.4s ease-in-out infinite}
-  .oc.idle .oc-ava{opacity:.75}
-  .oc.need{border-color:var(--red)}
-  .oc .oc-b{position:absolute;top:-5px;right:-3px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--red);
-    color:var(--bg);font-size:10px;font-weight:800;line-height:18px;text-align:center}
+  .office-floor{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px;min-width:0}
+  .oc{position:relative;display:grid;grid-template-columns:40px minmax(0,1fr);grid-template-rows:auto auto auto;column-gap:9px;row-gap:3px;
+    align-items:center;min-width:0;min-height:92px;padding:9px 10px 9px 9px;border-radius:14px;border:1px solid var(--line);
+    background:var(--card2);color:var(--ink);font-family:inherit;text-align:left;cursor:pointer}
+  .oc .oc-ava{grid-row:1 / span 2;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;font-size:21px;line-height:1;
+    background:var(--card);box-shadow:inset 0 0 0 2px var(--line)}
+  .oc .oc-n{font-size:13px;font-weight:800;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .oc .oc-s{font-size:10.5px;font-weight:700;color:var(--dim);white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .oc .oc-q{grid-column:1 / -1;margin:2px 0 0;font-size:11px;line-height:1.35;color:var(--ink);min-width:0;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .oc .oc-mp{grid-column:1 / -1;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px;font-size:9.5px;color:var(--dim)}
+  .mp-track{display:block;height:6px;border-radius:3px;background:var(--line2);overflow:hidden;min-width:0}
+  .mp-fill{display:block;height:100%;width:0;border-radius:3px;background:var(--mint)}
+  .mp-track.none{background:repeating-linear-gradient(135deg,var(--line2) 0 5px,transparent 5px 9px)}
+  .mp-fill.low{background:var(--red)}
+  .mp-fill.mid{background:var(--amber)}
+  .oc[data-state="battle"]{border-color:var(--mint);background:var(--mint-soft)}
+  .oc[data-state="battle"] .oc-ava{box-shadow:inset 0 0 0 2px var(--mint)}
+  .oc[data-state="battle"] .oc-s{color:var(--mint-ink)}
+  .oc[data-state="battle"] .oc-ava{animation:typing 1.4s ease-in-out infinite}
+  .oc[data-state="blocked"]{border-color:var(--red)}
+  .oc[data-state="blocked"] .oc-ava{box-shadow:inset 0 0 0 2px var(--red)}
+  .oc[data-state="blocked"] .oc-s{color:var(--red)}
+  .oc[data-state="rest"] .oc-ava{opacity:.7}
+  .oc .oc-b{position:absolute;top:-6px;right:-4px;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--red);
+    color:var(--bg);font-size:10.5px;font-weight:800;line-height:20px;text-align:center}
   @keyframes typing{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+
+  /* ── 상단 HUD(v3.8) — 월 매출 목표 게이지 + 가동률 · 라이브 · 내 턴 ───── */
+  .hud{position:relative;margin:2px 0 0;padding:12px 13px 10px;border-radius:18px;border:1px solid var(--line);background:var(--card);
+    box-shadow:var(--shadow);min-width:0}
+  .hud-top{display:flex;align-items:baseline;gap:8px;min-width:0}
+  .hud-k{font-size:11px;font-weight:800;color:var(--dim);white-space:nowrap}
+  .hud-v{margin-left:auto;font-size:15px;font-weight:800;letter-spacing:-.02em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .hud-v small{font-size:10.5px;font-weight:700;color:var(--dim)}
+  .hud-bar{position:relative;display:block;height:16px;margin:7px 0 0;border-radius:8px;background:var(--line2);overflow:hidden;
+    box-shadow:inset 0 0 0 1px var(--line)}
+  .hud-fill{display:block;height:100%;width:0;border-radius:8px;background:linear-gradient(90deg,var(--mint),var(--mint-ink));transition:width .6s ease}
+  .hud-bar .hud-pct{position:absolute;inset:0;display:grid;place-items:center;font-size:10px;font-weight:800;color:var(--ink)}
+  .hud-stages{list-style:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:7px 0 0;padding:0}
+  .hud-stages li{min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:9.5px;color:var(--dim);text-align:center}
+  .hud-stages li i{display:block;width:100%;height:5px;border-radius:3px;background:var(--line2)}
+  .hud-stages li span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .hud-stages li.on{color:var(--mint-ink);font-weight:800}
+  .hud-stages li.on i{background:var(--mint)}
+  .hud-stages li.now{color:var(--ink);font-weight:800}
+  .hud-stages li.now i{background:repeating-linear-gradient(90deg,var(--amber) 0 6px,transparent 6px 9px)}
+  .hud-sub{margin:6px 0 0;font-size:11px;color:var(--dim);overflow-wrap:anywhere}
+  .hud-badges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:9px}
+  .hb{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;min-width:0;min-height:48px;padding:5px 9px;
+    border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--ink);font-family:inherit;text-align:left}
+  .hb .hb-k{font-size:10px;font-weight:700;color:var(--dim);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+  .hb b{font-size:15px;font-weight:800;letter-spacing:-.02em;line-height:1.1;white-space:nowrap}
+  .hb b small{font-size:10px;font-weight:700;color:var(--dim)}
+  button.hb{cursor:pointer}
+  .hb.turn.on{border-color:var(--red);background:color-mix(in srgb,var(--red) 10%,var(--card))}
+  .hb.turn.on b{color:var(--red)}
+  .hb.good b{color:var(--mint-ink)}
+  .hud-more{margin-top:6px}
+  .hud-more > summary{display:flex;align-items:center;min-height:44px;font-size:11px;font-weight:700;color:var(--dim);cursor:pointer;list-style:none}
+  .hud-more > summary::-webkit-details-marker{display:none}
+  .hud-more > summary::before{content:"▸";margin-right:6px}
+  .hud-more[open] > summary::before{content:"▾"}
+  .hud-more .ticker{margin:0}
+
+  /* ── 진행 요약 숫자(접이식) ─────────────────────── */
+  .sumbox{margin-top:12px;padding:0 13px;border-radius:16px;border:1px solid var(--line);background:var(--card)}
+  .sumbox > summary{display:flex;align-items:center;min-height:46px;font-size:12px;font-weight:800;cursor:pointer;list-style:none}
+  .sumbox > summary::-webkit-details-marker{display:none}
+  .sumbox > summary::after{content:"▾";margin-left:auto;color:var(--dim)}
+  .sumbox[open]{padding-bottom:12px}
+  .sumbox .carousel{margin-top:0}
+
+  /* ── 퀘스트 보드 — 내 턴 / 진행 중 탭 ───────────────── */
+  .qtabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 0 8px;padding:4px;border-radius:14px;background:var(--card2);border:1px solid var(--line)}
+  .qtab{min-height:44px;border:0;border-radius:10px;background:transparent;color:var(--dim);font-family:inherit;font-size:12.5px;font-weight:800;cursor:pointer}
+  .qtab b{margin-left:4px;font-family:"JetBrains Mono",monospace}
+  .qtab[aria-selected="true"]{background:var(--card);color:var(--ink);box-shadow:0 1px 0 var(--line),inset 0 0 0 1px var(--line)}
+  .qtab.hot b{color:var(--red)}
+  .qlist{display:grid;gap:6px}
+  .qcard{display:grid;grid-template-columns:28px minmax(0,1fr);align-items:center;column-gap:8px;width:100%;min-height:52px;padding:7px 11px;
+    border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-family:inherit;text-align:left;cursor:pointer;min-width:0}
+  .qcard .qi{grid-row:1 / span 2;font-size:18px;line-height:1;text-align:center}
+  .qcard .qt{font-size:12.5px;font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .qcard .qs{font-size:10.5px;color:var(--dim);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  /* ── 캐릭터 상세 시트 — 스크롤을 잠그지 않는다(배경도 그대로 움직인다) ─── */
+  .pc-sheet{position:fixed;left:8px;right:8px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:30;max-width:520px;margin:0 auto;
+    max-height:min(70vh,520px);max-height:min(70dvh,520px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+    padding:14px;border-radius:18px;border:1px solid var(--line);background:var(--card);box-shadow:var(--shadow-lg),0 12px 40px -12px rgba(0,0,0,.35)}
+  .pc-h{display:grid;grid-template-columns:52px minmax(0,1fr) 44px;align-items:center;gap:10px}
+  .pc-ava{width:52px;height:52px;border-radius:15px;display:grid;place-items:center;font-size:28px;background:var(--card2);box-shadow:inset 0 0 0 2px var(--line)}
+  .pc-h h3{margin:0;font-size:16px;font-weight:800;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pc-h p{margin:1px 0 0;font-size:11.5px;font-weight:700;color:var(--dim)}
+  .pc-x{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--ink);font-size:16px;cursor:pointer}
+  .pc-dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;margin:12px 0 0;font-size:12px}
+  .pc-dl dt{color:var(--dim);font-weight:700;white-space:nowrap}
+  .pc-dl dd{margin:0;min-width:0;overflow-wrap:anywhere}
+  .pc-mp{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+  .pc-mp .mp-track{height:9px}
+  .pc-btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+  .pc-btns button{flex:1 1 140px}
+  @media (min-width:880px){ .pc-sheet{left:216px;right:16px;bottom:16px} }
 
   /* ── 내 확인 대기 목록 ──────────────────────────── */
   .mine-sec .now{margin-bottom:8px}
@@ -681,13 +769,29 @@
     <button class="icon-btn" id="refreshBtn" type="button" aria-label="새로고침"><span id="refreshIcon">⟳</span></button>
   </header>
 
-  <div class="ticker" id="ticker">
-    <div class="tick"><span class="k">전체 프로젝트</span><span class="v mono" id="tRepos">—</span></div>
-    <div class="tick"><span class="k">운영 중 서비스</span><span class="v mono" id="tLive">—</span></div>
-    <div class="tick"><span class="k">승인 대기</span><span class="v mono" id="tPR">—</span></div>
-    <div class="tick"><span class="k">자동 점검</span><span class="v mono" id="tCI">—</span></div>
-    <div class="tick"><span class="k">마지막 확인</span><span class="v mono" id="tTime">—</span></div>
-  </div>
+  <section class="hud" id="hud" aria-label="오늘 상황판">
+    <div class="hud-top"><span class="hud-k" id="hudGoalK">🏆 목표</span><b class="hud-v mono" id="hudGoalV">—</b></div>
+    <div class="hud-bar" id="hudBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-labelledby="hudGoalK">
+      <i class="hud-fill" id="hudFill"></i><span class="hud-pct mono" id="hudPct"></span>
+    </div>
+    <ol class="hud-stages" id="hudStages" aria-label="수익화 단계"></ol>
+    <p class="hud-sub" id="hudSub"></p>
+    <div class="hud-badges">
+      <span class="hb" id="hbUp"><span class="hb-k">⚔️ 팀 가동률</span><b class="mono" id="hbUpV">—</b></span>
+      <span class="hb" id="hbLive"><span class="hb-k">🟢 라이브 서비스</span><b class="mono" id="hbLiveV">—</b></span>
+      <button class="hb turn" id="hbTurn" type="button"><span class="hb-k">🔥 내 턴</span><b class="mono" id="hbTurnV">—</b></button>
+    </div>
+    <details class="hud-more" id="hudMore">
+      <summary>숫자 더 보기</summary>
+    <div class="ticker" id="ticker">
+      <div class="tick"><span class="k">전체 프로젝트</span><span class="v mono" id="tRepos">—</span></div>
+      <div class="tick"><span class="k">운영 중 서비스</span><span class="v mono" id="tLive">—</span></div>
+      <div class="tick"><span class="k">승인 대기</span><span class="v mono" id="tPR">—</span></div>
+      <div class="tick"><span class="k">자동 점검</span><span class="v mono" id="tCI">—</span></div>
+      <div class="tick"><span class="k">마지막 확인</span><span class="v mono" id="tTime">—</span></div>
+    </div>
+    </details>
+  </section>
 
   <p class="warn" id="warn" role="status"></p>
 
@@ -697,19 +801,20 @@
     <section class="screen" id="screen-home" role="tabpanel" aria-labelledby="tb-home">
       <div class="home-grid">
       <div class="col-a">
-      <section class="card office" id="office" aria-label="미니 오피스">
+      <section class="card party" id="office" aria-label="파티">
         <div class="office-h">
-          <h2>미니 오피스</h2>
+          <h2>🛡️ 파티</h2>
           <p class="office-c" id="officeCount" aria-live="polite">
-            <span class="oc-k work">일하는 중 <b class="mono" data-oc="work">0</b>명</span>
-            <span class="oc-k rest">노는 인원 <b class="mono" data-oc="rest">0</b>명</span>
-            <span class="oc-k need">확인 필요 <b class="mono" data-oc="need">0</b>명</span>
+            <span class="oc-k work">⚔️ 전투 중 <b class="mono" data-oc="work">0</b></span>
+            <span class="oc-k rest">💤 대기 <b class="mono" data-oc="rest">0</b></span>
+            <span class="oc-k need">🧱 막힘 <b class="mono" data-oc="need">0</b></span>
           </p>
         </div>
         <div class="office-floor" id="officeFloor" role="group" aria-label="팀원"></div>
       </section>
 
-      <div class="sum-h"><h2>진행 요약</h2></div>
+      <details class="sumbox" id="sumBox">
+      <summary>📈 진행 요약 숫자</summary>
       <div class="carousel" id="carousel" data-n="3">
         <article class="slide">
           <div class="slide-k"><span class="led ok pulse" aria-hidden="true"></span>바로 반영 가능</div>
@@ -737,16 +842,27 @@
       <div class="dots" id="dots" aria-hidden="true">
         <span aria-current="true"></span><span></span><span></span><span data-slide="alerts" hidden></span>
       </div>
+      </details>
       </div>
       <div class="col-b">
 
-      <section class="sec mine-sec">
-        <div class="sec-h"><h2>내 확인 대기</h2><span class="cnt mono" id="mineCount">0</span></div>
+      <section class="sec mine-sec quest" id="quest">
+        <div class="sec-h"><h2>🗺️ 퀘스트 보드</h2><span class="cnt mono" id="mineCount">0</span></div>
+        <div class="qtabs" role="tablist" aria-label="퀘스트">
+          <button class="qtab" id="qtMine" type="button" role="tab" aria-selected="true" aria-controls="qpMine">🔥 내 턴<b id="qtMineN">0</b></button>
+          <button class="qtab" id="qtDoing" type="button" role="tab" aria-selected="false" aria-controls="qpDoing">⚔️ 진행 중<b id="qtDoingN">0</b></button>
+        </div>
+        <div id="qpMine" role="tabpanel" aria-labelledby="qtMine">
         <button class="now zero" id="nowCard" type="button" data-goto-board="mine">
           <span class="now-k" id="nowLabel">내 확인 대기</span><b class="mono" id="nowCnt">—</b>
           <span class="now-t" id="nowTop">불러오는 중…</span>
         </button>
         <div class="mine-list" id="mineList"></div>
+        </div>
+        <div id="qpDoing" role="tabpanel" aria-labelledby="qtDoing" hidden>
+          <div class="qlist" id="questDoing"></div>
+          <button class="btn-ghost q-more" id="questMore" type="button">작업 흐름에서 전부 보기 →</button>
+        </div>
       </section>
 
       <section class="card" id="composer">
@@ -1002,7 +1118,7 @@
             <span id="infoSrc">source —</span>
             <span id="infoSync">마지막 확인 —</span>
             <span>읽기 전용</span>
-            <span id="ccVersion">v3.7.0</span>
+            <span id="ccVersion">v3.8.0</span>
           </div>
           <p class="note" id="infoNote"></p>
         </div>
@@ -1034,6 +1150,23 @@
 </nav>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="pc-sheet" id="pcSheet" role="dialog" aria-modal="false" aria-labelledby="pcName" hidden>
+  <div class="pc-h">
+    <span class="pc-ava" id="pcAva" aria-hidden="true"></span>
+    <div><h3 id="pcName"></h3><p id="pcState"></p></div>
+    <button class="pc-x" id="pcClose" type="button" aria-label="닫기">✕</button>
+  </div>
+  <dl class="pc-dl">
+    <dt>퀘스트</dt><dd id="pcQuest"></dd>
+    <dt>역할</dt><dd id="pcRole"></dd>
+    <dt>토큰</dt><dd class="pc-mp"><span class="mp-track" id="pcMpT"><i class="mp-fill" id="pcMpF"></i></span><span class="mono" id="pcMpL"></span></dd>
+    <dt>메모</dt><dd id="pcChips"></dd>
+  </dl>
+  <div class="pc-btns">
+    <button class="btn-primary" id="pcMine" type="button">확인 대기 보기</button>
+    <button class="btn-ghost" id="pcOrder" type="button">한 줄 지시</button>
+  </div>
+</div>
 <noscript><p style="padding:16px">이 화면은 자바스크립트가 필요합니다.</p></noscript>
 
 <script>
@@ -1122,7 +1255,8 @@
       e_type: "{path} 의 타입이 맞지 않아요", e_secret: "비밀처럼 보이는 값이 있어 저장하지 않았어요 ({list})",
       e_need: "필수 칸이 비었어요: {list}", nothing: "바뀐 것이 없어요", loadFail: "프로필을 불러오지 못했어요 — profile.json 을 확인해 주세요",
       nowLabel: "{who} 확인이 필요한 일", nowLabelBare: "확인이 필요한 일", nowZero: "지금은 확인할 것이 없어요",
-      f_decision: "결정권자 호칭(예: 대표님)"
+      f_decision: "결정권자 호칭(예: 대표님)",
+      f_goal: "월 매출 목표(원)", f_goalNow: "이번 달 매출(원 · 비우면 입력 전)"
     },
     en: {
       title: "Command Center", tagline: "Command Deck", team: "Team", teamN: "{n}", crewTab: "Alerts · Settings", crewTabBare: "Alerts · Settings",
@@ -1186,7 +1320,7 @@
     });
     if (bad >= 0) return t("e_agent", { i: bad + 1 });
     var types = [["displayName", "string"], ["brand", "object"], ["notion", "object"], ["alerts", "object"], ["links", "object"],
-                 ["prompts", "object"], ["liveApps", "array"]];
+                 ["prompts", "object"], ["liveApps", "array"], ["goal", "object"]];
     for (var j = 0; j < types.length; j++) {
       var v = p[types[j][0]];
       if (v == null) continue;
@@ -1357,14 +1491,23 @@
     // 미니 오피스(오늘 할 일) — 팀원마다 캐릭터 1명
     var floor = clear($("#officeFloor"));
     list.forEach(function (a) {
-      var b = node("button", "oc idle");
+      var b = node("button", "oc");
       b.type = "button";
       b.setAttribute("data-id", a.id);
       b.setAttribute("data-need", "0");
+      b.setAttribute("data-state", "idle");
+      b.setAttribute("aria-haspopup", "dialog");
       var ava = node("span", "oc-ava", a.emoji || "·"); ava.setAttribute("aria-hidden", "true");
       b.appendChild(ava);
       b.appendChild(node("span", "oc-n", a.name));
-      var st = node("span", "oc-s", "☕ 노는 중"); st.setAttribute("data-role", "ostate"); b.appendChild(st);
+      var st = node("span", "oc-s", PARTY_LABEL.idle); st.setAttribute("data-role", "ostate"); b.appendChild(st);
+      var q = node("span", "oc-q", "—"); q.setAttribute("data-role", "oquest"); b.appendChild(q);
+      var mp = node("span", "oc-mp"); mp.setAttribute("aria-hidden", "true");
+      mp.appendChild(node("span", null, "토큰"));
+      var tr = node("span", "mp-track"); tr.setAttribute("data-role", "otrack"); tr.appendChild(node("i", "mp-fill"));
+      mp.appendChild(tr);
+      var ml = node("span", "mono", "—"); ml.setAttribute("data-role", "ompl"); mp.appendChild(ml);
+      b.appendChild(mp);
       var bd = node("span", "oc-b mono", "0"); bd.setAttribute("data-role", "oneed"); bd.setAttribute("aria-hidden", "true"); bd.hidden = true; b.appendChild(bd);
       b.setAttribute("aria-label", a.name);
       floor.appendChild(b);
@@ -1571,6 +1714,8 @@
     c1.appendChild(field(t("f_locale"), (p.brand || {}).locale || "ko", "profile.brand.locale", { options: [["ko", "한국어"], ["en", "English"]] }));
     c1.appendChild(field(t("f_tz"), (p.brand || {}).timezone, "profile.brand.timezone"));
     c1.appendChild(field(t("f_decision"), (p.notion || {}).decisionLabel || "", "profile.notion.decisionLabel", { max: 20 }));
+    c1.appendChild(field(t("f_goal"), (p.goal || {}).targetKRW, "profile.goal.targetKRW", { type: "number", mode: "numeric", id: "setGoal" }));
+    c1.appendChild(field(t("f_goalNow"), (p.goal || {}).currentKRW, "profile.goal.currentKRW", { type: "number", mode: "numeric", id: "setGoalNow" }));
     box.appendChild(c1);
     if (accentNote) box.appendChild(node("p", "set-msg bad", accentNote));
     // 고급 설정(접이식) — GitHub·노션 연결과 경고 기준
@@ -1662,6 +1807,7 @@
       var path = inp.getAttribute("data-path"), v = inp.value;
       if (path === "profile.notion.waitTags") v = v.split(",").map(function (x) { return x.trim().replace(/^\[|\]$/g, ""); }).filter(Boolean);
       else if (path === "profile.alerts.ciFailP0") v = v === "1";
+      else if (path.indexOf("profile.goal.") === 0) { var g = String(v).replace(/[,\s원]/g, ""); if (g === "") v = null; else { g = Number(g); if (!isFinite(g) || g < 0) return; v = Math.round(g); } }
       else if (inp.type === "number") { var n = Number(v); if (!isFinite(n) || n <= 0) return; v = n; }
       else v = v.trim();
       setPath(EDIT, path, v);
@@ -2748,6 +2894,76 @@
     return parts.join(" · ");
   }
   /* svc:end */
+  /* hud:start — v3.8 게임 HUD·파티(순수 함수 · 화면·네트워크 없음 · 정적 테스트가 이 구간만 떼어 돌린다).
+     목표 금액·이번 달 매출은 profile.goal 에서만 온다(없으면 '입력 전' — 숫자를 지어내지 않는다).
+     토큰 잔여는 agents[].budget { left, total } 가 있을 때만 그린다(없으면 '미연결'). */
+  var PARTY_LABEL = { battle: "⚔️ 전투 중", idle: "💤 대기", rest: "☕ 휴식", blocked: "🧱 막힘" };
+  var HUD_STAGES = [["live", "출시"], ["ga", "측정"], ["ads", "광고"], ["first", "첫 매출"], ["goal", "목표"]];
+  function hudNum(v) { var n = Number(v); return (v === null || v === undefined || v === "" || !isFinite(n) || n < 0) ? null : n; }
+  function hudComma(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+  function hudWon(n) {
+    n = hudNum(n);
+    if (n == null) return "—";
+    if (n >= 100000000) return String(Math.floor(n / 10000000) / 10).replace(/\.0$/, "") + "억";
+    if (n >= 10000) return hudComma(Math.round(n / 10000)) + "만";
+    return hudComma(n) + "원";
+  }
+  function hudGoal(goal, svc) {
+    goal = goal && typeof goal === "object" ? goal : {};
+    svc = svc || {};
+    var target = hudNum(goal.targetKRW), cur = hudNum(goal.currentKRW);
+    if (target === 0) target = null;
+    var known = cur != null;
+    var done = { live: (svc.ok || 0) > 0, ga: (svc.ga || 0) > 0, ads: (svc.ads || 0) > 0, first: known && cur > 0, goal: known && target != null && cur >= target };
+    var stage = 0;
+    for (var i = 0; i < HUD_STAGES.length; i++) { if (done[HUD_STAGES[i][0]]) stage = i + 1; else break; }
+    var pct = known && target ? Math.max(0, Math.min(100, Math.floor(cur / target * 1000) / 10)) : 0;
+    return {
+      target: target, current: cur, known: known, pct: pct, stage: stage,
+      stages: HUD_STAGES.map(function (s, i) { return { key: s[0], label: s[1], on: !!done[s[0]], now: i === stage }; }),
+      label: (typeof goal.label === "string" && goal.label.trim()) ? goal.label.trim().slice(0, 20) : "월 매출"
+    };
+  }
+  function partyState(x) {
+    x = x || {};
+    if (x.blocked) return "blocked";
+    if (x.busy) return "battle";
+    if (x.lastAgeH == null || !isFinite(x.lastAgeH) || x.lastAgeH > 24) return "rest";
+    return "idle";
+  }
+  function partyMp(budget) {
+    if (!budget || typeof budget !== "object") return null;
+    var left = hudNum(budget.left), total = hudNum(budget.total);
+    if (left == null || !total) return null;
+    var pct = Math.max(0, Math.min(100, Math.round(left / total * 100)));
+    return { pct: pct, level: pct <= 20 ? "low" : pct <= 50 ? "mid" : "ok", label: pct + "%" };
+  }
+  function partyUptime(states) {
+    var list = Array.isArray(states) ? states : [], n = list.filter(function (s) { return s === "battle"; }).length;
+    return { n: n, total: list.length, pct: list.length ? Math.round(n / list.length * 100) : 0 };
+  }
+  function partyQuest(lines) {
+    // lines: 그 팀원의 노션 줄(새것 먼저) [{ tag, text }] — 맨 위 줄이 지금 상태다.
+    var top = (Array.isArray(lines) ? lines : [])[0];
+    if (!top) return { text: "", kind: "none" };
+    var tag = String(top.tag || "");
+    var kind = /막힘|실패|중단/.test(tag) ? "blocked" : /완료/.test(tag) ? "done" : /착수|진행|시작/.test(tag) ? "doing" : "note";
+    return { text: String(top.text || "").slice(0, 140), kind: kind };
+  }
+  function partyClean(text, name) {
+    var t = String(text == null ? "" : text).replace(/\[([^\]]+)\]\((?:https?:)?[^)]*\)/g, "$1").replace(/\\([\[\]~*_])/g, "$1")
+      .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    t = t.replace(/^\s*\[[^\]]*\]\s*/, "");
+    for (var i = 0; i < 8; i++) {
+      var before = t;
+      t = t.replace(/^[\s·—:|-]+/, "").replace(/^(?:\d{4}-)?\d\d-\d\d(?: \d{1,2}:\d\d)?(?: KST)?/, "").replace(/^\d{1,2}:\d\d/, "")
+        .replace(/^\([^)]{0,24}\)/, "").replace(/^[^·]{0,16}지시(?=\s*·)/, "").replace(/^[^\s\w가-힣ㄱ-ㅎ\[(]{1,3}(?=\s)/, "");
+      if (name && t.indexOf(name) === 0) t = t.slice(name.length);
+      if (t === before) break;
+    }
+    return t.length > 140 ? t.slice(0, 139) + "…" : t;
+  }
+  /* hud:end */
   function renderServices() {
     var apps = (P && P.liveApps) || [], services = live && live.services, idx = svcIndex(services);
     var lv = clear($("#liveList"));
@@ -3123,6 +3339,27 @@
       b.appendChild(el("span", "ms", x.state || ""));
       ml.appendChild(b);
     });
+    // 퀘스트 보드 「진행 중」 — 작업 중 열(초안·점검 중 PR, 착수 보고, 넘긴 일)
+    var doingQ = boardView(items, "all", "").filter(function (x) { return boardUiCol(x) === "doing"; });
+    doingQ.sort(function (a, b) { return String(b.when).localeCompare(String(a.when)); });
+    txt($("#qtMineN"), String(mine.length));
+    txt($("#qtDoingN"), String(doingQ.length));
+    var qtm = $("#qtMine"); if (qtm) qtm.className = "qtab" + (mine.length ? " hot" : "");
+    var qd = clear($("#questDoing"));
+    if (qd) {
+      if (!doingQ.length) qd.appendChild(el("p", "empty-note", live || notionItems().length ? "진행 중인 퀘스트가 없어요" : "불러오는 중…"));
+      doingQ.slice(0, 6).forEach(function (x) {
+        var b = el("button", "qcard");
+        b.type = "button";
+        b.setAttribute("data-repo", x.repo || "");
+        var ic = el("span", "qi", x.src === "pr" ? "🛠️" : x.src === "task" || x.src === "orch" ? "📨" : "📜"); ic.setAttribute("aria-hidden", "true");
+        b.appendChild(ic);
+        b.appendChild(el("span", "qt", x.title));
+        b.appendChild(el("span", "qs", [x.state, whenLabel(x.when)].filter(Boolean).join(" · ")));
+        qd.appendChild(b);
+      });
+    }
+    var qm = $("#questMore"); if (qm) qm.hidden = doingQ.length <= 6;
     renderFlowChart(items);
     renderOffice(items);
   }
@@ -3164,13 +3401,20 @@
     (a.repos || []).forEach(function (k) { if (k !== "*" && own.indexOf(k) < 0) own.push(k); });
     return own;
   }
+  function itemAgeH(it) {
+    if (it && /^\d{4}-\d\d-\d\d \d{1,2}:\d\d/.test(it.when || "")) return ageHoursLocal(it.when);
+    var t = it && it.edited_at ? Date.parse(it.edited_at) : NaN;
+    return isNaN(t) ? null : (Date.now() - t) / 3600000;
+  }
+  var PARTY = {};
   function renderOffice(items) {
     var floor = $("#officeFloor");
     if (!floor) return;
     var byKey = {};
     mergedRepos().forEach(function (r) { byKey[r.key] = r; });
     var alerts = alertsVisible().filter(function (x) { return x.actionable; });
-    var notes = notionItems(), cnt = { work: 0, rest: 0, need: 0 };
+    var notes = notionItems(), cnt = { work: 0, rest: 0, need: 0 }, states = [];
+    PARTY = {};
     agents().forEach(function (a) {
       var b = $('.oc[data-id="' + a.id + '"]', floor);
       if (!b) return;
@@ -3178,32 +3422,190 @@
       var needs = alerts.filter(function (x) { return x.agent === a.name || (x.repo && own.indexOf(x.repo) >= 0); })
         .map(function (x) { return { repo: x.repo || "" }; })
         .concat(items.filter(function (x) { return x.src !== "alert" && boardUiCol(x) === "review" && mine(x); }));
-      var busy = items.some(function (x) { return boardUiCol(x) === "doing" && mine(x); }) ||
-        notes.some(function (it) { return it.who && it.who.indexOf(a.name) >= 0 && /^\d{4}-\d\d-\d\d \d{1,2}:\d\d/.test(it.when || "") && ageHoursLocal(it.when) <= 3; }) ||
+      var lines = notes.filter(function (it) { return it.who && it.who === a.name; }).map(function (it) {
+        var text = boardClean(it.text || ""), m = /^\s*\[([^\]]*)\]/.exec(text);
+        return { tag: m ? m[1] : (it.kind || ""), text: partyClean(text, a.name), age: itemAgeH(it) };
+      });
+      var quest = partyQuest(lines);
+      var fresh = lines.length && lines[0].age != null && lines[0].age <= 24;
+      var p0 = alerts.some(function (x) { return x.level === "P0" && (x.agent === a.name || (x.repo && own.indexOf(x.repo) >= 0)); });
+      var doing = items.filter(function (x) { return boardUiCol(x) === "doing" && mine(x); });
+      var busy = doing.length > 0 || (quest.kind === "doing" && fresh) ||
+        lines.some(function (l) { return l.age != null && l.age <= 3; }) ||
         own.some(function (k) { var r = byKey[k]; return r && r.committed_at && (Date.now() - Date.parse(r.committed_at)) <= 2 * 3600000; });
-      var n = needs.length;
-      b.className = "oc " + (busy ? "busy" : "idle") + (n ? " need" : "");
-      txt($('[data-role="ostate"]', b), busy ? "⌨️ 일하는 중" : "☕ 노는 중");
+      var last = null;
+      lines.forEach(function (l) { if (l.age != null && (last == null || l.age < last)) last = l.age; });
+      own.forEach(function (k) { var r = byKey[k]; if (r && r.committed_at) { var h = (Date.now() - Date.parse(r.committed_at)) / 3600000; if (last == null || h < last) last = h; } });
+      var state = partyState({ blocked: p0 || (quest.kind === "blocked" && fresh), busy: busy, lastAgeH: last });
+      var qText = quest.kind === "doing" || quest.kind === "blocked" ? quest.text
+        : doing.length ? doing[0].title.replace(new RegExp("^" + a.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + " · "), "")
+        : quest.kind === "done" ? "✓ " + quest.text : quest.text;
+      var n = needs.length, mp = partyMp(a.budget);
+      b.setAttribute("data-state", state);
+      b.className = "oc" + (n ? " need" : "");
+      txt($('[data-role="ostate"]', b), PARTY_LABEL[state]);
+      txt($('[data-role="oquest"]', b), qText || "퀘스트 없음");
+      var tr = $('[data-role="otrack"]', b), fill = tr ? $(".mp-fill", tr) : null;
+      if (tr) tr.className = "mp-track" + (mp ? "" : " none");
+      if (fill) { fill.style.width = mp ? mp.pct + "%" : "0"; fill.className = "mp-fill" + (mp && mp.level !== "ok" ? " " + mp.level : ""); }
+      txt($('[data-role="ompl"]', b), mp ? mp.label : "미연결");
       var bd = $('[data-role="oneed"]', b);
       if (bd) { bd.hidden = !n; bd.textContent = String(n); }
       b.setAttribute("data-need", String(n));
       var repos = needs.map(function (x) { return x.repo || ""; });
       if (n && repos[0] && repos.every(function (k) { return k === repos[0]; })) b.setAttribute("data-repo", repos[0]); else b.removeAttribute("data-repo");
-      b.setAttribute("aria-label", a.name + " · " + (busy ? "일하는 중" : "노는 중") + (n ? " · 확인 필요 " + n + "건" : ""));
-      if (busy) cnt.work++; else cnt.rest++;
-      if (n) cnt.need++;
+      b.setAttribute("aria-label", a.name + " · " + PARTY_LABEL[state].replace(/^\S+ /, "") + (qText ? " · " + qText : "") + (n ? " · 확인 필요 " + n + "건" : "") + " · 자세히 보기");
+      PARTY[a.id] = { state: state, quest: qText, need: n, repo: b.getAttribute("data-repo") || "", mp: mp };
+      states.push(state);
+      if (state === "battle") cnt.work++; else if (state === "blocked") cnt.need++; else cnt.rest++;
     });
     ["work", "rest", "need"].forEach(function (k) { txt($('#officeCount b[data-oc="' + k + '"]'), String(cnt[k])); });
+    renderHud(states);
+  }
+
+  /* ── 상단 HUD ── */
+  var HUD_STATES = [];
+  function renderHud(states) {
+    if (states) HUD_STATES = states;
+    var g = hudGoal(P && P.goal, svcSummary((P && P.liveApps) || [], live && live.services));
+    txt($("#hudGoalK"), "🏆 " + g.label + " 목표");
+    var v = $("#hudGoalV");
+    if (v) {
+      clear(v);
+      if (g.target == null) v.appendChild(document.createTextNode("목표 미설정"));
+      else {
+        v.appendChild(document.createTextNode(g.known ? hudWon(g.current) : "입력 전"));
+        v.appendChild(node("small", null, " / " + hudWon(g.target)));
+      }
+    }
+    var fill = $("#hudFill"), bar = $("#hudBar");
+    if (fill) fill.style.width = g.pct + "%";
+    if (bar) bar.setAttribute("aria-valuenow", String(Math.round(g.pct)));
+    txt($("#hudPct"), g.known && g.target ? g.pct + "%" : "");
+    var st = clear($("#hudStages"));
+    if (st) g.stages.forEach(function (x) {
+      var li = node("li", x.on ? "on" : x.now ? "now" : "");
+      li.appendChild(node("i"));
+      li.appendChild(node("span", null, (x.on ? "✓ " : "") + x.label));
+      st.appendChild(li);
+    });
+    var sub = g.target == null ? "⚙️ 알림·설정에서 월 목표 금액을 넣으면 게이지가 켜집니다."
+      : !g.known ? "단계 " + g.stage + "/5 · 이번 달 매출은 ⚙️ 알림·설정에서 넣으면 게이지가 찹니다."
+      : g.stage >= 5 ? "목표 달성! 이번 달 " + hudWon(g.current) + "원"
+      : "단계 " + g.stage + "/5 · 목표까지 " + hudWon(Math.max(0, g.target - g.current)) + (g.target - g.current >= 10000 ? "원" : "") + " 남음";
+    txt($("#hudSub"), sub);
+    var up = partyUptime(HUD_STATES);
+    var upV = $("#hbUpV");
+    if (upV) { clear(upV); upV.appendChild(document.createTextNode(up.total ? up.pct + "%" : "—")); if (up.total) upV.appendChild(node("small", null, " " + up.n + "/" + up.total)); }
+    var hu = $("#hbUp"); if (hu) hu.className = "hb" + (up.pct >= 50 ? " good" : "");
+    var sv = svcSummary((P && P.liveApps) || [], live && live.services), lv = $("#hbLiveV");
+    if (lv) {
+      clear(lv);
+      if (!sv.total) lv.appendChild(document.createTextNode("—"));
+      else if (sv.unknown === sv.total) { lv.appendChild(document.createTextNode(String(sv.total))); lv.appendChild(node("small", null, " 확인 전")); }
+      else { lv.appendChild(document.createTextNode(String(sv.ok))); lv.appendChild(node("small", null, "/" + sv.total)); }
+    }
+    var hl = $("#hbLive"); if (hl) hl.className = "hb" + (sv.total && !sv.fail && sv.ok === sv.total ? " good" : "");
+    var turn = Number(($("#qtMineN") || {}).textContent || 0) || 0;
+    txt($("#hbTurnV"), String(turn));
+    var tb = $("#hbTurn");
+    if (tb) { tb.className = "hb turn" + (turn ? " on" : ""); tb.setAttribute("aria-label", "내 턴 " + turn + "건 — 퀘스트 보드 보기"); }
+  }
+
+  /* ── 퀘스트 보드 탭 ── */
+  var questTab = "mine";
+  function showQuestTab(name) {
+    questTab = name === "doing" ? "doing" : "mine";
+    [["mine", "#qtMine", "#qpMine"], ["doing", "#qtDoing", "#qpDoing"]].forEach(function (x) {
+      var on = x[0] === questTab, t = $(x[1]), pnl = $(x[2]);
+      if (t) { t.setAttribute("aria-selected", on ? "true" : "false"); t.tabIndex = on ? 0 : -1; }
+      if (pnl) pnl.hidden = !on;
+    });
+  }
+  (function () {
+    var tabs = $(".qtabs");
+    if (tabs) {
+      tabs.addEventListener("click", function (ev) {
+        var b = ev.target.closest ? ev.target.closest(".qtab") : null;
+        if (b) showQuestTab(b.id === "qtDoing" ? "doing" : "mine");
+      });
+      tabs.addEventListener("keydown", function (ev) {
+        if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight") return;
+        ev.preventDefault();
+        showQuestTab(questTab === "mine" ? "doing" : "mine");
+        var f = $(questTab === "mine" ? "#qtMine" : "#qtDoing"); if (f) f.focus();
+      });
+    }
+    var qd = $("#questDoing");
+    if (qd) qd.addEventListener("click", function (ev) {
+      var b = ev.target.closest ? ev.target.closest(".qcard") : null;
+      if (!b) return;
+      boardMode = "doing"; boardRepo = b.getAttribute("data-repo") || "";
+      saveBoard(); renderBoard(); showScreen("board");
+    });
+    var qm = $("#questMore");
+    if (qm) qm.addEventListener("click", function () { boardMode = "doing"; boardRepo = ""; saveBoard(); renderBoard(); showScreen("board"); });
+    var turn = $("#hbTurn");
+    if (turn) turn.addEventListener("click", function () {
+      showScreen("home");
+      showQuestTab("mine");
+      var q = $("#quest");
+      if (q && q.scrollIntoView) { try { q.scrollIntoView({ block: "start", behavior: "smooth" }); } catch (e) { q.scrollIntoView(); } }
+    });
+  })();
+
+  /* ── 캐릭터 상세 시트 — 화면 스크롤을 잠그지 않는다 ── */
+  var sheetFor = "";
+  function openSheet(id, from) {
+    var a = agents().filter(function (x) { return x.id === id; })[0], sh = $("#pcSheet");
+    if (!a || !sh) return;
+    var st = PARTY[id] || { state: "idle", quest: "", need: 0, repo: "", mp: null };
+    sheetFor = id;
+    sh.setAttribute("data-from", from || "");
+    txt($("#pcAva"), a.emoji || "·");
+    txt($("#pcName"), a.name);
+    txt($("#pcState"), PARTY_LABEL[st.state] + (st.need ? " · 확인 필요 " + st.need + "건" : ""));
+    txt($("#pcQuest"), st.quest || "퀘스트 없음");
+    txt($("#pcRole"), a.role || "—");
+    var tr = $("#pcMpT"), f = $("#pcMpF");
+    if (tr) tr.className = "mp-track" + (st.mp ? "" : " none");
+    if (f) { f.style.width = st.mp ? st.mp.pct + "%" : "0"; f.className = "mp-fill" + (st.mp && st.mp.level !== "ok" ? " " + st.mp.level : ""); }
+    txt($("#pcMpL"), st.mp ? st.mp.label + " 남음" : "미연결 — 잔여량 데이터 없음");
+    txt($("#pcChips"), (a.chips || []).join(" · ") || "—");
+    var mb = $("#pcMine");
+    if (mb) { mb.hidden = !st.need; mb.textContent = "확인 대기 " + st.need + "건 보기"; }
+    var ob = $("#pcOrder");
+    if (ob) ob.hidden = !$$("#mentions .mchip").some(function (c) { return c.getAttribute("data-target") === a.name; });
+    sh.hidden = false;
+    var x = $("#pcClose"); if (x) x.focus({ preventScroll: true });
+  }
+  function closeSheet(refocus) {
+    var sh = $("#pcSheet");
+    if (!sh || sh.hidden) return;
+    sh.hidden = true;
+    if (refocus) { var b = $('#officeFloor .oc[data-id="' + sheetFor + '"]'); if (b) b.focus({ preventScroll: true }); }
   }
   (function () {
     var floor = $("#officeFloor");
-    if (!floor) return;
-    floor.addEventListener("click", function (ev) {
+    if (floor) floor.addEventListener("click", function (ev) {
       var b = ev.target.closest ? ev.target.closest(".oc") : null;
-      if (!b) return;
-      if (Number(b.getAttribute("data-need") || 0) > 0) { goMine(b.getAttribute("data-repo") || ""); return; }
-      var a = agents().filter(function (x) { return x.id === b.getAttribute("data-id"); })[0];
+      if (b) openSheet(b.getAttribute("data-id"), "card");
+    });
+    var x = $("#pcClose"); if (x) x.addEventListener("click", function () { closeSheet(true); });
+    document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") closeSheet(true); });
+    document.addEventListener("click", function (ev) {
+      var sh = $("#pcSheet");
+      if (!sh || sh.hidden) return;
+      if (sh.contains(ev.target) || (ev.target.closest && ev.target.closest("#officeFloor .oc"))) return;
+      closeSheet(false);
+    });
+    var mb = $("#pcMine");
+    if (mb) mb.addEventListener("click", function () { var st = PARTY[sheetFor] || {}; closeSheet(false); goMine(st.repo || ""); });
+    var ob = $("#pcOrder");
+    if (ob) ob.addEventListener("click", function () {
+      var a = agents().filter(function (x) { return x.id === sheetFor; })[0];
       var chip = a ? $$("#mentions .mchip").filter(function (c) { return c.getAttribute("data-target") === a.name; })[0] : null;
+      closeSheet(false);
       if (!chip) { toast((a ? a.name : "이 팀원") + "에게는 한 줄 지시를 보낼 수 없어요"); return; }
       target = a.name;
       $$("#mentions .mchip").forEach(function (c) { c.setAttribute("aria-pressed", c === chip ? "true" : "false"); });
@@ -3624,13 +4026,25 @@
   function keepFieldVisible() {
     var el = document.activeElement;
     if (!el || (el.tagName !== "INPUT" && el.tagName !== "TEXTAREA")) return;
+    var vh = window.visualViewport ? window.visualViewport.height : window.innerHeight, r = el.getBoundingClientRect();
+    if (r.top >= 0 && r.bottom <= vh) return; // 이미 보이면 스크롤을 건드리지 않는다
     try { el.scrollIntoView({ block: "center", inline: "nearest" }); } catch (e) { el.scrollIntoView(); }
+  }
+  // 모바일 스크롤(v3.8): 주소창이 숨거나 나타날 때도 visualViewport 'resize' 가 온다. 예전에는 그때마다
+  // 포커스가 남은 입력칸으로 화면을 되돌려 「스크롤이 안 된다」처럼 보였다 → 키보드가 올라와 높이가 크게 줄 때만 맞춘다.
+  var vvTallest = window.visualViewport ? window.visualViewport.height : 0;
+  function onViewportResize() {
+    var vv = window.visualViewport;
+    if (!vv) return;
+    var keyboard = vv.height < vvTallest - 120;
+    if (vv.height > vvTallest) vvTallest = vv.height;
+    if (keyboard) keepFieldVisible();
   }
   document.addEventListener("focusin", function (ev) {
     var t = ev.target;
     if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) setTimeout(keepFieldVisible, 250);
   });
-  if (window.visualViewport) window.visualViewport.addEventListener("resize", keepFieldVisible);
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", onViewportResize);
 
   $("#sendRow").addEventListener("click", function (ev) {
     var a = ev.target.closest ? ev.target.closest(".send") : null;
