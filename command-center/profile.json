@@ -149,7 +149,7 @@
         "emoji": "🫧",
         "name": "꼬망",
         "engine": "Pickle",
-        "role": "대표님 비서·전달자 — 말씀 해석·전달·계정/외부 설정 지원",
+        "role": "대표님 비서·전달자 — 말씀 해석·전달 · 상단 25줄 정리(매시 56~59분)",
         "repos": [
           "*"
         ],
@@ -157,7 +157,7 @@
         "state": "상시",
         "chips": [
           "비서·전달자",
-          "기획·개발·머지 제외"
+          "기획·개발·머지·배분 제외"
         ],
         "mention": true,
         "preset": "지휘본부에서 불렀어. 대표님 말씀을 한 줄 할 일로 정리해서 담당 팀원에게 전달해줘",
@@ -173,7 +173,7 @@
         "emoji": "🌸",
         "name": "소피1",
         "engine": "Claude Duet",
-        "role": "StudyQuest 전담 — 화면 · 진도 · 저장",
+        "role": "StudyQuest 전담 — 화면 · 진도 · 저장 · 착수·제작 매시 15분",
         "repos": [
           "studyquest"
         ],
@@ -197,7 +197,7 @@
         "emoji": "🌸",
         "name": "소피2",
         "engine": "Claude Duet",
-        "role": "Global · Studio · 지휘본부 주인",
+        "role": "Global · Studio · 지휘본부 주인 · 착수·제작 매시 15분",
         "repos": [
           "global"
         ],
@@ -221,7 +221,7 @@
         "emoji": "🌸",
         "name": "소피3",
         "engine": "Claude Duet",
-        "role": "MintDungeon Phase 2 진행",
+        "role": "MintDungeon Phase 2 진행 · 착수·제작 매시 15분",
         "repos": [
           "mintdungeon"
         ],
@@ -245,7 +245,7 @@
         "emoji": "🐹",
         "name": "햄찌",
         "engine": "Claude Code · 맥미니",
-        "role": "게이트 — CI·머지·실기기 QA · 역할표·문서 정합성",
+        "role": "게이트 — QA·머지·수박이 큐 중계(매시 40분) · 실기기 QA · 역할표·문서 정합성",
         "repos": [
           "arcade",
           "services"
@@ -270,14 +270,14 @@
         "emoji": "🍫",
         "name": "쪼꼬",
         "engine": "Meta Muse",
-        "role": "뮤즈 · SNS 홍보 · 리서치",
+        "role": "업무 배분(매시 05분) · 아이디어 · SNS 홍보 · 리서치",
         "repos": [
           "services"
         ],
         "home": "services",
         "state": "상시",
         "chips": [
-          "Services 미션",
+          "업무 배분",
           "노션 브릿지"
         ],
         "mention": true,
@@ -294,7 +294,7 @@
         "emoji": "🍉",
         "name": "수박이",
         "engine": "Telegram @monomint_bot",
-        "role": "24시간 자율 개선 · inbox 큐 30초 폴링",
+        "role": "24시간 자율 개선 · 착수·제작 매시 15분 · inbox 큐 30초 폴링",
         "repos": [
           "tools",
           "reviewreply",
@@ -320,7 +320,7 @@
         "emoji": "🦙",
         "name": "올라마",
         "engine": "Ollama qwen2.5-coder:7b",
-        "role": "맥미니 로컬 추론 · 봇 폴백",
+        "role": "맥미니 로컬 추론 · 봇 폴백 · 아카이브 이동(매시 05분)",
         "repos": [],
         "home": "reviewreply",
         "state": "상시",

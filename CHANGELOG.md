@@ -2,6 +2,10 @@
 
 지휘본부(command center)는 2026-12-13 `Monomint-Lab/Monomint.Global`의 `command-center/` 폴더에서 이 전용 저장소로 옮겨 왔습니다. 3.5.0 이하 기록은 이관 전 그 저장소의 CHANGELOG에서 command-center 절만 그대로 가져왔습니다.
 
+## [command-center 3.6.1] - 2026-12-14
+### Changed
+- Team roles in `profile.json` follow the 12-14 08:47 team sheet: 🍫 쪼꼬 is the work distributor (매시 05분 배분, chip 「업무 배분」), and each member's role line carries their slot in the one-hour cycle — 꼬망 상단 25줄 정리 56~59분 · 쪼꼬 배분 05분 · 올라마 아카이브 이동 05분 · 소피1·2·3·수박이 착수·제작 15분 · 햄찌 QA·머지·수박이 큐 중계 40분. 꼬망 stays 비서·전달자 (no planning, development, merge or distribution). Data only; no code change.
+
 ## [command-center 3.6.0] - 2026-12-14
 ### Changed
 - Four tabs, renamed and regrouped: ☀️ 오늘 할 일 (mini office, progress summary, my review queue, one-line @agent order), 📦 프로젝트 (projects + live services together), 📊 작업 흐름 (flow chart + board), 🔔 알림·설정 (alerts + settings). From 880px the tab bar is a fixed left sidebar (200px) so it never covers content; every tab keeps bottom room above the bar and the safe area.

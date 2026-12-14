@@ -14,7 +14,7 @@ const readme = read('command-center/README.md');
 const changelog = read('CHANGELOG.md');
 const ci = read('.github/workflows/ci.yml');
 const rules = read('command-center/alerts.py');
-const VERSION = '3.6.0';
+const VERSION = '3.6.1';
 const profileText = read('command-center/profile.json');
 
 let failed = 0;
@@ -106,6 +106,12 @@ test('settings: basic / team / projects, advanced profile.json folded away', () 
   const prof = JSON.parse(profileText);
   const kk = prof.profile.agents.filter((a) => a.name === '꼬망')[0];
   assert.ok(kk && /비서/.test(kk.role) && /전달/.test(kk.role), '꼬망 = 비서·전달자');
+  const by = (n) => prof.profile.agents.filter((a) => a.name === n)[0] || {};
+  assert.ok(/배분/.test(by('쪼꼬').role) && /05분/.test(by('쪼꼬').role), '쪼꼬 = 업무 배분 (05분)');
+  assert.ok(/56~59분/.test(kk.role), '꼬망 상단 정리 56~59분');
+  assert.ok(/40분/.test(by('햄찌').role), '햄찌 QA·머지 40분');
+  ['소피1', '소피2', '소피3', '수박이'].forEach((n) => assert.ok(/15분/.test(by(n).role), n + ' 착수 15분'));
+  assert.ok(/05분/.test(by('올라마').role), '올라마 아카이브 05분');
 });
 
 test('carousel has room for a fourth (alerts) slide, hidden until it has content', () => {
