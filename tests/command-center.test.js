@@ -14,7 +14,7 @@ const readme = read('command-center/README.md');
 const changelog = read('CHANGELOG.md');
 const ci = read('.github/workflows/ci.yml');
 const rules = read('command-center/alerts.py');
-const VERSION = '3.6.0';
+const VERSION = '3.6.2';
 const profileText = read('command-center/profile.json');
 
 let failed = 0;
@@ -176,7 +176,11 @@ test('static mode: no server -> board.json { load, live }', () => {
   assert.ok(block.includes('"board.json"') && block.includes('"api/live"'), 'live url switch');
   assert.ok(js.includes('fetch(liveUrl(), opts)') && js.includes('data = unwrapLive(data);'), 'refresh reads board.json');
   assert.ok(/d && d\.load && bootWith\(d\.load\)\) \{ STATIC = true; fetchLive\(true\); \}/.test(js), 'boots from board.json');
-  assert.ok(/\.catch\(bootStatic\)/.test(js) && /else return bootStatic\(\);/.test(js), 'falls back when api/load fails');
+  assert.ok(/if \(!ok\) return bootStatic\(\);/.test(js), 'falls back when api/load fails');
+  const vm = require('vm'); const ctx = {}; vm.runInNewContext(block.replace(/^\/\*[\s\S]*?\*\//, ''), ctx);
+  assert.ok(ctx.staticHost('monomint-lab.github.io') && ctx.staticHost('x.pages.dev'), 'Pages hosts read board.json first (no api/load 404)');
+  assert.ok(!ctx.staticHost('localhost') && !ctx.staticHost('127.0.0.1') && !ctx.staticHost('github.io.evil.com'), 'local server keeps api/load first');
+  assert.ok(/if \(staticHost\(location\.hostname\)\)/.test(js), 'boot order switch');
 });
 
 test('Pages workflow: board.json built from secrets, never committed, read-only', () => {

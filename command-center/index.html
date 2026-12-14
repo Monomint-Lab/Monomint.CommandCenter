@@ -927,7 +927,7 @@
             <span id="infoSrc">source —</span>
             <span id="infoSync">마지막 확인 —</span>
             <span>읽기 전용</span>
-            <span id="ccVersion">v3.6.0</span>
+            <span id="ccVersion">v3.6.2</span>
           </div>
           <p class="note" id="infoNote"></p>
         </div>
@@ -3229,6 +3229,7 @@
   var STATIC = false;
   function liveUrl() { return STATIC ? "board.json" : "api/live"; }
   function unwrapLive(d) { return STATIC ? (d && d.live) : d; }
+  function staticHost(h) { return /(^|\.)github\.io$|(^|\.)pages\.dev$/i.test(String(h || "")); }
   /* static:end */
   function refreshMs() {
     var s = live && live.alerts_summary && live.alerts_summary.refresh_sec;
@@ -3289,10 +3290,25 @@
         })
         .catch(function () { txt($("#infoNote"), t("loadFail")); });
     };
-    fetch("api/load", jsonOpts)
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (d) { if (d && bootWith(d)) fetchLive(true); else return bootStatic(); })
-      .catch(bootStatic);
+    // 정적 호스트(GitHub Pages·Cloudflare Pages)에는 api/load 가 없어 404 가 콘솔에 남는다 → board.json 을 먼저 읽는다.
+    // board.json 이 없을 때만 api/load 로 한 번 더 시도한다. 로컬·서버 실행은 지금처럼 api/load 먼저.
+    var tryServer = function () {
+      return fetch("api/load", jsonOpts)
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) { if (d && bootWith(d)) { fetchLive(true); return true; } return false; })
+        .catch(function () { return false; });
+    };
+    if (staticHost(location.hostname)) {
+      fetch("board.json", jsonOpts)
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          if (d && d.load && bootWith(d.load)) { STATIC = true; fetchLive(true); return; }
+          return tryServer().then(function (ok) { if (!ok) txt($("#infoNote"), t("loadFail")); });
+        })
+        .catch(function () { return tryServer().then(function (ok) { if (!ok) txt($("#infoNote"), t("loadFail")); }); });
+    } else {
+      tryServer().then(function (ok) { if (!ok) return bootStatic(); });
+    }
   }
   // 탭이 보일 때 60초 간격(alerts_summary.refresh_sec). 5초마다 시각만 확인한다.
   setInterval(function () {

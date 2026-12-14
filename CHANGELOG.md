@@ -2,6 +2,10 @@
 
 지휘본부(command center)는 2026-12-13 `Monomint-Lab/Monomint.Global`의 `command-center/` 폴더에서 이 전용 저장소로 옮겨 왔습니다. 3.5.0 이하 기록은 이관 전 그 저장소의 CHANGELOG에서 command-center 절만 그대로 가져왔습니다.
 
+## [command-center 3.6.2] - 2026-12-14
+### Fixed
+- On GitHub Pages and Cloudflare Pages hosts (`*.github.io`, `*.pages.dev`) the page now reads `board.json` first and only tries `api/load` when `board.json` is missing, so the live page no longer leaves an `api/load` 404 in the console (12-14 라이브 점검 P1). Local and server runs (`python3 app.py`) still ask `api/load` first. First step of the 통합 개편 (Cloudflare Workers/D1 comes later, after account setup).
+
 ## [command-center 3.6.0] - 2026-12-14
 ### Changed
 - Four tabs, renamed and regrouped: ☀️ 오늘 할 일 (mini office, progress summary, my review queue, one-line @agent order), 📦 프로젝트 (projects + live services together), 📊 작업 흐름 (flow chart + board), 🔔 알림·설정 (alerts + settings). From 880px the tab bar is a fixed left sidebar (200px) so it never covers content; every tab keeps bottom room above the bar and the safe area.
