@@ -642,6 +642,48 @@
   .pc-mp .mp-track{height:9px}
   .pc-btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
   .pc-btns button{flex:1 1 140px}
+  /* 🎛️ 운영 스위치 보드 */
+  .ops-token{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:end;margin-top:8px}
+  .ops-token label{grid-column:1/-1;font-size:11.5px;font-weight:700;color:var(--dim)}
+  .ops-token input{min-height:48px;min-width:0;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--ink);font:inherit;font-size:14px}
+  .ops-token .btn-primary{flex:none}
+  .ops-row{padding:10px 0;border-top:1px solid var(--line)}
+  .ops-row:first-child{border-top:0}
+  .ops-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
+  .ops-n{font-size:14px;min-width:0;overflow-wrap:anywhere}
+  .ops-bs{display:flex;flex-wrap:wrap;gap:4px}
+  .ops-b{padding:3px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--line);background:var(--card2);color:var(--dim)}
+  .ops-b.pub{color:var(--red);border-color:color-mix(in srgb,var(--red) 40%,var(--line))}
+  .ops-b.priv,.ops-b.on{color:var(--mint-ink)}
+  .ops-btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
+  .ops-act{min-height:44px;font-size:12.5px;display:inline-flex;align-items:center;text-decoration:none}
+  .ops-note{font-size:11px;color:var(--dim)}
+  .ops-paid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;margin-top:8px}
+  .ops-sw{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:52px;padding:7px 10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;text-align:left;cursor:pointer;min-width:0}
+  .ops-sw-n{font-size:12.5px;font-weight:700;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ops-sw-v{font-size:11px;color:var(--dim)}
+  .ops-sw.on{border-color:var(--mint-ink);background:color-mix(in srgb,var(--mint-ink) 10%,var(--card))}
+  .ops-sw.on .ops-sw-v{color:var(--mint-ink);font-weight:700}
+  .ops-modal{position:fixed;inset:0;z-index:40;display:flex;align-items:flex-end;justify-content:center;padding:12px;padding-bottom:calc(12px + env(safe-area-inset-bottom));background:rgba(0,0,0,.45)}
+  .ops-modal[hidden]{display:none}
+  .ops-panel{width:100%;max-width:480px;max-height:min(86vh,640px);max-height:min(86dvh,640px);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:var(--card);color:var(--ink);border-radius:16px;padding:14px;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+  .ops-mh{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .ops-mh h3{margin:0;font-size:16px}
+  .ops-x{min-width:44px;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--ink);font-size:16px;cursor:pointer}
+  .ops-repo{margin:4px 0 8px;font-size:12px;color:var(--dim);overflow-wrap:anywhere}
+  .ops-warn{margin:0 0 8px;padding-left:18px;font-size:12.5px;line-height:1.5}
+  .ops-scan{margin:6px 0;font-size:12.5px;font-weight:700}
+  .ops-scan.bad{color:var(--red)} .ops-scan.ok{color:var(--mint-ink)} .ops-scan.wait{color:var(--dim)}
+  .ops-hits{margin:0 0 6px;padding-left:18px;font-size:11.5px;overflow-wrap:anywhere}
+  .ops-chk{display:flex;gap:8px;align-items:flex-start;min-height:44px;padding:6px 0;font-size:12.5px;line-height:1.4;cursor:pointer}
+  .ops-chk input{width:22px;height:22px;flex:none;margin:0}
+  .ops-type{display:block;margin:8px 0;font-size:12px;color:var(--dim)}
+  .ops-type input{display:block;width:100%;box-sizing:border-box;margin-top:4px;min-height:48px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--card2);color:var(--ink);font:inherit;font-size:14px}
+  .ops-mbtns{display:flex;gap:8px;margin-top:10px}
+  .ops-mbtns > *{flex:1 1 0}
+  .btn-danger{min-height:48px;padding:0 14px;border-radius:12px;border:0;background:var(--red);color:#fff;font:inherit;font-size:14px;font-weight:800;cursor:pointer}
+  .btn-danger:disabled,.ops-mbtns .btn-primary:disabled{opacity:.4;cursor:not-allowed}
+  @media (min-width:880px){ .ops-modal{align-items:center} }
   @media (min-width:880px){ .pc-sheet{left:216px;right:16px;bottom:16px} }
 
   /* ── 내 확인 대기 목록 ──────────────────────────── */
@@ -1040,6 +1082,28 @@
         <button class="btn-ghost al-more" id="alertRestore" type="button" hidden>숨긴 항목 다시 보기</button>
       </div>
 
+      <section class="sec" id="opsSec" aria-labelledby="opsTitle">
+        <div class="sec-h"><h2 id="opsTitle">🎛️ 운영 스위치</h2><span class="cnt mono" id="opsCount">—</span></div>
+        <div class="card">
+          <p class="note" id="opsHint">토큰 없이도 공개 저장소 상태는 보입니다. 바꾸려면 토큰을 연결하세요.</p>
+          <div class="ops-token">
+            <label for="opsToken">GitHub 토큰 (저장소 Administration·Pages 쓰기 권한)</label>
+            <input id="opsToken" type="password" autocomplete="off" spellcheck="false" inputmode="text" aria-describedby="opsHint">
+            <button class="btn-primary" id="opsConnect" type="button">연결</button>
+            <button class="btn-ghost" id="opsForget" type="button" hidden>지우기</button>
+          </div>
+          <p class="set-msg" id="opsMsg" role="status" aria-live="polite"></p>
+          <div id="opsRepos"></div>
+          <div class="set-btns"><button class="btn-ghost" id="opsRefresh" type="button">상태 새로 읽기</button></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h2>💳 유료/무료 모드</h2><span class="chip mono" id="opsPaidCnt">—</span></div>
+          <p class="note">서비스마다 유료 팩·결제 버튼을 보일지 정합니다. 지금은 이 지휘본부(이 브라우저)에만 저장되고, 각 서비스 화면에는 유료 팩 주소가 연결된 뒤 반영됩니다.</p>
+          <div class="ops-paid" id="opsPaid"></div>
+          <p class="set-msg" id="opsPaidMsg" role="status" aria-live="polite"></p>
+        </div>
+      </section>
+
       <div id="settings">
         <p class="set-filled" id="setFilled" role="status" hidden></p>
         <p class="set-msg" id="setMsg" role="status" aria-live="polite"></p>
@@ -1118,7 +1182,7 @@
             <span id="infoSrc">source —</span>
             <span id="infoSync">마지막 확인 —</span>
             <span>읽기 전용</span>
-            <span id="ccVersion">v3.8.0</span>
+            <span id="ccVersion">v3.9.0</span>
           </div>
           <p class="note" id="infoNote"></p>
         </div>
@@ -1150,6 +1214,17 @@
 </nav>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="ops-modal" id="opsModal" hidden>
+    <div class="ops-panel" role="dialog" aria-modal="true" aria-labelledby="opsMTitle">
+      <div class="ops-mh"><h3 id="opsMTitle">확인</h3><button class="ops-x" id="opsMClose" type="button" aria-label="닫기">✕</button></div>
+      <p class="ops-repo mono" id="opsMRepo"></p>
+      <ul class="ops-warn" id="opsMWarn"></ul>
+      <div id="opsMScan"></div>
+      <div id="opsMChecks"></div>
+      <label class="ops-type" id="opsMTypeBox">실수 방지: 저장소 이름을 그대로 입력하세요<input id="opsMType" type="text" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+      <div class="ops-mbtns"><button class="btn-ghost" id="opsMCancel" type="button">취소</button><button class="btn-primary" id="opsMGo" type="button" disabled>바꾸기</button></div>
+    </div>
+  </div>
 <div class="pc-sheet" id="pcSheet" role="dialog" aria-modal="false" aria-labelledby="pcName" hidden>
   <div class="pc-h">
     <span class="pc-ava" id="pcAva" aria-hidden="true"></span>
@@ -1320,7 +1395,7 @@
     });
     if (bad >= 0) return t("e_agent", { i: bad + 1 });
     var types = [["displayName", "string"], ["brand", "object"], ["notion", "object"], ["alerts", "object"], ["links", "object"],
-                 ["prompts", "object"], ["liveApps", "array"], ["goal", "object"]];
+                 ["prompts", "object"], ["liveApps", "array"], ["goal", "object"], ["ops", "object"]];
     for (var j = 0; j < types.length; j++) {
       var v = p[types[j][0]];
       if (v == null) continue;
@@ -2375,6 +2450,9 @@
 
   function renderAll() {
     renderTop(); renderRepos(); renderCrew(); renderNotion(); renderAlerts(); renderBoard(); renderTalk(); renderServices(); syncSlides(); syncSend(false);
+    opsPaidDraw();
+    var crew = $("#screen-crew");
+    if (crew && !crew.hidden && !OPS_LOADED) opsLoad(false);
   }
 
 
@@ -2964,6 +3042,62 @@
     return t.length > 140 ? t.slice(0, 139) + "…" : t;
   }
   /* hud:end */
+
+  /* ops:start — 운영 스위치 판정(순수 함수, 정적 테스트가 따로 떼어 검증) */
+  var OPS_RISK = [
+    [/(^|\/)\.env(\.[^\/]*)?$/i, "환경 변수 파일"],
+    [/\.(pem|key|p12|pfx|keystore|jks)$/i, "인증서·키 파일"],
+    [/(^|\/)id_(rsa|dsa|ecdsa|ed25519)(\.pub)?$/i, "SSH 키"],
+    [/(^|\/)(credentials?|secrets?|service[-_]?account[^\/]*)\.(json|ya?ml|txt|ini)$/i, "자격 증명 파일"],
+    [/(^|\/)\.(npmrc|pypirc|netrc|git-credentials)$/i, "패키지·로그인 설정"],
+    [/(^|\/)cache\.json$/i, "로컬 캐시(cache.json)"],
+    [/(^|\/)[^\/]*\.(sqlite3?|db)$/i, "데이터베이스 파일"]
+  ];
+  function opsSensitive(paths) {
+    var out = [];
+    (paths || []).forEach(function (p) {
+      if (typeof p !== "string" || /(^|\/)(node_modules|\.git)\//.test(p) || /(^|\/)[^\/]*\.(example|sample|template)$/i.test(p)) return;
+      for (var i = 0; i < OPS_RISK.length; i++) if (OPS_RISK[i][0].test(p)) { out.push({ path: p, why: OPS_RISK[i][1] }); break; }
+    });
+    return out;
+  }
+  function opsTokenShape(s) {
+    s = typeof s === "string" ? s.trim() : "";
+    if (/^github_pat_[A-Za-z0-9_]{40,255}$/.test(s) || /^gh[pousr]_[A-Za-z0-9]{30,255}$/.test(s)) return s;
+    return "";
+  }
+  function opsPagesBody(st) {
+    st = st || {};
+    if (st.pagesWorkflow) return { build_type: "workflow" };
+    return { build_type: "legacy", source: { branch: st.branch || "main", path: "/" } };
+  }
+  function opsPlan(action, owner, repo, st) {
+    var base = "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(repo);
+    st = st || {};
+    if (action === "public") return { method: "PATCH", path: base, body: { private: false }, typeName: true,
+      warn: ["코드·커밋 기록·이슈를 누구나 볼 수 있게 됩니다.", "비밀 파일·실명·전화번호·개인 계정이 없는지 먼저 확인하세요.", "한 번 공개된 내용은 다른 사람이 이미 복사했을 수 있어 되돌려도 지워지지 않습니다."] };
+    if (action === "private") return { method: "PATCH", path: base, body: { private: true }, typeName: true,
+      warn: ["무료 플랜에서는 비공개 저장소의 GitHub Pages가 꺼져 라이브 주소가 404가 될 수 있습니다.", "다른 사람이 누른 별표·지켜보기가 사라집니다."] };
+    if (action === "pagesOn") return { method: st.pages ? "PUT" : "POST", path: base + "/pages", body: opsPagesBody(st), typeName: false,
+      warn: st.private ? ["비공개 저장소는 유료 플랜에서만 Pages를 켤 수 있어 실패할 수 있습니다."] : ["저장소 내용이 웹 주소로 열립니다."] };
+    if (action === "pagesOff") return { method: "DELETE", path: base + "/pages", body: null, typeName: true,
+      warn: ["라이브 주소가 바로 404가 됩니다. 들어오던 사람·광고 수익이 끊깁니다."] };
+    return null;
+  }
+  function opsError(status) {
+    if (status === 401) return "토큰이 맞지 않거나 만료됐어요.";
+    if (status === 403) return "이 토큰에 권한이 없어요. 저장소 Administration·Pages 쓰기 권한이 필요해요.";
+    if (status === 404) return "저장소를 찾지 못했거나 토큰이 이 저장소를 볼 수 없어요.";
+    if (status === 409 || status === 422) return "GitHub가 지금 상태에서는 바꿀 수 없다고 했어요(플랜·설정 확인).";
+    if (status === 0) return "GitHub에 연결하지 못했어요. 네트워크를 확인하세요.";
+    return "GitHub 오류 " + status + "이 났어요.";
+  }
+  function opsPaidCount(apps) {
+    var n = 0, total = 0;
+    (apps || []).forEach(function (a) { if (a && typeof a === "object") { total++; if (a.paid === true) n++; } });
+    return { paid: n, free: total - n, total: total };
+  }
+  /* ops:end */
   function renderServices() {
     var apps = (P && P.liveApps) || [], services = live && live.services, idx = svcIndex(services);
     var lv = clear($("#liveList"));
@@ -4055,6 +4189,225 @@
   var copyBtn = $("#copyBtn");
   if (copyBtn) copyBtn.addEventListener("click", copyDraft);
 
+  /* ── 🎛️ 운영 스위치 보드 ──
+     토큰은 이 변수에만 둡니다(저장소·localStorage·서버로 보내지 않음, 새로고침하면 지워짐).
+     GitHub API(api.github.com)만 부르고, 바꾸는 동작은 전부 확인 창을 거칩니다. */
+  var OPS_TOKEN = "", OPS_STATE = {}, OPS_BUSY = false, OPS_LOADED = 0, opsReturn = null;
+  function opsRepos() {
+    var p = P || {}, gh = p.github || {}, list = [];
+    (gh.repos || []).forEach(function (r) { if (r && r.name) list.push({ name: r.name, label: r.short || r.name }); });
+    ((p.ops || {}).extraRepos || []).forEach(function (n) {
+      if (typeof n === "string" && SAFE_NAME.test(n) && !list.some(function (r) { return r.name === n; })) list.push({ name: n, label: n.replace(/^[^.]+\./, "") });
+    });
+    return list;
+  }
+  function opsMsg(s, bad) { var el = $("#opsMsg"); if (!el) return; el.textContent = s || ""; el.className = "set-msg" + (bad ? " bad" : ""); }
+  function opsApi(method, path, body) {
+    var h = { "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" };
+    if (OPS_TOKEN) h.Authorization = "Bearer " + OPS_TOKEN;
+    if (body) h["Content-Type"] = "application/json";
+    return fetch("https://api.github.com" + path, { method: method, headers: h, body: body ? JSON.stringify(body) : undefined, cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" })
+      .then(function (r) {
+        if (r.status === 204) return { status: 204, data: null };
+        return r.json().then(function (d) { return { status: r.status, data: d }; }, function () { return { status: r.status, data: null }; });
+      }, function () { return { status: 0, data: null }; });
+  }
+  function opsFetchOne(owner, name) {
+    var base = "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(name);
+    return opsApi("GET", base).then(function (r) {
+      if (r.status !== 200 || !r.data) return { name: name, known: false, status: r.status };
+      var st = { name: name, known: true, private: !!r.data.private, branch: r.data.default_branch || "main", admin: !!(r.data.permissions && r.data.permissions.admin), pages: !!r.data.has_pages, url: "" };
+      if (!st.pages) return st;
+      return opsApi("GET", base + "/pages").then(function (pg) {
+        if (pg.status === 200 && pg.data) { st.url = typeof pg.data.html_url === "string" && /^https:\/\//.test(pg.data.html_url) ? pg.data.html_url : ""; st.pagesWorkflow = pg.data.build_type === "workflow"; }
+        return st;
+      });
+    });
+  }
+  function opsLoad(force) {
+    var box = $("#opsRepos");
+    if (!box || (!force && OPS_LOADED && Date.now() - OPS_LOADED < 120000)) return;
+    var owner = ((P || {}).github || {}).owner || "";
+    if (!owner) { opsMsg("⚙️ 고급 설정에서 GitHub 조직 이름을 먼저 넣어 주세요.", true); return; }
+    OPS_LOADED = Date.now();
+    var repos = opsRepos();
+    txt($("#opsCount"), String(repos.length));
+    opsDraw();
+    Promise.all(repos.map(function (r) { return opsFetchOne(owner, r.name); })).then(function (all) {
+      all.forEach(function (s) { OPS_STATE[s.name] = s; });
+      opsDraw();
+    });
+  }
+  function opsBadge(cls, s) { return node("span", "ops-b " + cls, s); }
+  function opsDraw() {
+    var box = $("#opsRepos");
+    if (!box) return;
+    clear(box);
+    opsRepos().forEach(function (r) {
+      var st = OPS_STATE[r.name], row = node("div", "ops-row");
+      row.setAttribute("data-repo", r.name);
+      var head = node("div", "ops-h");
+      head.appendChild(node("b", "ops-n", r.label));
+      var bs = node("span", "ops-bs");
+      if (!st) bs.appendChild(opsBadge("wait", "확인 중…"));
+      else if (!st.known) bs.appendChild(opsBadge("wait", OPS_TOKEN ? "❔ 볼 수 없음" : "🔒 비공개이거나 토큰 필요"));
+      else {
+        bs.appendChild(opsBadge(st.private ? "priv" : "pub", st.private ? "🔒 비공개" : "🔓 공개"));
+        bs.appendChild(opsBadge(st.pages ? "on" : "off", st.pages ? "🟢 Pages 켜짐" : "⚪ Pages 꺼짐"));
+      }
+      head.appendChild(bs);
+      row.appendChild(head);
+      var btns = node("div", "ops-btns");
+      if (st && st.known) {
+        var canEdit = !!OPS_TOKEN && st.admin;
+        [[st.private ? "public" : "private", st.private ? "🔓 공개로 전환" : "🔒 비공개로 전환"],
+         [st.pages ? "pagesOff" : "pagesOn", st.pages ? "⏹ Pages 끄기" : "▶ Pages 켜기"]].forEach(function (a) {
+          var b = node("button", "btn-ghost ops-act", a[1]);
+          b.type = "button"; b.setAttribute("data-ops", a[0]); b.setAttribute("data-repo", r.name);
+          b.disabled = !canEdit || OPS_BUSY;
+          btns.appendChild(b);
+        });
+        if (st.pages && st.url) {
+          var l = node("a", "btn-ghost ops-act", "열기 ↗"); l.href = st.url; l.target = "_blank"; l.rel = "noopener noreferrer";
+          btns.appendChild(l);
+        }
+        if (OPS_TOKEN && !st.admin) btns.appendChild(node("span", "ops-note", "이 토큰은 관리자 권한이 없어요"));
+      }
+      row.appendChild(btns);
+      box.appendChild(row);
+    });
+    var hint = $("#opsHint");
+    if (hint) hint.textContent = OPS_TOKEN ? "토큰 연결됨 — 이 탭을 닫거나 새로고침하면 지워집니다." : "토큰 없이도 공개 저장소 상태는 보입니다. 바꾸려면 토큰을 연결하세요.";
+    opsPaidDraw();
+  }
+  function opsPaidDraw() {
+    var box = $("#opsPaid");
+    if (!box) return;
+    clear(box);
+    var apps = ((P || {}).liveApps || []), c = opsPaidCount(apps);
+    txt($("#opsPaidCnt"), "유료 " + c.paid + " · 무료 " + c.free);
+    apps.forEach(function (a, i) {
+      if (!a || typeof a !== "object" || !a.name) return;
+      var b = node("button", "ops-sw" + (a.paid === true ? " on" : ""));
+      b.type = "button"; b.setAttribute("role", "switch"); b.setAttribute("aria-checked", a.paid === true ? "true" : "false"); b.setAttribute("data-paid", String(i));
+      b.appendChild(node("span", "ops-sw-n", a.name));
+      b.appendChild(node("span", "ops-sw-v", a.paid === true ? "💳 유료" : "🆓 무료"));
+      box.appendChild(b);
+    });
+  }
+  function opsClose(refocus) {
+    var m = $("#opsModal");
+    if (!m || m.hidden) return;
+    m.hidden = true;
+    if (refocus !== false && opsReturn && opsReturn.focus) opsReturn.focus();
+    opsReturn = null;
+  }
+  function opsOpen(action, name, from) {
+    var owner = ((P || {}).github || {}).owner || "", st = OPS_STATE[name] || {};
+    var plan = opsPlan(action, owner, name, st), m = $("#opsModal");
+    if (!plan || !m) return;
+    opsReturn = from || null;
+    var titles = { "public": "🔓 공개로 전환할까요?", "private": "🔒 비공개로 전환할까요?", pagesOn: "▶ Pages를 켤까요?", pagesOff: "⏹ Pages를 끌까요?" };
+    txt($("#opsMTitle"), titles[action]);
+    txt($("#opsMRepo"), owner + "/" + name);
+    var wl = clear($("#opsMWarn"));
+    plan.warn.forEach(function (w) { wl.appendChild(node("li", null, w)); });
+    var scan = clear($("#opsMScan")), checks = clear($("#opsMChecks")), go = $("#opsMGo"), typed = $("#opsMType"), typeBox = $("#opsMTypeBox");
+    typeBox.hidden = !plan.typeName;
+    typed.value = "";
+    typed.setAttribute("placeholder", name);
+    go.disabled = true;
+    go.className = action === "public" || action === "pagesOff" ? "btn-danger" : "btn-primary";
+    go.setAttribute("data-ops", action); go.setAttribute("data-repo", name);
+    var gate = { scan: action !== "public", checks: [] };
+    function update() {
+      var ok = gate.scan && gate.checks.every(function (c) { return c.checked; }) && (!plan.typeName || typed.value.trim() === name);
+      go.disabled = !ok || OPS_BUSY;
+    }
+    if (action === "public") {
+      ["비밀 파일(토큰·키·.env)이 없다는 것을 확인했어요", "실명·전화번호·개인 계정이 없다는 것을 확인했어요", "공개 후에는 누구나 코드와 기록을 볼 수 있다는 것을 알아요"].forEach(function (s, i) {
+        var l = node("label", "ops-chk"), c = document.createElement("input");
+        c.type = "checkbox"; c.id = "opsChk" + i; c.addEventListener("change", update);
+        l.appendChild(c); l.appendChild(node("span", null, s)); checks.appendChild(l); gate.checks.push(c);
+      });
+      scan.appendChild(node("p", "ops-scan wait", "🔎 민감한 파일 이름을 검사하는 중…"));
+      opsApi("GET", "/repos/" + encodeURIComponent(owner) + "/" + encodeURIComponent(name) + "/git/trees/" + encodeURIComponent(st.branch || "main") + "?recursive=1").then(function (r) {
+        clear(scan);
+        if (r.status !== 200 || !r.data || !Array.isArray(r.data.tree)) { scan.appendChild(node("p", "ops-scan bad", "파일 목록을 읽지 못해 공개 전환을 막아 두었어요. " + opsError(r.status))); return; }
+        var hits = opsSensitive(r.data.tree.filter(function (x) { return x && x.type === "blob"; }).map(function (x) { return x.path; }));
+        if (hits.length) {
+          scan.appendChild(node("p", "ops-scan bad", "⚠️ 공개하면 안 되는 파일 " + hits.length + "개가 있어요. 먼저 지운 뒤 다시 시도하세요."));
+          var ul = node("ul", "ops-hits");
+          hits.slice(0, 8).forEach(function (h) { ul.appendChild(node("li", "mono", h.path + " — " + h.why)); });
+          scan.appendChild(ul);
+        } else {
+          scan.appendChild(node("p", "ops-scan ok", "✅ 파일 " + r.data.tree.length + "개 중 비밀처럼 보이는 파일 이름 0개" + (r.data.truncated ? " (목록이 길어 일부만 검사)" : "")));
+          gate.scan = !r.data.truncated;
+          if (r.data.truncated) scan.appendChild(node("p", "ops-scan bad", "목록이 잘려 전체를 확인하지 못했어요. GitHub에서 직접 전환하세요."));
+        }
+        update();
+      });
+    }
+    typed.oninput = update;
+    m.hidden = false;
+    update();
+    var first = plan.typeName ? typed : go;
+    setTimeout(function () { ($("#opsMClose") || first).focus(); }, 0);
+  }
+  function opsRun(action, name) {
+    var owner = ((P || {}).github || {}).owner || "", plan = opsPlan(action, owner, name, OPS_STATE[name] || {});
+    if (!plan || !OPS_TOKEN || OPS_BUSY) return;
+    OPS_BUSY = true;
+    opsClose(false);
+    opsMsg("⏳ " + name + " 바꾸는 중…");
+    opsDraw();
+    opsApi(plan.method, plan.path, plan.body).then(function (r) {
+      OPS_BUSY = false;
+      var ok = r.status >= 200 && r.status < 300;
+      var done = { "public": "공개로 바꿨어요", "private": "비공개로 바꿨어요", pagesOn: "Pages를 켰어요(첫 배포까지 1~2분)", pagesOff: "Pages를 껐어요" }[action];
+      opsMsg(ok ? "✅ " + name + " · " + done : "❌ " + name + " · " + opsError(r.status), !ok);
+      return opsFetchOne(owner, name).then(function (s) { OPS_STATE[name] = s; opsDraw(); var b = $('#opsRepos .ops-row[data-repo="' + name + '"] .ops-act'); if (b && !b.disabled) b.focus(); });
+    });
+  }
+  (function () {
+    var sec = $("#opsSec");
+    if (!sec) return;
+    var tok = $("#opsToken");
+    $("#opsConnect").addEventListener("click", function () {
+      var s = opsTokenShape(tok.value);
+      tok.value = "";
+      if (!s) { opsMsg("GitHub 토큰 모양이 아니에요(github_pat_… 또는 ghp_…).", true); return; }
+      OPS_TOKEN = s;
+      $("#opsForget").hidden = false;
+      opsMsg("🔐 연결했어요. 이 탭에만 있고 새로고침하면 지워집니다.");
+      opsLoad(true);
+    });
+    tok.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); $("#opsConnect").click(); } });
+    $("#opsForget").addEventListener("click", function () { OPS_TOKEN = ""; this.hidden = true; opsMsg("토큰을 지웠어요."); opsLoad(true); $("#opsToken").focus(); });
+    $("#opsRefresh").addEventListener("click", function () { opsLoad(true); });
+    $("#opsRepos").addEventListener("click", function (ev) {
+      var b = ev.target.closest ? ev.target.closest("button[data-ops]") : null;
+      if (b && !b.disabled) opsOpen(b.getAttribute("data-ops"), b.getAttribute("data-repo"), b);
+    });
+    $("#opsMGo").addEventListener("click", function () { if (!this.disabled) opsRun(this.getAttribute("data-ops"), this.getAttribute("data-repo")); });
+    $("#opsMClose").addEventListener("click", function () { opsClose(); });
+    $("#opsMCancel").addEventListener("click", function () { opsClose(); });
+    $("#opsModal").addEventListener("click", function (ev) { if (ev.target === this) opsClose(); });
+    document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") opsClose(); });
+    $("#opsPaid").addEventListener("click", function (ev) {
+      var b = ev.target.closest ? ev.target.closest("button[data-paid]") : null;
+      if (!b) return;
+      var i = +b.getAttribute("data-paid"), doc = clone(DOC), a = (doc.profile.liveApps || [])[i];
+      if (!a) return;
+      a.paid = a.paid !== true;
+      if (commit(doc, (a.paid ? "💳 " : "🆓 ") + a.name + " → " + (a.paid ? "유료" : "무료") + " 모드로 저장했어요")) {
+        txt($("#opsPaidMsg"), (a.paid ? "💳 " : "🆓 ") + a.name + " → " + (a.paid ? "유료" : "무료") + " 모드로 저장했어요(이 브라우저).");
+        opsPaidDraw();
+        var nb = $('#opsPaid [data-paid="' + i + '"]'); if (nb) nb.focus();
+      }
+    });
+  })();
+
   /* ── 화면 전환 ────────────────────────────────── */
   function showScreen(name) {
     var ok = ["home", "board", "work", "crew"].indexOf(name) >= 0 ? name : "home";
@@ -4063,6 +4416,7 @@
       b.setAttribute("aria-selected", b.getAttribute("data-screen") === ok ? "true" : "false");
     });
     window.scrollTo(0, 0);
+    if (ok === "crew") opsLoad(false);
     try { sessionStorage.setItem("cc.screen", ok); } catch (e) {}
   }
   $$(".tb").forEach(function (b) {

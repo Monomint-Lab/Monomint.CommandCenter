@@ -14,7 +14,7 @@ const readme = read('command-center/README.md');
 const changelog = read('CHANGELOG.md');
 const ci = read('.github/workflows/ci.yml');
 const rules = read('command-center/alerts.py');
-const VERSION = '3.8.0';
+const VERSION = '3.9.0';
 const profileText = read('command-center/profile.json');
 
 let failed = 0;
@@ -760,6 +760,53 @@ test('CI runs the static, builder and browser checks', () => {
   assert.ok(ci.includes('run: node tests/command-center.test.js'));
   assert.ok(ci.includes('python3 tests/build_board.py'));
   assert.ok(ci.includes('run: node tests/command-center.browser.js'));
+});
+
+test('v3.9 ops switch board: visibility / Pages / paid switches behind confirmations, token never stored', () => {
+  for (const id of ['opsSec', 'opsToken', 'opsConnect', 'opsForget', 'opsRepos', 'opsRefresh', 'opsPaid', 'opsModal', 'opsMGo', 'opsMType', 'opsMClose', 'opsMCancel']) assert.ok(html.includes(`id="${id}"`), id);
+  assert.ok(/<input id="opsToken" type="password" autocomplete="off"/.test(html), 'token box is a password field with no autofill');
+  assert.ok(/id="screen-crew"[\s\S]*?id="opsSec"[\s\S]*?<div id="settings">/.test(html), 'switch board sits at the top of 알림·설정');
+  assert.ok(/class="ops-panel" role="dialog" aria-modal="true" aria-labelledby="opsMTitle"/.test(html), 'confirm is a labelled modal dialog');
+  assert.ok(/\.ops-panel\{[^}]*overflow-y:auto[^}]*-webkit-overflow-scrolling:touch/.test(html), 'modal scrolls itself on phones');
+  assert.ok(/\.ops-chk\{[^}]*min-height:44px/.test(html) && /\.ops-act\{[^}]*min-height:44px/.test(html) && /\.ops-sw\{[^}]*min-height:52px/.test(html), 'tap targets');
+  const block = (js.match(/\/\* ops:start[\s\S]*?ops:end \*\//) || [''])[0];
+  assert.ok(block, 'ops block');
+  const ctx = {}; vm.runInNewContext(block + '\nthis.f={opsSensitive,opsTokenShape,opsPlan,opsPagesBody,opsError,opsPaidCount};', ctx);
+  const f = ctx.f;
+  const hits = f.opsSensitive(['.env', 'app/.env.production', '.env.example', 'keys/server.pem', 'id_ed25519', 'config/credentials.json', 'service-account-prod.json',
+    '.npmrc', 'command-center/cache.json', 'data/app.sqlite', 'index.html', 'node_modules/x/.env', 'README.md', 'src/token.js']).map((h) => h.path).join(',');
+  assert.strictEqual(hits, ['.env', 'app/.env.production', 'keys/server.pem', 'id_ed25519', 'config/credentials.json', 'service-account-prod.json', '.npmrc', 'command-center/cache.json', 'data/app.sqlite'].join(','));
+  assert.strictEqual(f.opsTokenShape('  ghp_' + 'a'.repeat(36) + ' '), 'ghp_' + 'a'.repeat(36));
+  assert.strictEqual(f.opsTokenShape('github_pat_' + 'B1_'.repeat(20)), 'github_pat_' + 'B1_'.repeat(20));
+  assert.strictEqual(f.opsTokenShape('hello'), '');
+  assert.strictEqual(f.opsTokenShape('ghp_short'), '');
+  let p = f.opsPlan('public', 'acme', 'site', {});
+  assert.strictEqual([p.method, p.path, JSON.stringify(p.body), p.typeName].join(' '), 'PATCH /repos/acme/site {"private":false} true');
+  p = f.opsPlan('private', 'acme', 'site', {});
+  assert.ok(p.typeName && p.body.private === true && /404/.test(p.warn.join(' ')), 'private warns that Pages may go down');
+  p = f.opsPlan('pagesOff', 'acme', 'site', {});
+  assert.strictEqual([p.method, p.path, p.body, p.typeName].join(' '), 'DELETE /repos/acme/site/pages  true');
+  assert.strictEqual(JSON.stringify(f.opsPlan('pagesOn', 'acme', 'site', { branch: 'trunk' }).body), '{"build_type":"legacy","source":{"branch":"trunk","path":"/"}}');
+  assert.strictEqual(JSON.stringify(f.opsPagesBody({ pagesWorkflow: true })), '{"build_type":"workflow"}');
+  assert.strictEqual(f.opsPlan('pagesOn', 'a', 'b', {}).typeName, false);
+  assert.strictEqual(f.opsPlan('delete', 'a', 'b', {}), null, 'unknown actions do nothing');
+  assert.strictEqual(f.opsPlan('public', 'a b', 'c/d', {}).path, '/repos/a%20b/c%2Fd', 'names are escaped');
+  assert.ok(/권한/.test(f.opsError(403)) && /만료/.test(f.opsError(401)) && /네트워크/.test(f.opsError(0)));
+  assert.strictEqual(JSON.stringify(f.opsPaidCount([{ paid: true }, {}, { paid: 'yes' }, null])), '{"paid":1,"free":2,"total":3}');
+  // 토큰: 메모리에만, api.github.com에만
+  assert.ok(/var OPS_TOKEN = ""/.test(js), 'token lives in a page variable');
+  assert.ok(!/(localStorage|sessionStorage)\.setItem\([^)]*OPS_TOKEN/.test(js) && !/setItem\("[^"]*token/i.test(js), 'token never written to storage');
+  assert.ok(/fetch\("https:\/\/api\.github\.com" \+ path/.test(js) && /credentials: "omit", referrerPolicy: "no-referrer"/.test(js), 'only api.github.com, no cookies or referrer');
+  assert.ok(/tok\.value = "";/.test(js), 'the box is cleared right after connecting');
+  // 공개 전환 안전장치
+  assert.ok(/gate = \{ scan: action !== "public"/.test(js) && /hits\.length\)[\s\S]{0,400}먼저 지운 뒤/.test(js), 'public is blocked until the file scan passes');
+  assert.ok(/typed\.value\.trim\(\) === name/.test(js), 'typing the repo name is required');
+  assert.ok(/b\.disabled = !canEdit \|\| OPS_BUSY/.test(js), 'switches stay off without an admin token');
+  assert.ok(/\["ops", "object"\]/.test(js), 'profile.ops is validated');
+  assert.ok(/if \(ok === "crew"\) opsLoad\(false\);/.test(js), 'status is read only when 알림·설정 opens (no polling)');
+  const prof = JSON.parse(read('command-center/profile.json')).profile;
+  assert.ok(Array.isArray(prof.ops.extraRepos) && prof.ops.extraRepos.length >= 1, 'profile lists extra repos for the switch board');
+  assert.ok(!/token|ghp_|github_pat_/i.test(JSON.stringify(prof.ops)), 'no token in the profile');
 });
 
 if (failed) { console.log(`\n${failed} test(s) FAILED`); process.exit(1); }

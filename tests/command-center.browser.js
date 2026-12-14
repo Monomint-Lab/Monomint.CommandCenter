@@ -130,6 +130,8 @@ function audit(tap) {
     await context.addInitScript((boot) => { window.initialData = boot; }, opts.boot || data.boot);
     await context.route(/\/api\/live$/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.calm ? data.calm : data.live) }));
     await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => route.abort());
+    // 운영 스위치(알림·설정)가 읽는 GitHub 상태: 기본은 조용한 가짜 응답(실제 네트워크 없음)
+    await context.route(/^https:\/\/api\.github\.com\//, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ private: false, has_pages: false, default_branch: 'main', permissions: { admin: false } }) }));
     const page = await context.newPage();
     const errors = [];
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -589,6 +591,75 @@ function audit(tap) {
     const lock = await page.evaluate(() => ({ body: getComputedStyle(document.body).overflowY, html: getComputedStyle(document.documentElement).overflowY, sheetY: getComputedStyle(document.querySelector('#pcSheet')).overflowY }));
     check('390×844: the detail sheet does not lock page scrolling and scrolls itself', !/hidden/.test(lock.body + lock.html) && lock.sheetY === 'auto', JSON.stringify(lock));
     check('390×844: 0 console errors', errors.length === 0, errors.join(' | '));
+    await context.close();
+  }
+
+  // 11) v3.9: 🎛️ 운영 스위치 — fake GitHub API; token stays in memory; public needs a clean file scan + 3 ticks + the repo name
+  for (const width of [390, 1280]) {
+    const { context, page, errors } = await open({ width, height: width < 600 ? 844 : 800 });
+    const calls = [];
+    await context.route(/^https:\/\/api\.github\.com\//, (route) => {
+      const req = route.request(), u = new URL(req.url()), auth = !!req.headers().authorization;
+      calls.push(req.method() + ' ' + u.pathname + (auth ? ' [auth]' : ''));
+      const m = u.pathname.match(/^\/repos\/[^/]+\/([^/]+)(\/.*)?$/), name = m ? decodeURIComponent(m[1]) : '', rest = (m && m[2]) || '';
+      const json = (status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+      if (!rest) {
+        if (req.method() === 'PATCH') return json(200, {});
+        if (name === 'Monomint.Global' && !auth) return json(404, { message: 'Not Found' });
+        return json(200, { private: name === 'Monomint.Global' || name === 'Monomint.Tools', default_branch: 'main', has_pages: !/Global|Tools/.test(name), permissions: { admin: auth } });
+      }
+      if (rest === '/pages') return req.method() === 'DELETE' ? route.fulfill({ status: 204, body: '' }) : json(200, { html_url: 'https://example.github.io/' + name + '/', build_type: 'workflow' });
+      if (rest.startsWith('/git/trees/')) return json(200, { truncated: false, tree: name === 'Monomint.Tools' ? [{ path: 'index.html', type: 'blob' }, { path: 'deploy/.env', type: 'blob' }] : [{ path: 'index.html', type: 'blob' }] });
+      return json(404, {});
+    });
+    await show(page, 'crew');
+    await page.waitForFunction(() => document.querySelectorAll('#opsRepos .ops-row .ops-b').length >= 10);
+    const A = await page.evaluate(() => ({ rows: document.querySelectorAll('#opsRepos .ops-row').length, live: [...document.querySelectorAll('#opsRepos button[data-ops]')].filter((b) => !b.disabled).length,
+      paid: document.querySelectorAll('#opsPaid .ops-sw').length }));
+    check(`${width}: switch board lists every repo and keeps switches off without a token`, A.rows >= 10 && A.live === 0 && A.paid >= 1, JSON.stringify(A));
+    await page.fill('#opsToken', 'ghp_' + 'T'.repeat(36));
+    await page.click('#opsConnect');
+    await page.waitForFunction(() => [...document.querySelectorAll('#opsRepos button[data-ops]')].some((b) => !b.disabled));
+    const T = await page.evaluate(() => ({ box: document.querySelector('#opsToken').value, stored: (JSON.stringify(localStorage) + JSON.stringify(sessionStorage)).includes('ghp_') }));
+    check(`${width}: the token box is cleared and the token is never stored`, T.box === '' && !T.stored, JSON.stringify(T));
+    const An = await page.evaluate(audit, TAP);
+    check(`${width}: switch board keeps tap targets ≥ 44px and no horizontal scroll`, An.small.length === 0 && An.overflow.length === 0 && An.scrollWidth <= An.vw, An.small.concat(An.overflow).slice(0, 6).join(' | '));
+    // .env가 있는 저장소: 공개 전환이 막힌다
+    await page.click('#opsRepos .ops-row[data-repo="Monomint.Tools"] [data-ops="public"]');
+    await page.waitForSelector('#opsMScan .ops-scan.bad');
+    for (const c of await page.$$('#opsMChecks input')) await c.check();
+    await page.fill('#opsMType', 'Monomint.Tools');
+    const B = await page.evaluate(() => ({ go: document.querySelector('#opsMGo').disabled, scan: document.querySelector('#opsMScan').textContent }));
+    check(`${width}: a repo with a secret-looking file cannot be made public`, B.go === true && /deploy\/\.env/.test(B.scan), JSON.stringify(B));
+    const M = await page.evaluate(() => { const r = document.querySelector('.ops-panel').getBoundingClientRect(); return { inView: r.top >= 0 && r.bottom <= window.innerHeight + 1 && r.left >= 0 && r.right <= document.documentElement.clientWidth, focus: document.querySelector('.ops-panel').contains(document.activeElement) }; });
+    check(`${width}: confirm window fits the screen and holds focus`, M.inView && M.focus, JSON.stringify(M));
+    if (width === 390) await page.screenshot({ path: path.join(SHOTS, 'cc-390x844-ops-blocked.png') });
+    await page.keyboard.press('Escape');
+    check(`${width}: Escape closes the confirm window without a write`, await page.evaluate(() => document.querySelector('#opsModal').hidden) && !calls.some((c) => /^PATCH .*Tools/.test(c)));
+    // 깨끗한 저장소: 체크 3개 + 이름 입력 뒤에만 공개
+    await page.click('#opsRepos .ops-row[data-repo="Monomint.Global"] [data-ops="public"]');
+    await page.waitForSelector('#opsMScan .ops-scan.ok');
+    const g0 = await page.evaluate(() => document.querySelector('#opsMGo').disabled);
+    for (const c of await page.$$('#opsMChecks input')) await c.check();
+    const g1 = await page.evaluate(() => document.querySelector('#opsMGo').disabled);
+    await page.fill('#opsMType', 'Monomint.Global');
+    const g2 = await page.evaluate(() => document.querySelector('#opsMGo').disabled);
+    check(`${width}: public needs the ticks and the typed name`, g0 && g1 && !g2, JSON.stringify([g0, g1, g2]));
+    await page.click('#opsMGo');
+    await page.waitForFunction(() => /공개로 바꿨어요/.test(document.querySelector('#opsMsg').textContent));
+    check(`${width}: the switch sends one PATCH with the token`, calls.filter((c) => c === 'PATCH /repos/Monomint-Lab/Monomint.Global [auth]').length === 1, calls.filter((c) => !c.startsWith('GET')).join(' | '));
+    // Pages 끄기
+    await page.click('#opsRepos .ops-row[data-repo="Monomint.Services"] [data-ops="pagesOff"]');
+    await page.fill('#opsMType', 'Monomint.Services');
+    await page.click('#opsMGo');
+    await page.waitForFunction(() => /Pages를 껐어요/.test(document.querySelector('#opsMsg').textContent));
+    check(`${width}: Pages off sends DELETE …/pages`, calls.includes('DELETE /repos/Monomint-Lab/Monomint.Services/pages [auth]'));
+    // 유료/무료
+    await page.click('#opsPaid [data-paid="0"]');
+    const P1 = await page.evaluate(() => ({ on: document.querySelector('#opsPaid [data-paid="0"]').getAttribute('aria-checked'), cnt: document.querySelector('#opsPaidCnt').textContent }));
+    check(`${width}: paid switch flips and is counted`, P1.on === 'true' && /유료 1/.test(P1.cnt), JSON.stringify(P1));
+    const real = errors.filter((e) => !/status of 404/.test(e));
+    check(`${width}: switch board has 0 console errors (besides the private repo's expected 404)`, real.length === 0, real.join(' | '));
     await context.close();
   }
 

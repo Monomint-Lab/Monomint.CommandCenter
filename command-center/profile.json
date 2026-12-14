@@ -148,6 +148,11 @@
       "targetKRW": 10000000,
       "currentKRW": null
     },
+    "ops": {
+      "extraRepos": [
+        "Monomint.CommandCenter"
+      ]
+    },
     "agents": [
       {
         "id": "kkomang",
