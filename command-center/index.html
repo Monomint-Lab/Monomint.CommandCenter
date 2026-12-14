@@ -323,6 +323,24 @@
   .bf-card dd{margin:0;overflow-wrap:anywhere}
   .bf-warn{margin:6px 0 0;padding:0;list-style:none;font-size:12px;color:var(--red)}
   .bf-warn li{overflow-wrap:anywhere}
+  .talk{margin-top:12px;min-width:0}
+  .talk>summary.talk-h{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;list-style:none;cursor:pointer;font-weight:800}
+  .talk>summary::-webkit-details-marker{display:none}
+  .talk-in{display:flex;gap:6px;margin-top:10px;min-width:0}
+  .talk-in input{flex:1 1 auto;min-width:0;min-height:44px}
+  .talk .om{margin:6px 0 0;font-size:12px;color:var(--dim);overflow-wrap:anywhere}
+  .talk .om.bad{color:var(--red)}
+  .talk-list{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px;min-width:0}
+  .tb-msg{display:grid;gap:3px;min-width:0;padding:8px 11px;border-radius:14px 14px 14px 4px;background:var(--card2);border:1px solid var(--line)}
+  .tb-msg .tb-meta{display:flex;flex-wrap:wrap;gap:6px;font-size:11px;color:var(--dim);min-width:0}
+  .tb-msg .tb-meta b{color:var(--ink)}
+  .tb-msg .tb-text{font-size:13px;overflow-wrap:anywhere;word-break:keep-all}
+  .tb-msg[data-k="done"]{border-color:var(--mint)}
+  .tb-msg[data-k="blocked"],.tb-msg[data-k="ask"]{border-color:var(--red)}
+  .talk-lib,.talk-btw{margin-top:10px;padding:8px 10px;border-radius:12px;background:var(--card2);font-size:12px;min-width:0}
+  .talk-lib[hidden],.talk-btw[hidden],#talkSug[hidden]{display:none}
+  .talk-lib li,.talk-btw li{overflow-wrap:anywhere;margin:2px 0}
+  @media (min-width:900px){.talk-list{grid-template-columns:minmax(0,1fr)}}
   .bcol[hidden]{display:none}
   .bcard{display:grid;gap:3px;min-width:0;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);box-shadow:var(--shadow)}
   .bcard + .bcard{margin-top:7px}
@@ -867,6 +885,19 @@
         <section class="bcol" data-col="done"><div class="sec-h"><h2>완료</h2><span class="cnt mono" data-colcnt="done">0</span></div><div class="bl"></div></section>
       </div>
       <p class="note" id="boardNote">노션 기록 · 승인 대기 · 오늘 반영 · 확인 필요 · 넘긴 일과 결과(이 브라우저 + 브릿지 outbox)를 한 판에 모읍니다. 넘기기는 복사와 새 탭 열기만 하고, 자동 입력·전송·서버 쓰기는 없습니다.</p>
+      <details class="card talk" id="talkBox">
+        <summary class="talk-h"><span>💬 대화로 보기</span><span class="chip mono" id="talkCnt">0</span></summary>
+        <div class="filters talk-who" id="talkWho" role="group" aria-label="누구 말만 보기"></div>
+        <div class="talk-in">
+          <input class="line" id="talkIn" type="text" maxlength="600" autocomplete="off" placeholder="@이름 · /btw 메모 · /library 검색" aria-label="대화 입력">
+          <button class="btn-primary" type="button" id="talkGo">보내기</button>
+        </div>
+        <div class="bf-chips" id="talkSug" hidden></div>
+        <p class="om" id="talkMsg" role="status" aria-live="polite"></p>
+        <div class="talk-lib" id="talkLib" hidden></div>
+        <div class="talk-btw" id="talkBtw" hidden></div>
+        <ol class="talk-list" id="talkList"></ol>
+      </details>
 
       <section class="sec">
         <div class="sec-h"><h2>노션 작업 기록</h2><span class="cnt mono">최근 10</span></div>
@@ -2189,7 +2220,7 @@
   }
 
   function renderAll() {
-    renderTop(); renderRepos(); renderCrew(); renderNotion(); renderAlerts(); renderBoard(); syncSlides(); syncSend(false);
+    renderTop(); renderRepos(); renderCrew(); renderNotion(); renderAlerts(); renderBoard(); renderTalk(); syncSlides(); syncSend(false);
   }
 
 
@@ -2615,6 +2646,66 @@
   }
   /* brief:end */
 
+  /* talk:start — 모듈3 대화 보기(에이전톡식): 노션 줄 → 말풍선 · /library · /btw · @멘션 (순수 함수 · 토큰 0원 · 화면·네트워크 없음) */
+  var TALK_KINDS = [["착수", "start"], ["완료", "done"], ["막힘", "blocked"], ["배정", "assign"], ["재배정", "assign"], ["지시", "order"], ["확인", "ask"], ["보고", "report"], ["대기", "wait"], ["기획", "plan"], ["검수", "review"]];
+  var TALK_LABELS = { start: "착수", done: "완료", blocked: "막힘", assign: "배정", order: "지시", ask: "확인 필요", report: "보고", wait: "대기", plan: "기획", review: "검수", other: "기타" };
+  var BTW_MAX = 50;
+  function talkClean(s) { return String(s == null ? "" : s).replace(/\[([^\]]+)\]\((?:https?:)?[^)]*\)/g, "$1").replace(/\\([\[\]~*_])/g, "$1").replace(/\s+/g, " ").trim(); }
+  // 노션 한 줄(서버·board.json 의 notion 항목 또는 문자열) → 말풍선 하나
+  function talkParse(item, agents) {
+    var text = talkClean(typeof item === "string" ? item : (item && item.text));
+    var kind = "other", m = /^-?\s*\[([^\]→]+)(?:→\s*([^\]]+))?\]/.exec(text);
+    if (m) TALK_KINDS.some(function (k) { if (m[1].trim() === k[0]) { kind = k[1]; return true; } return false; });
+    if (m && kind === "other" && /확인\s*필요$/.test(m[1].trim())) kind = "ask";
+    var names = (agents || []).map(function (a) { return a.name; }).filter(Boolean).sort(function (a, b) { return b.length - a.length; });
+    var body0 = text.replace(/^-?\s*\[[^\]]+\]\s*/, "");
+    var head = body0.split(" · ")[0].slice(0, 60), who = "";
+    names.some(function (n) { if (head.indexOf(n) >= 0) { who = n; return true; } return false; });
+    if (!who && item && typeof item === "object" && typeof item.who === "string") who = item.who;
+    var to = "";
+    if (m && m[2]) names.some(function (n) { if (m[2].indexOf(n) >= 0) { to = n; return true; } return false; });
+    var at = "", t = /(?:20\d\d-)?(\d\d-\d\d) (\d{1,2}:\d\d)/.exec(text.slice(0, 120));
+    if (t) at = t[1] + " " + (t[2].length === 4 ? "0" + t[2] : t[2]);
+    var refs = [], seen = {};
+    (text.match(/(?:PR\s*)?#\d{1,5}/g) || []).forEach(function (r) { var k = r.replace(/^PR\s*/, ""); if (!seen[k]) { seen[k] = 1; refs.push(k); } });
+    return { kind: kind, label: TALK_LABELS[kind], who: who, to: to, at: at, text: body0.slice(0, 400), refs: refs.slice(0, 6) };
+  }
+  // 말풍선 목록(위가 최신 그대로) — who 로 걸러 보기
+  function talkThread(items, agents, who) {
+    return (items || []).map(function (it) { return talkParse(it, agents); })
+      .filter(function (b) { return b.text && (!who || b.who === who || b.to === who); });
+  }
+  // 입력창 한 줄 해석: /library · /btw 메모 · @이름(지시 작성기로) · 그 밖은 지시 작성기로
+  function talkCommand(input, agents) {
+    var s = String(input || "").trim();
+    if (!s) return { cmd: "none" };
+    if (/^\/library\b/i.test(s)) return { cmd: "library", q: s.replace(/^\/library\b\s*/i, "") };
+    if (/^\/btw\b/i.test(s)) return { cmd: "btw", text: s.replace(/^\/btw\b\s*/i, "").slice(0, 300) };
+    var names = (agents || []).map(function (a) { return a.name; }).filter(Boolean).sort(function (a, b) { return b.length - a.length; });
+    var at = /^@(\S*)$/.exec(s);
+    if (at) return { cmd: "suggest", list: names.filter(function (n) { return n.indexOf(at[1]) === 0; }).slice(0, 8) };
+    return { cmd: "brief", text: s };
+  }
+  // /library — PR 번호·노션 토글 산출물 모아보기
+  function libraryItems(items, agents, q) {
+    var out = [], needle = String(q || "").trim();
+    talkThread(items, agents, "").forEach(function (b) {
+      if (!(b.refs.length || b.kind === "done" || b.kind === "plan")) return;
+      if (needle && (b.text + " " + b.who).indexOf(needle) < 0) return;
+      out.push({ who: b.who, at: b.at, kind: b.label, refs: b.refs, text: b.text.slice(0, 160) });
+    });
+    return out.slice(0, 30);
+  }
+  // /btw 메모 목록에 한 줄 더하기(최근 50개, 비밀·개인정보는 거절)
+  function btwAdd(list, text, now) {
+    var s = String(text || "").replace(/\s+/g, " ").trim().slice(0, 300);
+    if (!s) return { ok: false, err: "메모가 비어 있어요", list: list || [] };
+    if (orchLeaks({ text: s }).length) return { ok: false, err: "비밀·개인정보처럼 보이는 값이 있어요", list: list || [] };
+    var next = (Array.isArray(list) ? list : []).concat([{ text: s, at: orchIso(now) }]);
+    return { ok: true, list: next.slice(-BTW_MAX) };
+  }
+  /* talk:end */
+
   /* ── 넘기기 · 결과 붙여넣기 (이 브라우저에만 저장) ── */
   var ORCH_KEY = "monomint.command.orch.v1";
   function orchStore() {
@@ -2792,6 +2883,87 @@
       orchMsg("#bfMsg", t.to + " 에게 넘겼어요. 지시문을 복사했으니 붙여 넣어 주세요.");
       draft = null; inp.value = ""; paint();
       renderBoard();
+    });
+  })();
+
+  /* ── 대화 보기 화면 (모듈3) ── */
+  var BTW_KEY = "monomint.command.btw.v1", talkWhoSel = "";
+  function btwList() { try { var v = JSON.parse(localStorage.getItem(BTW_KEY) || "[]"); return Array.isArray(v) ? v.filter(function (x) { return x && typeof x.text === "string"; }) : []; } catch (e) { return []; } }
+  function saveBtw(list) { try { localStorage.setItem(BTW_KEY, JSON.stringify(list)); return true; } catch (e) { return false; } }
+  function talkAgents() { return agents().map(function (a) { return { name: a.name, emoji: a.emoji || "" }; }); }
+  function talkMsg(m, bad) { var e = $("#talkMsg"); if (e) { e.textContent = m || ""; e.className = "om" + (bad ? " bad" : ""); } }
+  function renderBtw() {
+    var box = $("#talkBtw"); if (!box) return;
+    var list = btwList(); clear(box); box.hidden = !list.length;
+    if (!list.length) return;
+    box.appendChild(el("p", "bf-q", "옆길 메모 " + list.length + "개"));
+    var ul = el("ul", ""); list.slice().reverse().slice(0, 10).forEach(function (x) { ul.appendChild(el("li", "", x.text)); }); box.appendChild(ul);
+  }
+  function renderTalk() {
+    var listBox = $("#talkList"); if (!listBox) return;
+    var ag = talkAgents(), items = notionItems();
+    var whoBox = clear($("#talkWho"));
+    [{ name: "" }].concat(ag).forEach(function (a) {
+      var b = el("button", "fchip", a.name ? (a.emoji ? a.emoji + " " : "") + a.name : "전체"); b.type = "button";
+      b.setAttribute("aria-pressed", String(talkWhoSel === a.name));
+      b.addEventListener("click", function () { talkWhoSel = a.name; renderTalk(); });
+      whoBox.appendChild(b);
+    });
+    var bubbles = talkThread(items, ag, talkWhoSel);
+    txt($("#talkCnt"), String(bubbles.length));
+    clear(listBox);
+    if (!bubbles.length) listBox.appendChild(el("li", "empty-note", items.length ? "이 사람 말은 아직 없어요." : "불러오는 중…"));
+    bubbles.slice(0, 30).forEach(function (b) {
+      var li = el("li", "tb-msg"); li.setAttribute("data-k", b.kind);
+      var meta = el("div", "tb-meta"); meta.appendChild(el("b", "", b.who || "기록")); meta.appendChild(el("span", "", b.label));
+      if (b.to) meta.appendChild(el("span", "", "→ " + b.to));
+      if (b.at) meta.appendChild(el("span", "mono", b.at));
+      li.appendChild(meta); li.appendChild(el("div", "tb-text", b.text));
+      listBox.appendChild(li);
+    });
+    renderBtw();
+  }
+  (function () {
+    var inp = $("#talkIn"), go = $("#talkGo"), sug = $("#talkSug"), lib = $("#talkLib");
+    if (!inp || !go) return;
+    function toBrief(text) {
+      var bi = $("#bfIn"), box = $("#orchBrief"), bg = $("#bfGo");
+      if (!bi || !box || !bg) return;
+      box.open = true; bi.value = text; bg.click();
+      try { box.scrollIntoView({ block: "start", behavior: "smooth" }); } catch (e) {}
+    }
+    function paintSug() {
+      var r = talkCommand(inp.value, talkAgents());
+      clear(sug); sug.hidden = r.cmd !== "suggest" || !r.list.length;
+      if (r.cmd !== "suggest") return;
+      r.list.forEach(function (n) {
+        var b = el("button", "bf-chip", "@" + n); b.type = "button";
+        b.addEventListener("click", function () { inp.value = "@" + n + " "; sug.hidden = true; inp.focus(); });
+        sug.appendChild(b);
+      });
+    }
+    inp.addEventListener("input", paintSug);
+    inp.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); go.click(); } });
+    go.addEventListener("click", function () {
+      var r = talkCommand(inp.value, talkAgents());
+      lib.hidden = true;
+      if (r.cmd === "none") { talkMsg("@이름 · /btw · /library 중 하나로 적어 주세요", true); return; }
+      if (r.cmd === "suggest") { paintSug(); talkMsg("맡길 사람을 고른 뒤 할 일을 이어 적어 주세요"); return; }
+      if (r.cmd === "btw") {
+        var res = btwAdd(btwList(), r.text, new Date());
+        if (!res.ok) { talkMsg(res.err, true); return; }
+        saveBtw(res.list); renderBtw(); inp.value = ""; talkMsg("옆길 메모를 이 브라우저에 남겼어요"); return;
+      }
+      if (r.cmd === "library") {
+        var rows = libraryItems(notionItems(), talkAgents(), r.q);
+        clear(lib); lib.hidden = false;
+        lib.appendChild(el("p", "bf-q", "모아보기 " + rows.length + "건" + (r.q ? " · " + r.q : "")));
+        var ul = el("ul", "");
+        rows.forEach(function (x) { ul.appendChild(el("li", "", [x.at, x.who, x.kind, x.refs.join(" "), x.text].filter(Boolean).join(" · "))); });
+        if (!rows.length) ul.appendChild(el("li", "", "모을 산출물이 아직 없어요"));
+        lib.appendChild(ul); talkMsg(""); return;
+      }
+      toBrief(r.text); inp.value = ""; sug.hidden = true; talkMsg("지시 작성기로 넘겼어요");
     });
   })();
 

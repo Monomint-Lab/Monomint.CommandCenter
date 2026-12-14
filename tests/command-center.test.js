@@ -558,6 +558,75 @@ test('brief UI: one panel above 일 넘기기, joins the same task store', () =>
   assert.ok(/\.bf-chip\{min-height:44px/.test(html), 'chips are 44px touch targets');
 });
 
+// ── 모듈3: 대화 보기 (talk 구간 · 순수 함수) ───────────────
+const talkSrc = (js.match(/\/\* talk:start[^\n]*\n([\s\S]*?)\/\* talk:end \*\//) || [])[1] || '';
+function talkLib() {
+  const ctx = {};
+  vm.createContext(ctx);
+  vm.runInContext(orchSrc + '\n' + talkSrc + '\nthis.K = { talkParse, talkThread, talkCommand, libraryItems, btwAdd };', ctx);
+  return ctx.K;
+}
+const TAG = [{ name: 'Ann' }, { name: 'Ann2' }, { name: 'Bob' }, { name: 'Lead' }];
+
+test('talk: pure block, every Notion head tag becomes a bubble kind', () => {
+  assert.ok(talkSrc.length > 1000, 'talk:start … talk:end block');
+  assert.ok(!/document|window|localStorage|fetch\(/.test(talkSrc), 'talk block is pure');
+  const K = talkLib();
+  const cases = [
+    ['[착수] 🌸 Ann2 · 12-14 17:35 · 모듈 작업', 'start', 'Ann2'],
+    ['[완료] 🌸 Ann · 12-14 17:32 · PR #5 머지 대기 · 개선점: 줄임', 'done', 'Ann'],
+    ['[막힘] Bob · 12-14 15:15 · push 403', 'blocked', 'Bob'],
+    ['[배정→Ann2] Lead · 12-14 17:05 · 할 일: 스펙', 'assign', 'Lead'],
+    ['[재배정→Bob] Lead · 12-14 15:05 · 다시', 'assign', 'Lead'],
+    ['[지시] 12-14 10:37 · 대표 직접지시 · [3·4단계] · 연출 개선', 'order', ''],
+    ['[확인] Lead · 12-14 14:05 · 결정 필요', 'ask', 'Lead'],
+    ['[Lead확인필요] 키 발급', 'ask', ''],
+    ['[보고] Bob · 2026-12-14 14:27 · 바꿀 수 없음', 'report', 'Bob'],
+    ['[대기] Ann · 12-14 16:15 · 배정 없음', 'wait', 'Ann'],
+    ['\\[검수\\] Ann · 12-14 9:05 · 확인', 'review', 'Ann'],
+    ['그냥 메모 한 줄', 'other', ''],
+  ];
+  cases.forEach(([line, kind, who]) => {
+    const b = K.talkParse({ text: line }, TAG);
+    assert.strictEqual(b.kind, kind, line);
+    assert.strictEqual(b.who, who, line);
+  });
+  const a = K.talkParse('[배정→Ann2] Lead · 12-14 17:05 · 할 일', TAG);
+  assert.strictEqual(a.to, 'Ann2'); assert.strictEqual(a.at, '12-14 17:05');
+  assert.strictEqual(K.talkParse('[검수] Ann · 12-14 9:05 · x', TAG).at, '12-14 09:05');
+  assert.strictEqual(K.talkParse('[완료] Ann · 12-14 · PR #5 · #5 · #12', TAG).refs.join(), '#5,#12');
+  assert.strictEqual(K.talkParse('[완료] Ann · [PR #3](https://github.com/x/y/pull/3) 끝', TAG).text, 'Ann · PR #3 끝', 'markdown links become plain text');
+});
+
+test('talk: filter by person, commands, library and btw', () => {
+  const K = talkLib();
+  const items = [{ text: '[배정→Ann] Lead · 12-14 17:05 · 스펙' }, { text: '[완료] Ann · 12-14 17:30 · PR #7' }, { text: '[완료] Bob · 12-14 17:31 · 점검표' }, { text: '[대기] Bob · 12-14 16:00 · 없음' }];
+  assert.strictEqual(K.talkThread(items, TAG, '').length, 4);
+  assert.strictEqual(K.talkThread(items, TAG, 'Ann').length, 2, 'own lines and lines assigned to them');
+  assert.strictEqual(K.talkCommand('/library PR', TAG).cmd, 'library');
+  assert.strictEqual(K.talkCommand('/btw 나중에 볼 것', TAG).text, '나중에 볼 것');
+  assert.strictEqual(K.talkCommand('@An', TAG).list.join(), 'Ann2,Ann');
+  assert.strictEqual(K.talkCommand('@Ann 결제 문구 정리', TAG).cmd, 'brief');
+  assert.strictEqual(K.talkCommand('  ', TAG).cmd, 'none');
+  const lib = K.libraryItems(items, TAG, '');
+  assert.strictEqual(lib.length, 2, 'done lines and lines with PR numbers');
+  assert.strictEqual(K.libraryItems(items, TAG, '점검').length, 1);
+  let r = K.btwAdd([], '  옆길 메모  ', new Date('2026-12-14T08:00:00Z'));
+  assert.ok(r.ok); assert.strictEqual(r.list[0].text, '옆길 메모'); assert.strictEqual(r.list[0].at, '2026-12-14T08:00:00Z');
+  assert.ok(!K.btwAdd([], '', new Date()).ok);
+  assert.ok(!K.btwAdd([], 'ghp_abcdefghijklmnop', new Date()).ok, 'secrets are refused');
+  const many = Array.from({ length: 60 }, (_, i) => ({ text: 'm' + i, at: '' }));
+  assert.strictEqual(K.btwAdd(many, 'new', new Date()).list.length, 50, 'keeps the last 50');
+});
+
+test('talk UI: one collapsible card under the board, own storage key, wired into renderAll', () => {
+  assert.ok(/id="boardNote"[\s\S]*?<details class="card talk" id="talkBox">/.test(html), 'talk card sits under the board');
+  ['talkWho', 'talkIn', 'talkGo', 'talkSug', 'talkLib', 'talkBtw', 'talkList', 'talkCnt'].forEach((id) => assert.ok(html.includes(`id="${id}"`), id));
+  assert.ok(/renderBoard\(\); renderTalk\(\);/.test(js), 'renderAll draws the talk view');
+  assert.ok(js.includes('"monomint.command.btw.v1"'), 'btw has its own versioned key');
+  assert.ok(/function toBrief\(text\)[\s\S]*?#bfIn/.test(js), '@mention lines go to the brief maker');
+});
+
 test('version: page, README and CHANGELOG agree', () => {
   assert.ok(html.includes(`<span id="ccVersion">v${VERSION}</span>`), 'page');
   assert.ok(readme.includes(`**v${VERSION}**`), 'README');
