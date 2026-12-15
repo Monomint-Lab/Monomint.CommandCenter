@@ -1,12 +1,12 @@
 // Command center browser QA — run: node tests/command-center.browser.js (exit 0 = PASS).
 // Needs `playwright` + Chromium (same as tests/browser.test.js). Internal page only: it is not part of
 // the public browser QA list. Checks UPGRADE_SPEC §2.3 on fixed sample data (no gh / notion calls):
-//   widths 320 · 390 · 640 (1280 at 200% zoom) · 768 · 1024 · 1280 · 1600, light and dark, all three screens
+//   widths 320 · 390 · 640 · 768 · 1024 · 1280 · 1600, light theme, every pane (현황 · 할 일 · 채팅 · 설정)
 //   - 0 console errors, 0 horizontal scroll, tap targets ≥ 44px
-//   - data-wide ≥ 1024px: .app ≤ 1180px, home in three columns; without data-wide: ≤ 980px, one column
-//   - v4.0 home: 핵심 요약 · 내가 할 일 · 통합 채팅 only; rows open an in-app viewer (no outside links)
-//   - reduced motion stops pulses and transitions; keyboard reaches tabs, chips, input and the copy button
-//   - alerts (v3.2): banner, ⚙️ badge, urgent line in 핵심 요약, list with copy / snooze / ignore, hidden items restorable
+//   - v4.1: ≥ 900px one screen in three panes (22 / 45 / 33), each pane scrolls itself and the page does not;
+//     < 900px four bottom tabs, one pane at a time, KPI 2×2; rows open an in-app drawer with 승인 / 보류 / 지시 복사 fixed at the bottom
+//   - reduced motion stops transitions; keyboard reaches agents, KPI, board tabs, rows, chips, input and the copy button
+//   - alerts (v3.2): banner, ⚙ badge, urgent alerts in 내 확인 대기, list with copy / snooze / ignore, hidden items restorable
 //   - profile (v3.3): settings add a repo and an agent that survive a reload, export has no secrets, a bad import is refused,
 //     undo restores once, and a different org's profile (Acme) re-skins the whole page with no code change
 // Screenshots go to $CC_SHOTS (default: a temp folder) and are never committed.
@@ -20,7 +20,8 @@ const { chromium } = require('playwright');
 const ROOT = path.join(__dirname, '..');
 const URL_PATH = '/command-center/';
 const WIDTHS = [320, 390, 640, 768, 1024, 1280, 1600];
-const SCREENS = ['home', 'crew'];
+const PANES = ['agents', 'board', 'chat', 'settings'];
+const TAB = { agents: '#tb-agents', board: '#tb-board', chat: '#tb-chat', settings: '#tb-crew' };
 const TAP = 44;
 const SHOTS = process.env.CC_SHOTS || fs.mkdtempSync(path.join(os.tmpdir(), 'cc-shots-'));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json' };
@@ -50,7 +51,11 @@ function fixture() {
     { kind: '완료', who: '샘플', when: '2026-12-13 08:00', text: '노션 샘플 줄 '.repeat(20) },
     { kind: '꼬망확인필요', who: '샘플', when: '2026-12-13 07:00', text: '확인 대기 샘플' },
     { kind: '확인 필요', who: '소피2', when: '2026-12-13 07:30', text: '[Carpe.diem확인필요] 🌸 소피2 · 12-13 07:30 · 도메인 연결 결정 · ' + '본문 줄이 길게 이어집니다. '.repeat(60) },
-  ];
+    { kind: '', who: '쪼꼬', when: '2026-12-13 07:40', text: '[확인] 쪼꼬 · 12-13 07:40 · 대표 결정 필요 ① 요금제를 3단 구성으로 갈지 ② 무료 체험을 7일로 할지' },
+    { kind: '', who: '쪼꼬', when: '2026-12-13 07:45', text: '[배정→햄찌] 쪼꼬 · 12-13 07:45 · 랜딩 문구 정리' },
+  ].concat(Array.from({ length: 12 }, (_, i) => ({ kind: '', who: '햄찌', when: '2026-12-13 06:' + String(10 + i), text: '[보고] 🐹 햄찌 · 12-13 06:' + (10 + i) + ' · 샘플 보고 ' + i + ' — 피드가 화면보다 길어지도록 넣은 줄' })));
+  const services = (PROFILE.profile.liveApps || []).map((a, i) => ({ url: a.url, ok: i !== 1, status: i === 1 ? 503 : 200, ms: 120 }));
+  const calmServices = services.map((x) => Object.assign({}, x, { ok: true, status: 200 }));
   const RUN = 'https://github.com/Monomint-Lab/Monomint.Services/actions/runs/12345678';
   const alerts = [
     { id: 'ci_fail|services|main', signal: 'ci_fail', label: 'CI 실패', level: 'P0', actionable: true, title: 'Monomint.Services main CI 실패',
@@ -74,8 +79,8 @@ function fixture() {
   return {
     // v3.3: the page draws itself from the deployed profile.json (repos, agents, links), like the server's initialData.
     boot: { profile: PROFILE, profile_filled: [], snapshot: { repos: [], notion: [], captured_at: '', source: 'none' } },
-    live: { ok: true, captured_at: NOW, source: 'gh', notion_source: 'live', warnings: [], repos, notion, totals: null, alerts, alerts_summary: summary },
-    calm: { ok: true, captured_at: NOW, source: 'gh', notion_source: 'live', warnings: [], repos, notion, totals: null, alerts: [], alerts_summary: { actionable: 0, p0: 0, p1: 0, p2: 0, degraded: 0, refresh_sec: 60 } },
+    live: { ok: true, captured_at: NOW, source: 'gh', notion_source: 'live', warnings: [], repos, notion, totals: null, alerts, alerts_summary: summary, services, services_checked_at: NOW },
+    calm: { ok: true, captured_at: NOW, source: 'gh', notion_source: 'live', warnings: [], repos, notion, totals: null, alerts: [], alerts_summary: { actionable: 0, p0: 0, p1: 0, p2: 0, degraded: 0, refresh_sec: 60 }, services: calmServices, services_checked_at: NOW },
   };
 }
 
@@ -87,8 +92,6 @@ function serve() {
     const file = path.join(ROOT, path.normalize(p));
     if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end('not found'); }
     res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
-    // ?nowide serves the page without data-wide (a plain browser window instead of the Pickle in-app canvas).
-    if (u.searchParams.has('nowide') && file.endsWith('.html')) return res.end(fs.readFileSync(file, 'utf8').replace('<html lang="ko" data-wide>', '<html lang="ko">'));
     fs.createReadStream(file).pipe(res);
   });
   return new Promise((ok) => server.listen(0, '127.0.0.1', () => ok(server)));
@@ -116,6 +119,8 @@ function audit(tap) {
   return out;
 }
 
+const READY = () => document.querySelectorAll('#agentList .agent').length > 0 && !document.querySelector('#boardList .sk, #talkList .sk');
+
 (async () => {
   const server = await serve();
   const base = 'http://127.0.0.1:' + server.address().port + URL_PATH;
@@ -138,73 +143,90 @@ function audit(tap) {
     const errors = [];
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(String(e)));
-    await page.goto(base + (opts.wide === false ? '?nowide' : ''), { waitUntil: 'load' });
-    await page.waitForFunction(() => !!document.querySelector('#sumList .sum-row') && !/불러오는/.test(document.querySelector('#mineList').textContent));
+    await page.goto(base, { waitUntil: 'load' });
+    await page.waitForFunction(READY);
     return { context, page, errors };
   }
-  async function show(page, screen) {
-    await page.click('#tb-' + screen);
-    await page.waitForSelector('#screen-' + screen + ':not([hidden])');
-  }
-
-  // 1) every width × scheme × screen: errors, overflow, tap targets, screenshots
-  for (const width of WIDTHS) {
-    for (const scheme of ['light', 'dark']) {
-      const { context, page, errors } = await open({ width, scheme });
-      for (const screen of SCREENS) {
-        await show(page, screen);
-        const a = await page.evaluate(audit, TAP);
-        const tag = `${width}px ${scheme} ${screen}`;
-        check(`${tag} no horizontal scroll`, a.scrollWidth <= a.vw && a.overflow.length === 0, `scrollWidth ${a.scrollWidth} > ${a.vw}; ${a.overflow.slice(0, 5).join(' | ')}`);
-        check(`${tag} tap targets ≥ ${TAP}px`, a.small.length === 0, a.small.slice(0, 6).join(' | '));
-        if ([320, 390, 1280].includes(width)) await page.screenshot({ path: path.join(SHOTS, `cc-${width}-${scheme}-${screen}.png`), fullPage: true });
-      }
-      check(`${width}px ${scheme} 0 console errors`, errors.length === 0, errors.join(' | '));
-      await context.close();
+  // 좁은 화면은 하단 탭으로, 넓은 화면은 3단이 늘 보이고 설정만 상단 ⚙ 로 연다.
+  async function show(page, pane) {
+    const st = await page.evaluate(() => ({ narrow: window.innerWidth < 900, set: !document.querySelector('#screen-crew').hidden }));
+    if (pane === 'settings') {
+      if (!st.set) await page.click(st.narrow ? TAB.settings : '#setBtn');
+      await page.waitForSelector('#screen-crew:not([hidden])');
+      return;
+    }
+    if (st.set) { await page.click('#setClose'); await page.waitForSelector('#screen-crew', { state: 'hidden' }); }
+    if (st.narrow) {
+      await page.click(TAB[pane]);
+      await page.waitForFunction((p) => document.documentElement.dataset.pane === p, pane);
     }
   }
 
-  // 2) layout: data-wide 1280 = three home columns beside the sidebar; plain = one column; phones unchanged
+  // 1) every width × pane: errors, overflow, tap targets, screenshots
+  for (const width of WIDTHS) {
+    const { context, page, errors } = await open({ width, height: width < 600 ? 844 : 800 });
+    for (const pane of PANES) {
+      await show(page, pane);
+      const a = await page.evaluate(audit, TAP);
+      const tag = `${width}px ${pane}`;
+      check(`${tag} no horizontal scroll`, a.scrollWidth <= a.vw && a.overflow.length === 0, `scrollWidth ${a.scrollWidth} > ${a.vw}; ${a.overflow.slice(0, 5).join(' | ')}`);
+      check(`${tag} tap targets ≥ ${TAP}px`, a.small.length === 0, a.small.slice(0, 6).join(' | '));
+      if ([320, 390, 1280].includes(width)) await page.screenshot({ path: path.join(SHOTS, `cc-${width}-${pane}.png`), fullPage: width < 900 });
+    }
+    check(`${width}px 0 console errors`, errors.length === 0, errors.join(' | '));
+    await context.close();
+  }
+
+  // 2) layout: ≥ 900px three panes 22 / 45 / 33 in one screen, each pane scrolls itself; < 900px bottom tabs
   {
     const { context, page } = await open({ width: 1280 });
     const L = await page.evaluate(() => {
       const r = (s) => document.querySelector(s).getBoundingClientRect();
-      return { app: r('.app').width, s: r('#summary').left, m: r('#mine').left, c: r('#chat').left, sT: r('#summary').top, mT: r('#mine').top, cT: r('#chat').top };
+      const a = r('#agentsPane'), k = r('#kpiPane'), b = r('#boardPane'), c = r('#chat'), d = r('#dash');
+      const y = (s) => getComputedStyle(document.querySelector(s)).overflowY;
+      return { a: [a.left, a.width], k: [k.left, k.width], b: [b.left, b.top, k.bottom], c: [c.left, c.width], dw: d.width,
+        tabbar: getComputedStyle(document.querySelector('.tabbar')).display, page: document.scrollingElement.scrollHeight - window.innerHeight,
+        bottom: Math.max(a.bottom, b.bottom, c.bottom), vh: window.innerHeight, ys: [y('#agentsPane'), y('#boardPane'), y('#chat')],
+        kpiRow: [...document.querySelectorAll('.kpi')].map((x) => Math.round(x.getBoundingClientRect().top)) };
     });
-    check('1280 data-wide: .app ≤ 1180px beside the 200px sidebar', L.app <= 1180 && L.app >= 1000, String(L.app));
-    const SB = await page.evaluate(() => { const t = document.querySelector('.tabbar').getBoundingClientRect(), a = document.querySelector('.app').getBoundingClientRect();
-      return { left: t.left, top: t.top, w: t.width, h: t.height, vh: window.innerHeight, appLeft: a.left, tabs: [...document.querySelectorAll('.tb .tl')].map((x) => x.textContent) }; });
-    check('1280: tab bar is a fixed left sidebar with 홈 and 알림·설정', SB.left === 0 && SB.top === 0 && SB.w === 200 && SB.h >= SB.vh - 1 && SB.appLeft >= 200 &&
-      SB.tabs.join() === '홈,알림·설정', JSON.stringify(SB));
-    check('1280 data-wide: home in three columns (요약 | 내가 할 일 | 채팅)', L.m > L.s + 150 && L.c > L.m + 150 && Math.abs(L.sT - L.mT) < 2 && Math.abs(L.mT - L.cT) < 2, JSON.stringify(L));
-    const C = await page.evaluate(() => ({ links: document.querySelectorAll('#screen-home a[href^="http"]').length, colors: getComputedStyle(document.documentElement).getPropertyValue('--mint').trim() }));
-    check('1280: no outside links on home, indigo accent', C.links === 0 && /^#4f46e5$/i.test(C.colors), JSON.stringify(C));
+    const pct = (w) => Math.round((w / L.dw) * 100);
+    check('1280: agents | KPI + board | chat side by side', L.a[0] < L.k[0] && L.k[0] < L.c[0] && Math.abs(L.b[0] - L.k[0]) < 2 && L.b[1] >= L.b[2] - 1, JSON.stringify(L));
+    check('1280: pane widths about 22 / 45 / 33', Math.abs(pct(L.a[1]) - 21) <= 3 && Math.abs(pct(L.k[1]) - 44) <= 4 && Math.abs(pct(L.c[1]) - 32) <= 4, [pct(L.a[1]), pct(L.k[1]), pct(L.c[1])].join(' / '));
+    check('1280: the page does not scroll; agents, board and chat scroll on their own', L.page <= 1 && L.bottom <= L.vh + 1 && L.ys.every((v) => v === 'auto'), JSON.stringify(L));
+    check('1280: no bottom tabs on desktop, KPI in one row of four', L.tabbar === 'none' && new Set(L.kpiRow).size === 1, JSON.stringify(L));
+    const sc = await page.evaluate(() => { const c = document.querySelector('#chat'); c.scrollTop = 300; return { chat: c.scrollTop, can: c.scrollHeight > c.clientHeight, page: window.scrollY }; });
+    check('1280: the chat pane scrolls without moving the page', (!sc.can || sc.chat > 0) && sc.page === 0, JSON.stringify(sc));
+    const C = await page.evaluate(() => ({ links: document.querySelectorAll('#screen-home a[href^="http"]').length, colors: getComputedStyle(document.documentElement).getPropertyValue('--mint').trim(),
+      bg: getComputedStyle(document.body).backgroundColor }));
+    check('1280: no outside links on the dashboard, indigo accent, #FAFAFA background', C.links === 0 && /^#4f46e5$/i.test(C.colors) && C.bg === 'rgb(250, 250, 250)', JSON.stringify(C));
+    await page.screenshot({ path: path.join(SHOTS, 'cc-1280-dashboard.png') });
     await context.close();
   }
   {
-    const { context, page } = await open({ width: 1280, wide: false });
-    const L = await page.evaluate(() => {
-      const r = (s) => document.querySelector(s).getBoundingClientRect();
-      return { wideAttr: document.documentElement.hasAttribute('data-wide'), app: r('.app').width, s: r('#summary').left, m: r('#mine').left, c: r('#chat').left };
-    });
-    check('1280 without data-wide: .app ≤ 980px, one column', !L.wideAttr && L.app <= 980 && L.app > 900 && Math.abs(L.s - L.m) < 2 && Math.abs(L.m - L.c) < 2, JSON.stringify(L));
+    const { context, page } = await open({ width: 1024 });
+    const K = await page.evaluate(() => [...document.querySelectorAll('.kpi')].map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)]; }));
+    check('1024: KPI 2×2 in the middle pane', new Set(K.map((p) => p[0])).size === 2 && new Set(K.map((p) => p[1])).size === 2, JSON.stringify(K));
     await context.close();
   }
   {
     const { context, page } = await open({ width: 390, calm: true });
     const L = await page.evaluate(() => ({ app: document.querySelector('.app').getBoundingClientRect().width,
-      badge: document.querySelector('#alertBadge').hidden, warn: document.querySelector('#warn').className }));
+      badge: document.querySelector('#alertBadge').hidden, warn: document.querySelector('#warn').className,
+      svc: document.querySelector('#kpiSvcN').textContent, svcBad: document.querySelector('#kpiSvcBad').hidden }));
     check('390 no alerts: no badge, no banner', L.app <= 390 && L.badge && !/\bon\b/.test(L.warn), JSON.stringify(L));
+    check('390 all services up: 12/12 style number and no red badge', /^(\d+)\/\1$/.test(L.svc) && L.svcBad, JSON.stringify(L));
     await context.close();
   }
   for (const width of [320, 390]) {
     const { context, page, errors } = await open({ width });
     const M = await page.evaluate(() => ({ badge: document.querySelector('#alertBadge').hidden ? '' : document.querySelector('#alertBadge').textContent,
       label: document.querySelector('#tb-crew').getAttribute('aria-label'), warn: document.querySelector('#warn').className, go: !!document.querySelector('#warn .wgo'),
-      urgent: [...document.querySelectorAll('#sumList .sum-row')].some((r) => r.dataset.k === 'urgent'),
+      urgent: !!document.querySelector('#boardList .trow[data-view^="alert:"]'),
+      svcBad: !document.querySelector('#kpiSvcBad').hidden, svcTone: document.querySelector('#kpiSvc').getAttribute('data-tone'),
       sw: document.documentElement.scrollWidth <= document.documentElement.clientWidth }));
-    check(`${width}: 🔔 badge = number of items in the list, red banner with a button`, M.badge === '3' && /확인 필요 3건/.test(M.label) && /\bon\b/.test(M.warn) && /\bp0\b/.test(M.warn) && M.go, JSON.stringify(M));
-    check(`${width}: an urgent alert shows up in 핵심 요약`, M.urgent, JSON.stringify(M));
+    check(`${width}: ⚙ badge = number of items in the list, red banner with a button`, M.badge === '3' && /확인 필요 3건/.test(M.label) && /\bon\b/.test(M.warn) && /\bp0\b/.test(M.warn) && M.go, JSON.stringify(M));
+    check(`${width}: an urgent alert shows up in 내 확인 대기`, M.urgent, JSON.stringify(M));
+    check(`${width}: a service that is down shows a red badge on 라이브 서비스`, M.svcBad && M.svcTone === 'bad', JSON.stringify(M));
     check(`${width}: alerts add no horizontal scroll`, M.sw);
     await page.click('#warn .wgo');
     await page.waitForSelector('#screen-crew:not([hidden])');
@@ -228,7 +250,7 @@ function audit(tap) {
     const I = await page.evaluate(() => ({ n: document.querySelectorAll('#alertList .al').length, badge: document.querySelector('#alertBadge').hidden ? '' : document.querySelector('#alertBadge').textContent,
       store: JSON.parse(localStorage.getItem('monomint.command.alerts.v1') || '{}') }));
     check(`${width}: ignore keeps the count it saw; the badge still matches the list`, I.n === 1 && I.badge === '1' && I.store.ignored['pr_conflict|global|claude/x#7'] === 3, JSON.stringify(I));
-    await page.click('#refreshBtn');
+    await page.evaluate(() => document.querySelector('#refreshBtn').click());
     await page.waitForTimeout(300);
     check(`${width}: hidden items stay hidden after a refresh`, (await page.$$eval('#alertList .al', (e) => e.length)) === 1);
     await page.click('#alertRestore');
@@ -240,7 +262,7 @@ function audit(tap) {
   // 3) reduced motion
   {
     const { context, page } = await open({ width: 390, reduced: true });
-    const R = await page.evaluate(() => ({ row: getComputedStyle(document.querySelector('.sum-row, .trow, .mchip')).transitionDuration,
+    const R = await page.evaluate(() => ({ row: getComputedStyle(document.querySelector('.agent, .trow, .mchip')).transitionDuration,
       toast: getComputedStyle(document.querySelector('#toast')).transitionDuration, anim: [...document.querySelectorAll('*')].filter((e) => getComputedStyle(e).animationName !== 'none').length }));
     check('reduced motion: transitions and animations stop', /^0s/.test(R.row) && /^0s/.test(R.toast) && R.anim === 0, JSON.stringify(R));
     await context.close();
@@ -253,7 +275,7 @@ function audit(tap) {
     let ring = true;
     await page.click('.mchip[data-target="소피2"]');
     await page.focus('#refreshBtn');
-    for (let i = 0; i < 80; i++) {
+    for (let i = 0; i < 140; i++) {
       await page.keyboard.press('Tab');
       const f = await page.evaluate(() => {
         const el = document.activeElement;
@@ -263,11 +285,11 @@ function audit(tap) {
       });
       if (!f) continue;
       seen.add(f.id || f.cls.split(' ')[0]);
-      if (/(^|\s)(mchip|tb|trow|sum-row|btn-ghost)(\s|$)/.test(f.cls) && !f.outline) ring = false;
+      if (/(^|\s)(mchip|agent|kpi|btab|trow|btn-ghost)(\s|$)/.test(f.cls) && !f.outline) ring = false;
     }
-    const need = ['tb-home', 'tb-crew', 'trow', 'mchip', 'talkIn', 'copyBtn', 'refreshBtn'];
+    const need = ['agent', 'kpiMine', 'bt-mine', 'trow', 'mchip', 'talkIn', 'copyBtn', 'refreshBtn'];
     const miss = need.filter((k) => !seen.has(k));
-    check('keyboard reaches tabs, chips, input and copy', miss.length === 0, 'missing ' + miss.join(', '));
+    check('keyboard reaches agents, KPI, board tabs, rows, chips, input and copy', miss.length === 0, 'missing ' + miss.join(', '));
     check('keyboard focus ring is visible', ring);
     await context.close();
   }
@@ -275,6 +297,7 @@ function audit(tap) {
   // 5) on-screen keyboard: the focused field stays in view on a short phone viewport
   {
     const { context, page } = await open({ width: 390, height: 360 });
+    await show(page, 'chat');
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.click('#talkIn');
     await page.waitForTimeout(450);
@@ -286,7 +309,7 @@ function audit(tap) {
   // 6) profile settings (v3.3): add / reload / export / bad import / undo, then a whitelabel profile
   for (const width of [390, 1280]) {
     const { context, page, errors } = await open({ width });
-    await show(page, 'crew');
+    await show(page, 'settings');
     const before = await page.$$eval('#setRepos .set-row', (e) => e.length);
     await page.click('#repoFormSum');
     await page.fill('#nrKey', 'studio');
@@ -301,13 +324,14 @@ function audit(tap) {
     await page.fill('#naPreset', '스튜디오 QA 해줘');
     await page.click('#naSave');
     await page.reload({ waitUntil: 'load' });
-    await page.waitForFunction(() => !!document.querySelector('#sumList .sum-row') && !/불러오는/.test(document.querySelector('#mineList').textContent));
+    await page.waitForFunction(READY);
     const A = await page.evaluate(() => ({ repos: document.querySelectorAll('#setRepos .set-row').length, studio: !!document.querySelector('#setRepos .set-row[data-repo="studio"]'),
       chip: !!document.querySelector('.mchip[data-target="제미"]'), member: !!document.querySelector('#teamGrid .member[data-id="gemini"]'),
+      card: !!document.querySelector('#agentList .agent[data-agent="제미"]'),
       flow: !!document.querySelector('#flowList .flow[data-agent="gemini"]') }));
-    check(`${width}: a repo and an agent added in settings survive a reload and extend chips, team and flow`,
-      A.repos === before + 1 && A.studio && A.chip && A.member && A.flow, JSON.stringify(A));
-    await show(page, 'crew');
+    check(`${width}: a repo and an agent added in settings survive a reload and extend chips, agent cards, team and flow`,
+      A.repos === before + 1 && A.studio && A.chip && A.member && A.card && A.flow, JSON.stringify(A));
+    await show(page, 'settings');
     await page.click('[data-set="repo-edit"][data-key="studio"]');
     const E = await page.evaluate(() => ({ open: document.querySelector('#repoForm').open, sum: document.querySelector('#repoFormSum').textContent, name: document.querySelector('#nrName').value }));
     check(`${width}: 편집 opens the project form filled in`, E.open && /Studio/.test(E.sum) && E.name === 'Monomint.Studio', JSON.stringify(E));
@@ -345,11 +369,12 @@ function audit(tap) {
     check(`${width}: import shows a preview first`, /Acme/.test(await page.textContent('#setPvText')));
     await page.click('#setPvApply');
     const C = await page.evaluate(() => ({ title: document.title, mark: document.querySelector('#brandMark').textContent, repos: [...document.querySelectorAll('#setRepos .set-row b')].map((h) => h.textContent), chips: [...document.querySelectorAll('.mchip')].map((c) => c.getAttribute('data-target')),
+      cards: [...document.querySelectorAll('#agentList .agent')].map((c) => c.getAttribute('data-agent')),
       team: document.querySelector('#teamCount').textContent, info: document.querySelector('#infoNote').textContent,
       // regions drawn from the profile (live GitHub/Notion data in this fixture is MonoMint's, so it is left out)
-      body: ['header.bar', '#mentions', '#talkSend', '#setRepos', '#teamGrid', '#flowList', '#flowNote', '#oneShot', '#notionLinks', '#webLinks', '#infoNote', '#setForm', '#mnTitle', '#smTitle']
+      body: ['header.bar', '#agentList', '#mentions', '#talkSend', '#setRepos', '#teamGrid', '#flowList', '#flowNote', '#oneShot', '#notionLinks', '#webLinks', '#infoNote', '#setForm', '#mnTitle', '#smTitle']
         .map((s) => [...document.querySelectorAll(s)].map((e) => e.textContent + ' ' + [...e.querySelectorAll('a[href], input, select')].map((x) => x.getAttribute('href') || x.value).join(' ')).join(' ')).join(' ') }));
-    check(`${width}: Acme profile re-skins name, repos, team and chips`, /Acme/.test(C.title) && C.mark === 'AC' && C.repos.join() === 'Web,API' && C.chips.join() === 'Ann,Bob' && /2/.test(C.team) && /Ann/.test(C.info), JSON.stringify(Object.assign({}, C, { body: '' })));
+    check(`${width}: Acme profile re-skins name, repos, team, chips and agent cards`, /Acme/.test(C.title) && C.mark === 'AC' && C.repos.join() === 'Web,API' && C.chips.join() === 'Ann,Bob' && C.cards.join() === 'Ann,Bob' && /2/.test(C.team) && /Ann/.test(C.info), JSON.stringify(Object.assign({}, C, { body: '' })));
     check(`${width}: no MonoMint names leak into the Acme page`, !/MonoMint|Monomint|꼬망|소피|햄찌|Carpe/.test(C.body), (C.body.match(/.{0,30}(MonoMint|Monomint|꼬망|소피|햄찌|Carpe).{0,30}/) || [''])[0]);
     const Au = await page.evaluate(audit, TAP);
     check(`${width}: settings and Acme page keep tap targets ≥ 44px and no horizontal scroll`, Au.small.length === 0 && Au.overflow.length === 0 && Au.scrollWidth <= Au.vw, Au.small.concat(Au.overflow).slice(0, 6).join(' | '));
@@ -362,49 +387,72 @@ function audit(tap) {
     await context.close();
   }
 
-  // 7) v4.0 home: 내가 할 일 row → in-app viewer (scrolls itself, Escape closes, 지시 fills the chat box); chat chip → send link
+  // 7) v4.1 dashboard: KPI → board tab, agent filter, row → drawer (승인 / 보류 / 지시 복사 fixed), chat chip → send link
   for (const width of [320, 390, 1280]) {
-    const { context, page, errors } = await open({ width, height: width < 600 ? 844 : 800 });
-    const H = await page.evaluate(() => ({ mine: +document.querySelector('#mineCount').textContent, rows: document.querySelectorAll('#mineList .trow').length,
-      pills: [...document.querySelectorAll('#mineList .trow .st')].map((s) => s.textContent),
-      sum: [...document.querySelectorAll('#sumList .sum-row')].map((r) => r.dataset.k + ':' + r.dataset.tone),
-      raw: [...document.querySelectorAll('#mineList .tt')].filter((x) => /^\[|→/.test(x.textContent)).length }));
-    check(`${width}: 내가 할 일 lists the owner's decisions with a plain status pill`, H.mine >= 2 && H.rows === Math.min(8, H.mine) && H.pills.every((p) => p === '확인필요') && H.raw === 0, JSON.stringify(H));
-    check(`${width}: 핵심 요약 starts with the decision count and never runs past 5 lines`, /^mine:warn/.test(H.sum[0]) && H.sum.length <= 5, JSON.stringify(H.sum));
-    const row = await page.$('#mineList .trow[data-view^="notion:"]');
+    const narrow = width < 900;
+    const { context, page, errors } = await open({ width, height: narrow ? 844 : 800 });
+    const H = await page.evaluate(() => ({ mine: +document.querySelector('#kpiMineN').textContent, tab: document.querySelector('#bt-mine').getAttribute('aria-selected'),
+      rows: document.querySelectorAll('#boardList .trow').length, pills: [...document.querySelectorAll('#boardList .trow .st')].map((s) => s.textContent),
+      titles: [...document.querySelectorAll('#boardList .tt')].map((x) => x.textContent),
+      cards: [...document.querySelectorAll('#agentList .agent')].map((a) => a.dataset.agent + ':' + a.querySelector('.st').textContent),
+      feed: document.querySelectorAll('#talkList > li.tb-msg, #talkList > li').length, sk: document.querySelectorAll('.sk').length,
+      stuck: /불러오는/.test(document.querySelector('#screen-home').textContent) }));
+    check(`${width}: 내 확인 대기 counts the owner's decisions, [확인] lines included`, H.mine >= 4 && H.tab === 'true' && H.rows === Math.min(20, H.mine) && H.pills.every((p) => p === '확인필요'), JSON.stringify(H));
+    check(`${width}: ①② in one decision line become two plain rows, no raw tags`, H.titles.some((t) => /요금제를 3단 구성으로 갈지$/.test(t)) && H.titles.some((t) => /무료 체험을 7일로 할지$/.test(t)) &&
+      !H.titles.some((t) => /^\[|→/.test(t)), JSON.stringify(H.titles));
+    check(`${width}: one card per agent with a plain status badge`, H.cards.length === PROFILE.profile.agents.length && H.cards.every((c) => /:(작업중|대기중|확인필요)$/.test(c)) && H.cards.includes('쪼꼬:확인필요'), JSON.stringify(H.cards));
+    check(`${width}: feed is filled right away, no skeleton or loading text left`, H.feed >= 10 && H.sk === 0 && !H.stuck, JSON.stringify(H));
+    // KPI → 보드 탭
+    await page.click('#kpiDoing');
+    const K = await page.evaluate(() => ({ tab: document.querySelector('#bt-doing').getAttribute('aria-selected'), pane: document.documentElement.dataset.pane,
+      rows: [...document.querySelectorAll('#boardList .trow .st')].map((s) => s.textContent) }));
+    check(`${width}: a KPI card opens its board tab${narrow ? ' (and the 할 일 tab)' : ''}`, K.tab === 'true' && (!narrow || K.pane === 'board') && K.rows.length > 0 && !K.rows.includes('확인필요'), JSON.stringify(K));
+    // 에이전트 고르기 → 거르기 → 다시 누르면 해제
+    if (narrow) await show(page, 'agents');
+    const all = await page.evaluate(() => ['#btMineN', '#btDoingN', '#btDoneN'].map((s) => +document.querySelector(s).textContent));
+    await page.click('#agentList .agent[data-agent="햄찌"]');
+    const F = await page.evaluate(() => ({ n: ['#btMineN', '#btDoingN', '#btDoneN'].map((s) => +document.querySelector(s).textContent), pressed: document.querySelector('#agentList .agent[data-agent="햄찌"]').getAttribute('aria-pressed'),
+      border: getComputedStyle(document.querySelector('#agentList .agent[data-agent="햄찌"]')).borderTopColor, filter: document.querySelector('#bdFilter').textContent,
+      titles: [...document.querySelectorAll('#boardList .tt')].map((x) => x.textContent), pane: document.documentElement.dataset.pane }));
+    check(`${width}: picking an agent filters the board to that agent and marks the card in indigo`, F.pressed === 'true' && F.border === 'rgb(79, 70, 229)' && /햄찌/.test(F.filter) &&
+      F.titles.some((t) => /햄찌|랜딩/.test(t)) && F.n.every((n, i) => n <= all[i]) && F.n.join() !== all.join() && (!narrow || F.pane === 'board'), JSON.stringify({ all, F }));
+    if (narrow) await show(page, 'agents');
+    await page.click('#agentList .agent[data-agent="햄찌"]');
+    const F2 = await page.evaluate(() => ({ pressed: document.querySelector('#agentList .agent[data-agent="햄찌"]').getAttribute('aria-pressed'), filter: document.querySelector('#bdFilter').textContent }));
+    check(`${width}: picking the same agent again clears the filter`, F2.pressed === 'false' && F2.filter === '', JSON.stringify(F2));
+    // 행 → 서랍
+    if (narrow) await show(page, 'board');
+    await page.click('#bt-mine');
+    const row = page.locator('#boardList .trow', { hasText: '도메인 연결 결정' }).first();
     await row.click();
     await page.waitForSelector('#viewer:not([hidden])');
-    const V = await page.evaluate(() => { const v = document.querySelector('#viewer'), r = v.getBoundingClientRect(), s = getComputedStyle(v);
+    const V = await page.evaluate(() => { const v = document.querySelector('#viewer'), r = v.getBoundingClientRect(), sc = document.querySelector('.vw-scroll'), bt = document.querySelector('.vw-btns').getBoundingClientRect();
+      const vw = document.documentElement.clientWidth, vh = window.innerHeight;
       return { title: document.querySelector('#vwTitle').textContent, body: document.querySelector('#vwBody').textContent.length, state: document.querySelector('#vwState').textContent,
-        inView: r.top >= 0 && r.bottom <= window.innerHeight + 1 && r.left >= 0 && r.right <= document.documentElement.clientWidth + 1, y: s.overflowY,
-        scrolls: v.scrollHeight > v.clientHeight, focus: v.contains(document.activeElement), links: v.querySelectorAll('a[href]').length,
-        reply: document.querySelector('#vwReply').hidden ? '' : document.querySelector('#vwReply').textContent }; });
-    check(`${width}: a row opens the in-app viewer inside the screen, with the full text and no outside link`,
+        inView: r.top >= 0 && r.bottom <= vh + 1 && r.left >= 0 && r.right <= vw + 1, y: getComputedStyle(sc).overflowY, scrolls: sc.scrollHeight > sc.clientHeight,
+        btns: [...document.querySelectorAll('.vw-btns button')].map((b) => b.textContent.trim()), btnsIn: bt.top >= r.top && bt.bottom <= r.bottom + 1 && bt.bottom <= vh + 1,
+        ok: getComputedStyle(document.querySelector('#vwOk')).backgroundColor, focus: v.contains(document.activeElement), links: v.querySelectorAll('a[href]').length, side: r.left > vw / 2 }; });
+    check(`${width}: a row opens the in-app drawer with the full text and no outside link`,
       /도메인 연결 결정/.test(V.title) && V.body > 400 && V.state === '확인필요' && V.inView && V.y === 'auto' && V.focus && V.links === 0, JSON.stringify(V));
+    check(`${width}: 승인 / 보류 / 지시 복사 sit at the bottom of the drawer, only 승인 is indigo`, V.btns.join() === '승인,보류,지시 복사' && V.btnsIn && V.ok === 'rgb(79, 70, 229)', JSON.stringify(V));
+    if (!narrow) check(`${width}: on desktop the drawer slides in from the right`, V.side, JSON.stringify(V));
     if (V.scrolls) {
-      const sy = await page.evaluate(() => { const v = document.querySelector('#viewer'); v.scrollTop = 200; return { v: v.scrollTop, page: window.scrollY }; });
-      check(`${width}: long text scrolls inside the viewer, not the page`, sy.v > 0, JSON.stringify(sy));
+      const before = await page.evaluate(() => document.querySelector('.vw-btns').getBoundingClientRect().top);
+      const sy = await page.evaluate(() => { const v = document.querySelector('.vw-scroll'); v.scrollTop = 200; return { v: v.scrollTop, page: window.scrollY, btn: document.querySelector('.vw-btns').getBoundingClientRect().top }; });
+      check(`${width}: long text scrolls inside the drawer and the buttons stay put`, sy.v > 0 && Math.abs(sy.btn - before) < 1, JSON.stringify(sy));
     }
     const Av = await page.evaluate(audit, TAP);
-    check(`${width}: open viewer keeps tap targets ≥ 44px and no horizontal scroll`, Av.small.length === 0 && Av.overflow.length === 0 && Av.scrollWidth <= Av.vw, Av.small.concat(Av.overflow).slice(0, 6).join(' | '));
-    await page.screenshot({ path: path.join(SHOTS, `cc-${width}-viewer.png`) });
+    check(`${width}: open drawer keeps tap targets ≥ 44px and no horizontal scroll`, Av.small.length === 0 && Av.overflow.length === 0 && Av.scrollWidth <= Av.vw, Av.small.concat(Av.overflow).slice(0, 6).join(' | '));
+    await page.screenshot({ path: path.join(SHOTS, `cc-${width}-drawer.png`) });
     await page.keyboard.press('Escape');
-    check(`${width}: Escape closes the viewer`, await page.evaluate(() => document.querySelector('#viewer').hidden));
-    // 요약 첫 줄도 같은 서랍을 연다
-    await page.click('#sumList .sum-row[data-k="mine"]');
-    await page.waitForSelector('#viewer:not([hidden])');
-    check(`${width}: the first summary line opens the same viewer`, await page.evaluate(() => !document.querySelector('#viewer').hidden));
-    await page.keyboard.press('Escape');
+    check(`${width}: Escape closes the drawer`, await page.evaluate(() => document.querySelector('#viewer').hidden));
     await row.click();
     await page.waitForSelector('#viewer:not([hidden])');
-    if (V.reply) {
-      await page.click('#vwReply');
-      const R = await page.evaluate(() => ({ hidden: document.querySelector('#viewer').hidden, val: document.querySelector('#talkIn').value, focus: document.activeElement && document.activeElement.id }));
-      check(`${width}: 「@이름에게 지시」 closes the viewer and puts @name into the chat box`, R.hidden && /^@\S+ $/.test(R.val) && R.focus === 'talkIn', JSON.stringify(R));
-    } else {
-      await page.keyboard.press('Escape');
-    }
+    await page.click('#vwOk');
+    const R = await page.evaluate(() => ({ hidden: document.querySelector('#viewer').hidden, val: document.querySelector('#talkIn').value, pane: document.documentElement.dataset.pane }));
+    check(`${width}: 승인 closes the drawer and puts 「@담당 승인합니다 — 할 일」 into the chat box`, R.hidden && /^@소피2 승인합니다 — 도메인 연결 결정/.test(R.val) && (!narrow || R.pane === 'chat'), JSON.stringify(R));
     // 통합 채팅: 칩 → 보내기 링크(대표 지시), 한 줄 쓰면 넘기기 문장으로 바뀐다
+    if (narrow) await show(page, 'chat');
     await page.fill('#talkIn', '');
     await page.click('.mchip[data-target="소피2"]');
     const S1 = await page.evaluate(() => { const a = document.querySelector('#talkSend'); return { shown: !a.hidden, href: a.getAttribute('href'), kind: a.dataset.kind, go: document.querySelector('#talkGo').hidden, val: document.querySelector('#talkIn').value }; });
@@ -416,8 +464,8 @@ function audit(tap) {
     await page.click('#talkGo');
     check(`${width}: /btw keeps a side note in this browser`, /옆길 메모/.test(await page.textContent('#talkMsg')) && (await page.evaluate(() => (localStorage.getItem('monomint.command.btw.v1') || '').includes('점심'))));
     const Ah = await page.evaluate(audit, TAP);
-    check(`${width}: home keeps tap targets ≥ 44px and no horizontal scroll`, Ah.small.length === 0 && Ah.overflow.length === 0 && Ah.scrollWidth <= Ah.vw, Ah.small.concat(Ah.overflow).slice(0, 6).join(' | '));
-    check(`${width}: home flow has 0 console errors`, errors.length === 0, errors.join(' | '));
+    check(`${width}: dashboard keeps tap targets ≥ 44px and no horizontal scroll`, Ah.small.length === 0 && Ah.overflow.length === 0 && Ah.scrollWidth <= Ah.vw, Ah.small.concat(Ah.overflow).slice(0, 6).join(' | '));
+    check(`${width}: dashboard flow has 0 console errors`, errors.length === 0, errors.join(' | '));
     await context.close();
   }
 
@@ -435,7 +483,17 @@ function audit(tap) {
       }
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     };
-    for (const screen of SCREENS) {
+    const T = await page.evaluate(() => [...document.querySelectorAll('.tb')].map((b) => { const r = b.getBoundingClientRect(); return { t: b.querySelector('.tl').textContent, top: Math.round(r.top), h: r.height, w: r.width }; }));
+    check('390×844: four bottom tabs 현황 / 할 일 / 채팅 / 설정, each ≥ 44px', T.map((t) => t.t).join() === '현황,할 일,채팅,설정' && T.every((t) => t.h >= 44 && t.w >= 44 && t.top > 844 - 120), JSON.stringify(T));
+    const K = await page.evaluate(() => [...document.querySelectorAll('.kpi')].map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width)]; }));
+    check('390×844: KPI cards in a 2×2 grid on 현황', K.length === 4 && new Set(K.map((p) => p[0])).size === 2 && new Set(K.map((p) => p[1])).size === 2 && K.every((p) => p[2] >= 140), JSON.stringify(K));
+    for (const pane of ['agents', 'board', 'chat']) {
+      await show(page, pane);
+      const vis = await page.evaluate(() => ['.p-agents', '.p-kpi', '.p-board', '.p-chat'].map((s) => getComputedStyle(document.querySelector(s)).display !== 'none'));
+      const want = { agents: [true, true, false, false], board: [false, false, true, false], chat: [false, false, false, true] }[pane];
+      check(`390×844 ${pane}: only that pane is on screen`, vis.join() === want.join(), JSON.stringify(vis));
+    }
+    for (const screen of ['agents', 'board', 'chat']) {
       await show(page, screen);
       await page.evaluate(() => window.scrollTo(0, 0));
       const pre = await page.evaluate(() => { const b = getComputedStyle(document.body), h = getComputedStyle(document.documentElement);
@@ -450,7 +508,7 @@ function audit(tap) {
         await page.waitForTimeout(500);
         const y2 = await page.evaluate(() => ({ y: window.scrollY, max: document.scrollingElement.scrollHeight - window.innerHeight }));
         const wheel = y1 > 100 ? null : await page.evaluate(async () => { window.scrollTo(0, 0); window.scrollBy(0, 300); await new Promise((r) => setTimeout(r, 100)); const y = window.scrollY; window.scrollTo(0, 0); return y; });
-        check(`390×844 ${screen}: a finger swipe scrolls down, and keeps going toward the bottom`, y1 > 100 && y2.y > y1, JSON.stringify({ y1, y2, scrollByWorks: wheel }));
+        check(`390×844 ${screen}: a finger swipe scrolls down, and keeps going toward the bottom`, y1 > 100 && (y2.y > y1 || y1 >= y2.max - 1), JSON.stringify({ y1, y2, scrollByWorks: wheel }));
         for (let k = 0; k < 14; k++) await swipe(450);
         await page.waitForTimeout(500);
         check(`390×844 ${screen}: swiping back up returns to the top`, (await page.evaluate(() => window.scrollY)) < 5);
@@ -459,8 +517,14 @@ function audit(tap) {
       check(`390×844 ${screen}: no sideways overflow`, a.scrollWidth <= a.vw && a.overflow.length === 0, a.overflow.slice(0, 5).join(' | '));
       await page.screenshot({ path: path.join(SHOTS, `cc-390x844-${screen}.png`) });
     }
+    // 설정은 위에 덮이는 창 — 창 안에서 스크롤하고 페이지는 그대로 스크롤 상자다
+    await show(page, 'settings');
+    const SET = await page.evaluate(() => { const s = document.querySelector('#screen-crew'), r = s.getBoundingClientRect();
+      return { y: getComputedStyle(s).overflowY, tall: s.scrollHeight > s.clientHeight, bottom: Math.round(r.bottom), tabTop: Math.round(document.querySelector('.tabbar').getBoundingClientRect().top), html: getComputedStyle(document.documentElement).overflowY }; });
+    check('390×844 settings: full screen above the bottom tabs, scrolls inside itself', SET.y === 'auto' && SET.bottom <= SET.tabTop + 1 && SET.html === 'visible', JSON.stringify(SET));
+    await page.screenshot({ path: path.join(SHOTS, 'cc-390x844-settings.png') });
     // 주소창이 접히고 펴질 때(visualViewport resize) 입력칸으로 되돌아가던 문제
-    await show(page, 'home');
+    await show(page, 'chat');
     await page.focus('#talkIn');
     await page.waitForTimeout(450);
     const R = await page.evaluate(async () => {
@@ -478,11 +542,15 @@ function audit(tap) {
     check('390×844: a URL-bar resize does not yank the page back to the focused field', R.away && R.y1 === R.y0 && R.focused === 'talkIn', JSON.stringify(R));
     await page.evaluate(() => document.activeElement && document.activeElement.blur());
     // 서랍이 열린 상태에서도 페이지 스크롤은 살아 있어야 한다(모달 잠금 없음)
+    await show(page, 'board');
     await page.evaluate(() => window.scrollTo(0, 0));
-    await page.click('#mineList .trow');
+    await page.click('#boardList .trow');
     await page.waitForSelector('#viewer:not([hidden])');
-    const lock = await page.evaluate(() => ({ body: getComputedStyle(document.body).overflowY, html: getComputedStyle(document.documentElement).overflowY, sheetY: getComputedStyle(document.querySelector('#viewer')).overflowY }));
-    check('390×844: the viewer does not lock page scrolling and scrolls itself', !/hidden/.test(lock.body + lock.html) && lock.sheetY === 'auto', JSON.stringify(lock));
+    const lock = await page.evaluate(() => { const v = document.querySelector('#viewer').getBoundingClientRect(), t = document.querySelector('.tabbar').getBoundingClientRect();
+      return { body: getComputedStyle(document.body).overflowY, html: getComputedStyle(document.documentElement).overflowY, sheetY: getComputedStyle(document.querySelector('.vw-scroll')).overflowY,
+        above: v.bottom <= t.top + 1, ok: !!document.querySelector('#vwOk').getBoundingClientRect().height }; });
+    check('390×844: the drawer sits above the bottom tabs, does not lock page scrolling and scrolls itself', !/hidden/.test(lock.body + lock.html) && lock.sheetY === 'auto' && lock.above && lock.ok, JSON.stringify(lock));
+    await page.screenshot({ path: path.join(SHOTS, 'cc-390x844-drawer.png') });
     check('390×844: 0 console errors', errors.length === 0, errors.join(' | '));
     await context.close();
   }
@@ -505,7 +573,7 @@ function audit(tap) {
       if (rest.startsWith('/git/trees/')) return json(200, { truncated: false, tree: name === 'Monomint.Tools' ? [{ path: 'index.html', type: 'blob' }, { path: 'deploy/.env', type: 'blob' }] : [{ path: 'index.html', type: 'blob' }] });
       return json(404, {});
     });
-    await show(page, 'crew');
+    await show(page, 'settings');
     await page.waitForFunction(() => document.querySelectorAll('#opsRepos .ops-row .ops-b').length >= 10);
     const A = await page.evaluate(() => ({ rows: document.querySelectorAll('#opsRepos .ops-row').length, live: [...document.querySelectorAll('#opsRepos button[data-ops]')].filter((b) => !b.disabled).length,
       paid: document.querySelectorAll('#opsPaid .ops-sw').length }));
@@ -568,8 +636,8 @@ function audit(tap) {
     page.on('console', (m) => { if (m.type() === 'error' && !/404|Failed to load resource/.test(m.text())) errors.push(m.text()); });
     page.on('pageerror', (e) => errors.push(String(e)));
     await page.goto(base, { waitUntil: 'load' });
-    await page.waitForFunction(() => !!document.querySelector('#sumList .sum-row') && !/불러오는/.test(document.querySelector('#mineList').textContent), null, { timeout: 15000 });
-    const S = await page.evaluate(() => ({ note: (document.querySelector('#infoNote') || {}).textContent || '', rows: document.querySelectorAll('#sumList .sum-row').length }));
+    await page.waitForFunction(READY, null, { timeout: 15000 });
+    const S = await page.evaluate(() => ({ note: (document.querySelector('#infoNote') || {}).textContent || '', cards: document.querySelectorAll('#agentList .agent').length, mine: document.querySelector('#kpiMineN').textContent }));
     check(`${width}: static mode boots from board.json and reads live data from it`, boardHits >= 2 && !/불러오지 못했어요/.test(S.note), JSON.stringify({ boardHits, S }));
     check(`${width}: static mode has 0 console errors (besides the expected api 404)`, errors.length === 0, errors.join(' | '));
     if (width === 390) await page.screenshot({ path: path.join(SHOTS, `cc-${width}-static.png`), fullPage: true });

@@ -14,7 +14,7 @@ const readme = read('command-center/README.md');
 const changelog = read('CHANGELOG.md');
 const ci = read('.github/workflows/ci.yml');
 const rules = read('command-center/alerts.py');
-const VERSION = '4.0.0';
+const VERSION = '4.1.0';
 const profileText = read('command-center/profile.json');
 
 let failed = 0;
@@ -24,112 +24,151 @@ function test(name, fn) {
 const css = (html.match(/<style>([\s\S]*?)<\/style>/) || [])[1] || '';
 const js = (html.match(/<script>([\s\S]*?)<\/script>/) || [])[1] || '';
 
-test('page head: lang, data-wide, viewport-fit=cover', () => {
-  assert.ok(html.includes('<html lang="ko" data-wide>'));
+test('page head: lang, data-wide, data-pane, viewport-fit=cover', () => {
+  assert.ok(html.includes('<html lang="ko" data-wide data-pane="agents">'));
   assert.ok(/<meta name="viewport" content="[^"]*viewport-fit=cover/.test(html));
 });
 
-test('light and dark themes, breakpoints 560 / 880 / 1024, 100dvh', () => {
-  assert.ok(/@media \(prefers-color-scheme: dark\)\{\s*:root\{/.test(css), 'dark block');
-  for (const w of [560, 880, 1024]) assert.ok(css.includes(`@media (min-width:${w}px)`), `min-width:${w}px`);
+test('one light theme, breakpoints 899 / 900 / 1280, 100dvh', () => {
+  assert.ok(!/prefers-color-scheme: dark/.test(css), 'no dark block: one calm light theme');
+  assert.ok(css.includes('@media (max-width:899px)') && css.includes('@media (min-width:900px)') && css.includes('@media (min-width:1280px)'), 'breakpoints');
   assert.ok(/min-height:100dvh/.test(css), '100dvh');
   assert.ok(/env\(safe-area-inset-bottom\)/.test(css), 'safe area');
+  assert.ok(!/gradient\(/.test(css), 'no gradients');
 });
 
-test('data-wide has a meaning: 1180px with three home columns, 980px one column without', () => {
-  const wide = [...css.matchAll(/@media \(min-width:1024px\)\{([\s\S]*?)\n  \}/g)].map((m) => m[1]).join('\n');
-  assert.ok(wide.includes('html[data-wide] .app{max-width:1180px}'));
-  assert.ok(wide.includes('html:not([data-wide]) .app{max-width:980px}'));
-  assert.ok(/html\[data-wide\] \.home-grid\{display:grid;grid-template-columns:minmax\(0,[\d.]+fr\) minmax\(0,[\d.]+fr\) minmax\(0,[\d.]+fr\)/.test(wide), 'home 3 columns');
-  assert.ok(/\.home-grid\{display:grid;grid-template-columns:minmax\(0,1fr\)/.test(css), 'one column by default');
-  assert.ok(readme.includes('data-wide') && /1180px/.test(readme) && /980px/.test(readme), 'README explains data-wide');
+test('desktop: three panes 22 / 45 / 33, each scrolls on its own, the page does not', () => {
+  const desk = (css.match(/@media \(min-width:900px\)\{\n([\s\S]*?)\n  \}/) || [])[1] || '';
+  assert.ok(/\.dash\{[^}]*grid-template-columns:minmax\(0,22fr\) minmax\(0,45fr\) minmax\(0,33fr\)/.test(desk), '22 / 45 / 33');
+  assert.ok(/grid-template-areas:"ag kpi chat" "ag board chat"/.test(desk), 'agents left, KPI + board middle, chat right');
+  assert.ok(/body\{overflow:hidden/.test(desk) && /\.app\{[^}]*height:100dvh/.test(desk), 'no page scroll on desktop');
+  assert.ok(/\.p-agents,\.p-board,\.p-chat\{min-height:0;overflow-y:auto;overscroll-behavior:contain/.test(desk), 'each pane scrolls itself');
+  assert.ok(/\.tabbar\{display:none\}/.test(desk), 'no bottom tabs on desktop');
+  assert.ok(/\.viewer\{left:auto;right:0;top:0;bottom:0;width:min\(440px,40vw\)/.test(desk), 'drawer slides in from the right');
+  assert.ok(readme.includes('data-wide') && /22/.test(readme) && /45/.test(readme) && /33/.test(readme), 'README explains the three panes');
 });
 
 
-test('v4 home: only 핵심 요약, 내가 할 일 and 통합 채팅', () => {
+test('v4.1 dashboard: agents, 4 KPI cards, task board and chat in one screen', () => {
   const home = html.slice(html.indexOf('id="screen-home"'), html.indexOf('id="screen-crew"'));
   assert.ok(home, 'home screen');
-  assert.ok(/<div class="home-grid">[\s\S]*?id="summary"[\s\S]*?id="mine"[\s\S]*?id="chat"/.test(home), 'three blocks in order: summary, my decisions, chat');
-  for (const id of ['sumList', 'mineList', 'mineCount', 'mineMore', 'mentions', 'talkIn', 'talkSend', 'talkGo', 'copyBtn', 'talkList']) assert.ok(home.includes(`id="${id}"`), id);
-  for (const gone of ['officeFloor', 'hud', 'carousel', 'ticker', 'quest', 'nowCard', 'repoList', 'screen-board', 'screen-work', 'liveList']) {
+  assert.ok(/id="agentsPane"[\s\S]*?id="kpiPane"[\s\S]*?id="boardPane"[\s\S]*?id="chat"/.test(home), 'four panes in order');
+  for (const id of ['agentList', 'agClear', 'kpiMine', 'kpiDoing', 'kpiDone', 'kpiSvc', 'kpiSvcBad', 'bt-mine', 'bt-doing', 'bt-done', 'boardList', 'boardMore',
+    'mentions', 'talkIn', 'talkSend', 'talkGo', 'copyBtn', 'talkList']) assert.ok(home.includes(`id="${id}"`), id);
+  for (const k of ['kpiMine', 'kpiDoing', 'kpiDone']) assert.ok(new RegExp(`<button class="kpi" id="${k}" type="button" data-col="\\w+"`).test(home), k + ' is a button that opens its tab');
+  assert.ok(/<div class="kpi" id="kpiSvc"/.test(home), 'service KPI is a plain card');
+  assert.ok(/role="tablist"[\s\S]*?id="bt-mine"[^>]*role="tab"[\s\S]*?id="bt-doing"[\s\S]*?id="bt-done"/.test(home), 'board tabs: 내 확인 대기 / 진행 중 / 완료');
+  assert.ok((home.match(/class="sk"/g) || []).length >= 6, 'skeletons, not 불러오는 중');
+  assert.ok(!html.includes('불러오는 중…'), 'never stuck on 불러오는 중');
+  for (const gone of ['officeFloor', 'hud', 'carousel', 'ticker', 'quest', 'nowCard', 'repoList', 'screen-board', 'screen-work', 'liveList', 'sumList', 'mineList']) {
     assert.ok(!html.includes(`id="${gone}"`), gone + ' is gone');
   }
   assert.ok(!/github\.com/.test(home) && !/notion\.so/.test(home), 'no GitHub or Notion links on home');
-  assert.ok(!/전투|매출|게이지|더 보기 숫자/.test(home), 'no battle, revenue gauge or stats strip');
+  assert.ok(!/전투|매출|게이지|HP|MP/.test(home), 'no battle, HP/MP or revenue gauge');
 });
 
 
-test('2 tabs: 홈 / 알림·설정; desktop sidebar; room at the bottom', () => {
-  const tabs = [...html.matchAll(/<button class="tb" id="tb-(\w+)"[\s\S]*?<span class="tl"[^>]*>([^<]+)<\/span>/g)].map((m) => m[1] + ':' + m[2]);
-  assert.deepStrictEqual(tabs, ['home:홈', 'crew:알림·설정']);
-  assert.ok(/\.tabbar\{[\s\S]*?grid-template-columns:repeat\(2,1fr\)/.test(css), '2 tabs on phones');
-  const desk = (css.match(/@media \(min-width:880px\)\{([\s\S]*?)\n  \}/) || [])[1] || '';
-  assert.ok(/\.tabbar\{[^}]*top:0;bottom:0;width:200px/.test(desk), 'left sidebar from 880px');
-  assert.ok(/body\{[^}]*padding:0 0 [^}]*200px/.test(desk), 'content moves right of the sidebar');
-  assert.ok(/\.screen\{[^}]*padding-bottom:calc\([^)]*env\(safe-area-inset-bottom\)/.test(css), 'every tab keeps room above the bottom bar');
+test('phones: 4 bottom tabs 현황 / 할 일 / 채팅 / 설정, one pane at a time, KPI 2×2', () => {
+  const tabs = [...html.matchAll(/<button class="tb" id="tb-(\w+)"[^>]*data-pane="(\w+)"[\s\S]*?<span class="tl"[^>]*>([^<]+)<\/span>/g)].map((m) => m[1] + ':' + m[2] + ':' + m[3]);
+  assert.deepStrictEqual(tabs, ['agents:agents:현황', 'board:board:할 일', 'chat:chat:채팅', 'crew:settings:설정']);
+  assert.ok(/\.tabbar\{[\s\S]*?grid-template-columns:repeat\(4,1fr\)/.test(css), '4 tabs on phones');
+  const ph = (css.match(/@media \(max-width:899px\)\{\n([\s\S]*?)\n  \}/) || [])[1] || '';
+  assert.ok(/html\[data-pane="board"\] \.p-agents,html\[data-pane="board"\] \.p-kpi,html\[data-pane="board"\] \.p-chat\{display:none\}/.test(ph), 'board tab shows only the board');
+  assert.ok(/html\[data-pane="chat"\] \.p-agents,html\[data-pane="chat"\] \.p-kpi,html\[data-pane="chat"\] \.p-board\{display:none\}/.test(ph), 'chat tab shows only the chat');
+  assert.ok(/\.kpis\{display:grid;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/.test(css), 'KPI 2×2 on phones');
+  assert.ok(/\.screen\{[^}]*padding-bottom:calc\([^)]*env\(safe-area-inset-bottom\)/.test(css), 'room above the bottom bar');
   assert.ok(/\.mentions\{display:flex;flex-wrap:wrap/.test(css), '@agent chips wrap');
-  assert.ok(js.includes('["home", "crew"]'), 'showScreen accepts only the two tabs');
+  assert.ok(js.includes('var PANES = ["agents", "board", "chat", "settings"];'), 'showPane accepts only the four tabs');
+  assert.ok(/sessionStorage\.setItem\("cc\.pane", name\)/.test(js), 'tab kept for the session');
 });
 
 
 test('easy Korean: old jargon is gone from what people read', () => {
   const body = html.replace(/<script>[\s\S]*?<\/script>/, '').replace(/<style>[\s\S]*?<\/style>/, '');
   for (const w of ['>REPOS<', '>LIVE<', '>SYNC<', 'PR 검수', '진행중</', '관측 불가', '이상 탐지']) assert.ok(!body.includes(w), 'markup still says ' + w);
-  for (const w of ['핵심 요약', '내가 할 일', '통합 채팅', '대표님 승인·결정', '확인 필요', '본문 복사']) assert.ok(body.includes(w), 'markup says ' + w);
+  for (const w of ['에이전트 현황', '내 확인 대기', '진행 중 작업', '오늘 완료', '라이브 서비스', '할 일 보드', '통합 채팅', '승인', '보류', '지시 복사', '설정']) assert.ok(body.includes(w), 'markup says ' + w);
   for (const w of ['"이상 " + act.length', '"P0 " + p0', '"오픈 PR "', '"머지 대기 PR 없음"', '"CI 초록 "']) assert.ok(!js.includes(w), 'script still says ' + w);
   assert.ok(js.includes('badge.textContent = String(vis.length)'), 'tab badge = number of items in the list');
   assert.ok(js.includes('"확인 필요 " + vis.length + "건 — "'), 'banner counts the same list');
   assert.ok(/label: "연결 끊김"/.test(js) && /label: "긴급"/.test(js), 'levels in plain words');
   assert.ok(/doing: "작업중", wait: "대기중", review: "확인필요", done: "완료"/.test(js), 'status pills in plain words');
+  assert.ok(/mine: "확인 대기 중인 항목이 없어요"/.test(js), 'empty states in plain words');
 });
 
 
-test('home logic: pure block — my decisions and a short summary, nothing invented', () => {
+test('dashboard logic: pure block — KPI, board stages, agent status, feed, drawer text; nothing invented', () => {
   const block = (js.match(/\/\* home:start[\s\S]*?home:end \*\//) || [''])[0];
   assert.ok(block, 'home block');
   assert.ok(!/document|window|fetch|localStorage|\$\(/.test(block.replace(/^\/\*[\s\S]*?\*\//, '')), 'no screen or network inside');
-  const ctx = {}; vm.runInNewContext(block + '\nthis.f={homeMine,homeSummary,homeCol,HOME_STATUS};', ctx);
+  const ctx = {}; vm.runInNewContext(block + '\nthis.f={homeMine,homeCol,HOME_STATUS,DASH_EMPTY,dashStage,dashBoard,dashCounts,dashKpi,dashAgents,dashFeed,dashOrder};', ctx);
   const f = ctx.f;
+  const owner = (k) => ({ site: '소피2', game: '소피3' })[k] || '';
   const items = [
-    { id: 'n1', col: 'wait', mine: true, title: '도메인 연결 결정', when: '2026-12-15 09:40' },
-    { id: 'n2', col: 'wait', mine: true, title: '결제 수단 승인', when: '2026-12-15 10:10' },
-    { id: 'p1', col: 'review', mine: false, title: '사이트 · 문구 정리', state: '확인 기다리는 중' },
-    { id: 'n3', col: 'doing', mine: false, title: '403 권한', sub: '[막힘] 403', when: '2026-12-15 08:00' },
-    { id: 'd1', col: 'done', mine: false, title: 'v2 머지', when: '2026-12-15 09:00' },
-    { id: 'd2', col: 'done', mine: true, title: '끝난 결정', when: '2026-12-15 07:00' },
+    { id: 'n1', src: 'notion', ord: 3, col: 'wait', mine: true, who: '쪼꼬', what: '도메인 연결 결정', title: '쪼꼬 · 도메인 연결 결정', when: '2026-12-15 09:40' },
+    { id: 'n2', src: 'notion', ord: 0, col: 'wait', mine: true, who: '쪼꼬', what: '결제 수단 승인', title: '쪼꼬 · 결제 수단 승인', when: '2026-12-15 10:10', body: '[확인] 쪼꼬 · ① 결제 수단 승인' },
+    { id: 'n3', src: 'notion', ord: 1, col: 'doing', who: '소피2', repo: 'site', what: '문구 정리', title: '소피2 · 문구 정리', when: '2026-12-15 09:00', body: '[착수] 소피2 · 문구 정리' },
+    { id: 'n4', src: 'notion', ord: 2, col: 'wait', who: '쪼꼬', target: '햄찌', what: '랜딩 문구', title: '쪼꼬 · 랜딩 문구', when: '2026-12-15 08:00', body: '[배정→햄찌] 쪼꼬 · 랜딩 문구' },
+    { id: 'n5', src: 'notion', ord: 4, col: 'done', who: '소피3', repo: 'game', what: 'v2 머지', title: '소피3 · v2 머지', when: '2026-12-15 07:00' },
+    { id: 'n6', src: 'notion', ord: 5, col: 'done', who: '소피3', what: '어제 일', title: '소피3 · 어제 일', when: '2026-12-14 21:00' },
+    { id: 'p1', src: 'pr', col: 'review', mine: false, repo: 'game', rname: 'Game', title: 'Game · 레벨 추가', state: '확인 기다리는 중', when: '2026-12-15T01:00:00Z' },
+    { id: 'm1', src: 'merge', col: 'done', repo: 'site', rname: 'Site', title: 'Site · 오늘 머지 2건', when: '' },
   ];
-  assert.strictEqual(f.homeMine(items).map((x) => x.id).join(','), 'n2,n1', 'only open decisions for the owner, newest first; team PR reviews stay out');
-  assert.strictEqual(f.homeCol(items[0]) + ',' + f.homeCol(items[2]) + ',' + f.homeCol(items[5]), 'review,review,done');
-  const sum = f.homeSummary(items, [{ actionable: true, level: 'P0', title: '자동 점검 3번 실패' }, { level: 'P1', title: 'x' }], { fail: 2 });
-  assert.strictEqual(sum.map((x) => x.key + ':' + x.tone).join(','), 'mine:warn,urgent:bad,blocked:bad,svc:bad,done:ok');
-  assert.ok(/2건 — 결제 수단 승인$/.test(sum[0].text) && sum[0].item.id === 'n2', 'first line names the newest decision and opens it');
-  assert.strictEqual(sum.length, 5, 'never more than 5 lines');
-  const calm = f.homeSummary([], [], {});
-  assert.strictEqual(calm.map((x) => x.key + ':' + x.tone).join(','), 'mine:ok,done:', 'nothing to do: two calm lines, no made-up numbers');
-  assert.strictEqual(f.homeSummary(null, null, null).length, 2);
+  assert.strictEqual(f.homeMine(items).map((x) => x.id).join(','), 'n2,n1', 'only open decisions for the owner, newest first');
+  assert.strictEqual(items.map(f.dashStage).join(','), 'mine,mine,doing,doing,done,done,doing,done', 'three stages; team PR reviews are 진행 중');
+  assert.strictEqual(f.dashBoard(items, 'mine', '', owner).map((x) => x.id).join(','), 'n2,n1');
+  assert.strictEqual(f.dashBoard(items, 'doing', '소피2', owner).map((x) => x.id).join(','), 'n3', 'agent filter: own lines and own projects');
+  assert.strictEqual(f.dashBoard(items, 'doing', '햄찌', owner).map((x) => x.id).join(','), 'n4', 'a line sent to the agent (→이름) counts too');
+  assert.strictEqual(JSON.stringify(f.dashCounts(items, '', owner)), '{"mine":2,"doing":3,"done":3}');
+  const day = (x) => String(x.when || '').slice(0, 10);
+  const k = f.dashKpi(items, [{ key: 'site', merged_today: 2 }, { key: 'game', merged_today: 0 }], { ok: 11, total: 12, fail: 1, unknown: 0 }, '2026-12-15', day);
+  assert.strictEqual([k.mine, k.doing, k.doingItems, k.reports, k.merged, k.done, k.svcOk, k.svcTotal, k.svcFail].join(','), '2,3,3,1,2,3,11,12,1',
+    'KPI: decisions, projects in progress, today reports + merges, services');
+  const calm = f.dashKpi([], [], null, '2026-12-15', day);
+  assert.strictEqual([calm.mine, calm.doing, calm.done, calm.svcTotal].join(','), '0,0,0,0', 'no data: zeros, nothing made up');
+  const ag = f.dashAgents(['쪼꼬', '소피2', '소피3', '햄찌', '올라마'], items, owner);
+  assert.strictEqual(ag.map((a) => a.name + ':' + a.state).join(','), '쪼꼬:review,소피2:doing,소피3:wait,햄찌:doing,올라마:wait');
+  assert.strictEqual(ag[0].job, '결제 수단 승인', 'job line = newest line');
+  assert.strictEqual(ag[4].job, '지금 맡은 일이 없어요');
+  const ag3 = f.dashAgents(['소피3'], items.filter((x) => x.src === 'notion'), owner)[0];
+  assert.ok(ag3.state === 'wait' && /^최근 완료 · v2 머지$/.test(ag3.job), 'only done lines: 대기중 with the last finished job');
+  const feed = f.dashFeed(items);
+  assert.strictEqual(feed.map((b) => b.kind + ':' + b.who).join(','), 'review:Game,done:Site', 'feed fallback from PRs and merges, no Notion lines');
+  assert.strictEqual(f.dashOrder('ok', items[1], '쪼꼬'), '@쪼꼬 승인합니다 — 결제 수단 승인');
+  assert.strictEqual(f.dashOrder('hold', items[1], ''), '보류해 주세요 — 결제 수단 승인');
+  assert.strictEqual(f.dashOrder('copy', items[1], '쪼꼬'), '@쪼꼬 결제 수단 승인\n\n[확인] 쪼꼬 · ① 결제 수단 승인');
   assert.strictEqual(Object.keys(f.HOME_STATUS).join(','), 'doing,wait,review,done');
+  assert.strictEqual(f.DASH_EMPTY.mine, '확인 대기 중인 항목이 없어요');
 });
 
 
-test('home UI: rows open the in-app viewer; summary rows too; 8 rows then 더 보기', () => {
-  assert.ok(/function renderHome\(\)/.test(js) && /renderAlerts\(\); renderHome\(\); renderTalk\(\);/.test(js), 'renderAll draws the home');
-  assert.ok(/b\.setAttribute\("data-view", x\.id\)/.test(js) && /mine\.slice\(0, 8\)/.test(js), 'up to 8 rows, each opens the viewer');
-  assert.ok(/row\.setAttribute\("data-view", r\.item\.id\)/.test(js), 'a summary line with an item opens it too');
-  assert.ok(/\.trow\{[^}]*min-height:52px/.test(css) && /\.sum-row\{[^}]*min-height:44px/.test(css), 'tap targets');
-  assert.ok(/\.tt\{[^}]*-webkit-line-clamp:2[^}]*\}/.test(css), 'long titles are clamped');
+test('dashboard UI: KPI and agent clicks filter the board, rows open the drawer, 20 rows then 더 보기', () => {
+  assert.ok(/function renderHome\(\)/.test(js) && /renderAlerts\(\); renderHome\(\); renderTalk\(\);/.test(js), 'renderAll draws the dashboard');
+  assert.ok(/b\.setAttribute\("data-view", x\.id\)/.test(js) && /rows\.slice\(0, 20\)/.test(js), 'up to 20 rows, each opens the drawer');
+  assert.ok(/agentSel = agentSel === n \? "" : n;/.test(js), 'clicking the same agent again clears the filter');
+  assert.ok(/b\.setAttribute\("aria-pressed", agentSel === a\.name \? "true" : "false"\)/.test(js), 'selected agent is marked');
+  assert.ok(/\.agent\[aria-pressed="true"\]\{[^}]*border-color:var\(--mint\)/.test(css), 'selected card has an indigo border');
+  assert.ok(/\$\$\("button\.kpi"\)[\s\S]{0,160}pickStage\(b\.getAttribute\("data-col"\), "kpi"\)/.test(js), 'KPI cards open their board tab');
+  assert.ok(/setTimeout\(dashSkelTimeout, 1000\)/.test(js), 'skeletons are replaced within 1 second');
+  assert.ok(/\.trow\{[^}]*min-height:64px/.test(css) && /\.kpi\{[^}]*min-height:104px/.test(css), 'tap targets');
+  assert.ok(/\.trow \.tt\{[^}]*-webkit-line-clamp:2[^}]*\}/.test(css), 'long titles are clamped');
+  assert.ok(/\.agent \.aj\{[^}]*text-overflow:ellipsis/.test(css), 'agent job is one line with an ellipsis');
 });
 
 
-test('viewer: non-modal drawer that scrolls itself, Escape closes, no outside links', () => {
-  assert.ok(/<div class="viewer" id="viewer" role="dialog" aria-modal="false"/.test(html), 'drawer is not modal: the page behind keeps scrolling');
-  for (const id of ['vwState', 'vwTitle', 'vwClose', 'vwMeta', 'vwBody', 'vwReply', 'vwCopy']) assert.ok(html.includes(`id="${id}"`), id);
-  const vw = (html.match(/<div class="viewer" id="viewer"[\s\S]*?<\/div>\s*<\/div>/) || [''])[0];
-  assert.ok(!/<a /.test(vw) && !html.includes('id="vwGh"'), 'no GitHub or Notion link in the viewer');
-  assert.ok(/\.viewer\{position:fixed;[^}]*overflow-y:auto;[^}]*overscroll-behavior:contain/.test(css), 'viewer scrolls itself');
+test('drawer: in-app detail with 승인 / 보류 / 지시 복사 fixed at the bottom, Escape closes, no outside links', () => {
+  assert.ok(/<div class="viewer" id="viewer" role="dialog" aria-modal="false"/.test(html), 'drawer is not modal');
+  for (const id of ['vwState', 'vwTitle', 'vwClose', 'vwMeta', 'vwBody', 'vwOk', 'vwHold', 'vwCopy']) assert.ok(html.includes(`id="${id}"`), id);
+  assert.ok(!html.includes('id="vwReply"'), 'old 지시 button is gone');
+  const vw = (html.match(/<div class="viewer" id="viewer"[\s\S]*?<div class="vw-btns">[\s\S]*?<\/div>\s*<\/div>/) || [''])[0];
+  assert.ok(vw, 'buttons row inside the drawer');
+  assert.ok(/class="vw-scroll"[\s\S]*id="vwBody"[\s\S]*<\/div>\s*<div class="vw-btns">/.test(vw), 'body scrolls, buttons sit below it');
+  assert.ok(/<button class="btn-primary" id="vwOk"/.test(vw) && /class="btn-ghost" id="vwHold"/.test(vw) && /class="btn-ghost" id="vwCopy"/.test(vw), 'only 승인 is filled indigo');
+  assert.ok(!/<a /.test(vw) && !html.includes('id="vwGh"'), 'no GitHub or Notion link in the drawer');
+  assert.ok(/\.viewer\{position:fixed;[^}]*display:flex;flex-direction:column/.test(css) && /\.vw-scroll\{[^}]*overflow-y:auto;[^}]*overscroll-behavior:contain/.test(css), 'drawer body scrolls itself');
   assert.ok(/function openViewer\(id, from\)/.test(js) && /function closeViewer\(refocus\)/.test(js));
-  assert.ok(/if \(ev\.key === "Escape"\) closeViewer\(true\)/.test(js), 'Escape closes and gives focus back');
-  assert.ok(/putTarget\(who\)/.test(js), '지시 button puts @name into the chat box');
-  assert.ok(/body: boardCut\(text, 2000\)/.test(js), 'Notion lines keep their full text for the viewer');
+  assert.ok(/if \(vw && !vw\.hidden\) \{ closeViewer\(true\); return; \}/.test(js), 'Escape closes and gives focus back');
+  assert.ok(/if \(input\) \{ input\.value = text; syncSend\(false\); \}/.test(js), '승인·보류 put the order into the chat box');
+  assert.ok(/body: boardCut\(text, 2000\)/.test(js), 'Notion lines keep their full text for the drawer');
 });
 
 
@@ -217,7 +256,7 @@ test('static mode: no server -> board.json { load, live }', () => {
   assert.ok(/if \(staticHost\(location\.hostname\) && !API\)/.test(js), 'boot order switch');
 });
 
-test('module 5: service status summary (pure) feeds the 핵심 요약 line', () => {
+test('module 5: service status summary (pure) feeds the 라이브 서비스 KPI', () => {
   const block = (js.match(/\/\* svc:start[\s\S]*?svc:end \*\//) || [''])[0];
   assert.ok(block, 'svc block');
   const ctx = {}; vm.runInNewContext(block.replace(/^\/\*[\s\S]*?\*\//, '') + '\nthis.f={svcSummary,svcLine,svcState,svcIndex};', ctx);
@@ -229,7 +268,8 @@ test('module 5: service status summary (pure) feeds the 핵심 요약 line', () 
   assert.strictEqual([sum.total, sum.ok, sum.fail, sum.unknown, sum.ga, sum.ads].join(','), '3,1,1,1,1,1');
   assert.strictEqual(sum.down.join(','), 'B');
   assert.strictEqual(f.svcState(undefined) + f.svcState({ ok: true }) + f.svcState({ ok: false }), 'unknownokfail');
-  assert.ok(/homeSummary\(items, alertsVisible\(\), svcSummary\(\(P && P\.liveApps\) \|\| \[\], live && live\.services\)\)/.test(js), 'only the failing count reaches the home');
+  assert.ok(/var svc = svcSummary\(\(P && P\.liveApps\) \|\| \[\], live && live\.services\);\s*var k = dashKpi\(items, mergedRepos\(\), svc,/.test(js), 'the summary feeds the 라이브 서비스 KPI');
+  assert.ok(/k\.svcOk \+ "\/" \+ k\.svcTotal/.test(js) && /bad\.hidden = !k\.svcFail/.test(js), 'ok/total, red badge only when something is down');
   assert.ok(!/innerHTML\s*=\s*[^"]/.test(block), 'textContent only');
 });
 
@@ -677,12 +717,15 @@ test('talk UI: the chat block on home, own storage key, wired into renderAll', (
 });
 
 
-test('mobile scroll: one scroller (the viewport), nothing that freezes or yanks the page', () => {
-  assert.ok(!/html\s*,\s*body\s*\{[^}]*overflow/.test(css), 'html and body never both get overflow');
+test('mobile scroll: one scroller (the viewport) on phones; the 3-pane shell only from 900px', () => {
+  const desk = (css.match(/@media \(min-width:900px\)\{\n([\s\S]*?)\n  \}/) || [])[1] || '';
+  const phone = css.replace(desk, '');
+  assert.ok(!/html\s*,\s*body\s*\{[^}]*overflow/.test(phone), 'html and body never both get overflow');
   assert.ok(/\n  body\{max-width:100%;overflow-x:hidden\}/.test(css), 'sideways overflow is hidden on body only');
   assert.ok(!/(^|[\s}])(html|body)\{[^}]*overscroll-behavior/.test(css), 'no overscroll lock on html/body');
-  assert.ok(!/(^|[\s}])(html|body|\.app|main|\.screen)\{[^}]*overflow-y:(hidden|auto|scroll)/.test(css), 'page wrappers never become scroll boxes');
-  assert.ok(!/(^|[\s}])(html|body|\.app|main)\{[^}]*[{;\s]height:100(vh|dvh|%)/.test(css), 'no fixed 100vh height on the page wrappers');
+  assert.ok(!/(^|[\s}])(html|body|\.app|main|\.screen)\{[^}]*overflow-y:(hidden|auto|scroll)/.test(phone), 'page wrappers never become scroll boxes on phones');
+  assert.ok(!/(^|[\s}])(html|body|\.app|main)\{[^}]*[{;\s]height:100(vh|dvh|%)/.test(phone), 'no fixed 100vh height on phones');
+  assert.ok(/html,body\{height:100%\}/.test(desk), 'desktop shell is fixed to the window');
   assert.ok(!/touch-action:\s*none/.test(css), 'no touch-action:none');
   assert.ok(!/\.style\.overflow\s*=/.test(js) && !/addEventListener\("touchmove"/.test(js), 'no script scroll locks');
   assert.ok(js.includes('window.visualViewport.addEventListener("resize", onViewportResize)'), 'viewport resize goes through the keyboard guard');
@@ -691,12 +734,19 @@ test('mobile scroll: one scroller (the viewport), nothing that freezes or yanks 
 });
 
 
-test('neutral theme: no brand mint, indigo accent, light and dark', () => {
+test('Linear-style theme: spec palette, one indigo accent, three status colors, flat cards', () => {
   const root = (css.match(/:root\{([\s\S]*?)\}/) || [])[1] || '';
-  assert.ok(/--bg:#F7F7F8/i.test(root) && /--mint:#4F46E5/i.test(root) && /--ink:#0F172A/i.test(root), 'white / slate / indigo');
+  for (const v of ['--bg:#FAFAFA', '--card:#FFFFFF', '--line:#E6E6E6', '--ink:#1A1D21', '--dim:#6B7280', '--mint:#4F46E5', '--ok:#16A34A', '--warnc:#D97706', '--bad:#DC2626']) {
+    assert.ok(root.toUpperCase().includes(v.toUpperCase()), v);
+  }
+  assert.ok(/--shadow:0 1px 2px rgba\(0,0,0,0\.04\)/.test(root), 'one soft shadow');
   assert.ok(!/#00E5A8|#00C896|#2EE6B5/i.test(css), 'old mint green is gone');
   assert.ok(js.includes('DEFAULT_ACCENT = "#4F46E5"'), 'default accent matches');
-  assert.ok(/<meta name="theme-color" content="#F7F7F8">/.test(html));
+  assert.ok(/<meta name="theme-color" content="#FAFAFA">/.test(html));
+  assert.ok(/font-family:Pretendard/.test(css), 'Pretendard first');
+  assert.ok(/\.card\{[^}]*border-radius:12px[^}]*padding:16px\}/.test(css), 'cards 12px, 16px inside');
+  assert.ok(/\.st\{[^}]*border-radius:999px[^}]*font-size:11px/.test(css), 'badges: pill, 11px');
+  assert.ok(/\.kpi \.kv\{font-size:28px;font-weight:700/.test(css), 'KPI numbers 28px bold');
   assert.ok(!/body::before\{[^}]*grid/.test(css), 'no grid backdrop');
 });
 
@@ -756,7 +806,7 @@ test('v3.9 ops switch board: visibility / Pages / paid switches behind confirmat
   assert.ok(/typed\.value\.trim\(\) === name/.test(js), 'typing the repo name is required');
   assert.ok(/b\.disabled = !canEdit \|\| OPS_BUSY/.test(js), 'switches stay off without an admin token');
   assert.ok(/\["ops", "object"\]/.test(js), 'profile.ops is validated');
-  assert.ok(/if \(ok === "crew"\) opsLoad\(false\);/.test(js), 'status is read only when 알림·설정 opens (no polling)');
+  assert.ok(/function openSettings\(from\) \{[\s\S]{0,400}opsLoad\(false\);/.test(js), 'status is read only when 설정 opens (no polling)');
   const prof = JSON.parse(read('command-center/profile.json')).profile;
   assert.ok(Array.isArray(prof.ops.extraRepos) && prof.ops.extraRepos.length >= 1, 'profile lists extra repos for the switch board');
   assert.ok(!/token|ghp_|github_pat_/i.test(JSON.stringify(prof.ops)), 'no token in the profile');
