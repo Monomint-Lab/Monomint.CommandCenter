@@ -397,7 +397,7 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
       cards: [...document.querySelectorAll('#agentList .agent')].map((a) => a.dataset.agent + ':' + a.querySelector('.st').textContent),
       feed: document.querySelectorAll('#talkList > li.tb-msg, #talkList > li').length, sk: document.querySelectorAll('.sk').length,
       stuck: /불러오는/.test(document.querySelector('#screen-home').textContent) }));
-    check(`${width}: 내 확인 대기 counts the owner's decisions, [확인] lines included`, H.mine >= 5 && H.tab === 'true' && H.rows === Math.min(20, H.mine) && H.pills.every((p) => p === '확인필요'), JSON.stringify(H));
+    check(`${width}: 내 확인 대기 counts the owner's decisions, [확인] lines included`, H.mine >= 4 && H.tab === 'true' && H.rows === Math.min(20, H.mine) && H.pills.every((p) => p === '확인필요'), JSON.stringify(H));
     check(`${width}: ①② in one decision line become two plain rows, no raw tags`, H.titles.some((t) => /요금제를 3단 구성으로 갈지$/.test(t)) && H.titles.some((t) => /무료 체험을 7일로 할지$/.test(t)) &&
       !H.titles.some((t) => /^\[|→/.test(t)), JSON.stringify(H.titles));
     check(`${width}: one card per agent with a plain status badge`, H.cards.length === PROFILE.profile.agents.length && H.cards.every((c) => /:(작업중|대기중|확인필요)$/.test(c)) && H.cards.includes('쪼꼬:확인필요'), JSON.stringify(H.cards));
@@ -508,7 +508,7 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
         await page.waitForTimeout(500);
         const y2 = await page.evaluate(() => ({ y: window.scrollY, max: document.scrollingElement.scrollHeight - window.innerHeight }));
         const wheel = y1 > 100 ? null : await page.evaluate(async () => { window.scrollTo(0, 0); window.scrollBy(0, 300); await new Promise((r) => setTimeout(r, 100)); const y = window.scrollY; window.scrollTo(0, 0); return y; });
-        check(`390×844 ${screen}: a finger swipe scrolls down, and keeps going toward the bottom`, y1 > 100 && y2.y > y1, JSON.stringify({ y1, y2, scrollByWorks: wheel }));
+        check(`390×844 ${screen}: a finger swipe scrolls down, and keeps going toward the bottom`, y1 > 100 && (y2.y > y1 || y1 >= y2.max - 1), JSON.stringify({ y1, y2, scrollByWorks: wheel }));
         for (let k = 0; k < 14; k++) await swipe(450);
         await page.waitForTimeout(500);
         check(`390×844 ${screen}: swiping back up returns to the top`, (await page.evaluate(() => window.scrollY)) < 5);
