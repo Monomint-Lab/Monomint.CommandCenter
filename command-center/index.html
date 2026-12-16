@@ -623,6 +623,9 @@
           <div class="ph"><h2 id="agTitle">에이전트 현황</h2><span class="cnt" id="agCount"></span>
             <button class="btn-ghost ph-x" id="agClear" type="button" hidden>필터 해제</button></div>
           <div class="aglist" id="agentList"><span class="sk"></span><span class="sk"></span><span class="sk"></span><span class="sk"></span></div>
+          <div class="ph"><h2 id="lgTitle">번호별 일</h2><span class="cnt" id="lgCount"></span></div>
+          <div class="tlist" id="ledgerList" aria-labelledby="lgTitle"></div>
+          <button class="btn-ghost tmore" id="ledgerMore" type="button" hidden>더 보기</button>
         </section>
 
         <section class="pane p-kpi" id="kpiPane" aria-label="오늘 현황 숫자">
@@ -779,7 +782,7 @@
             <span id="infoSrc">source —</span>
             <span id="infoSync">마지막 확인 —</span>
             <span>읽기 전용</span>
-            <span id="ccVersion">v4.1.0</span>
+            <span id="ccVersion">v4.2.0</span>
           </div>
           <p class="note" id="infoNote"></p>
         </div>
@@ -2178,6 +2181,141 @@
     var body = x && x.body && x.body !== what ? "\n\n" + x.body : "";
     return head + what + body;
   }
+  // v4.2 번호별 일 장부 — 노션 「[배정→받는이] 쓴이 · 12-17 07:12 · 1217-5 · 할 일」 같은 줄을 번호(1217-5)로 묶어
+  // 담당 · 단계(대기→배정→착수→완료→검토→머지, 막힘·취소) · PR · 본 커밋 · 대표님 결정 필요를 한 줄로 만든다.
+  // 줄 순서가 시간순이 아니어서(완료 줄은 중단·재개 줄 아래에 씀) 줄 안의 「MM-DD HH:MM」으로 정렬한다. 뒤보기 정규식은 쓰지 않는다(옛 iOS).
+  var LEDGER_LABEL = { wait: "대기", assigned: "배정 · 착수 전", started: "작업 중", blocked: "막힘", done: "검토 기다림", review: "검토", merged: "머지", cancel: "취소" };
+  var LEDGER_ORDER = { blocked: 0, review: 1, done: 2, started: 3, assigned: 4, wait: 5 };
+  function ledgerNum(no) { var p = String(no || "").split("-"); return (+p[0] || 0) * 1000 + (+p[1] || 0); }
+  function ledgerNo(s) { var m = /(^|[^\d-])(\d{4}-\d{1,3})(?![\d-])/.exec(s || ""); return m ? m[2] : ""; }
+  function ledgerAt(s) {
+    var m = /(?:^|[^\d])(?:20\d\d-)?(\d\d)-(\d\d) (\d{1,2}):(\d\d)/.exec(s || "");
+    if (!m) return { key: 0, when: "" };
+    var mo = +m[1];
+    return { key: (mo < 6 ? mo + 12 : mo) * 1e6 + (+m[2]) * 1e4 + (+m[3]) * 100 + (+m[4]), when: m[1] + "-" + m[2] + " " + (m[3].length < 2 ? "0" : "") + m[3] + ":" + m[4] };
+  }
+  function ledgerName(s, names) {
+    var at = -1, best = "";
+    (names || []).forEach(function (n) { var i = String(s || "").indexOf(n); if (n && i >= 0 && (at < 0 || i < at || (i === at && n.length > best.length))) { at = i; best = n; } });
+    return best;
+  }
+  function ledgerEvent(text, names) {
+    var s = String(text || "").replace(/\[([^\]]+)\]\((?:https?:)?[^)]*\)/g, "$1").replace(/\\([\[\]~*_])/g, "$1").replace(/\s+/g, " ").trim();
+    var m = /^\[([^\]]{1,40})\]\s*(.*)$/.exec(s);
+    if (!m) return null;
+    var tag = m[1].replace(/\s+/g, ""), rest = m[2], kind = "", to = "";
+    var arrow = /^(배정|대기|보류)→(.+)$/.exec(tag);
+    if (arrow) { kind = arrow[1] === "배정" ? "assigned" : "wait"; to = ledgerName(arrow[2], names) || arrow[2]; }
+    else if (tag === "착수" || tag === "넘김") kind = "started";
+    else if (tag === "완료") kind = "done";
+    else if (tag === "검토") kind = "review";
+    else if (tag === "머지") kind = "merged";
+    else if (tag === "막힘") kind = "blocked";
+    else if (tag === "변경") kind = "change";
+    else if (tag === "취소") kind = "cancel";
+    if (!kind) return null;
+    var segs = rest.split(" · "), no = ledgerNo(segs.slice(0, 4).join(" · "));
+    if (!no) return null;
+    var who = ledgerName(segs[0], names), at = ledgerAt(segs.slice(0, 4).join(" · "));
+    if (kind === "change") {
+      var ch = /→\s*([^·]+)/.exec(rest);
+      to = ch ? (ledgerName(ch[1], names) || ch[1].trim()) : "";
+      if (!to) return null;
+    }
+    var idx = -1;
+    segs.forEach(function (x, i) { if (idx < 0 && ledgerNo(x) === no && i < 4) idx = i; });
+    if (idx >= 0 && /^(?:20\d\d-)?\d\d-\d\d \d{1,2}:\d\d$/.test(segs[idx + 1] || "")) idx++;  // 「1217-6 · 12-17 08:03 · 할 일」
+    var what = idx >= 0 && segs[idx + 1] ? segs[idx + 1] : "";
+    if (what && !/\s/.test(what) && segs[idx + 2]) what += " · " + segs[idx + 2];  // 「Services · 할 일」처럼 저장소 이름만 있는 칸
+    what = what.split(" / ")[0];
+    if (kind !== "assigned" && kind !== "wait" && kind !== "started") what = "";
+    var pr = /([A-Za-z][\w.-]*)\s+PR\s*#?(\d{1,5})/.exec(rest);
+    var sha = /(?:^|[^0-9a-z])((?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,40})(?![0-9a-z])/.exec(rest);
+    var verdict = kind !== "review" ? "" : /FAIL/.test(rest) ? "FAIL" : /화면\s*미확인/.test(rest) ? "화면 미확인" : /PASS/.test(rest) ? "PASS" : "";
+    var gate = (kind === "done" || kind === "review") && /대표님\s*"?머지해"?\s*(필요|대기)|대표님\s*결정|대표님\s*확인\s*필요/.test(rest);
+    return { no: no, kind: kind, who: who, to: to, at: at.key, when: at.when, what: what.slice(0, 80),
+      pr: pr ? pr[1] + " PR " + pr[2] : "", sha: sha ? sha[1].slice(0, 7) : "", verdict: verdict, gate: gate, text: s };
+  }
+  function ledgerJobs(notion, names) {
+    var evs = [];
+    (notion || []).forEach(function (it, ord) {
+      var e = ledgerEvent(it && it.text, names);
+      if (e) { e.ord = ord; evs.push(e); }
+    });
+    // 시각 오름차순, 시각이 같거나 없으면 노션에서 아래 줄(먼저 쓴 줄)이 먼저.
+    evs.sort(function (a, b) { return (a.at - b.at) || (b.ord - a.ord); });
+    var jobs = {}, list = [];
+    evs.forEach(function (e) {
+      var j = jobs[e.no];
+      if (!j) { j = jobs[e.no] = { no: e.no, to: "", stage: "", what: "", pr: "", sha: "", verdict: "", gate: false, by: "", when: "", lines: [] }; list.push(j); }
+      j.lines.push(e.text);
+      if (e.when) j.when = e.when;
+      if (!j.what && e.what) j.what = e.what;
+      if (e.pr) j.pr = e.pr;
+      if (j.stage === "merged" || j.stage === "cancel") return;
+      var settled = j.stage === "done" || (j.stage === "review" && j.verdict !== "FAIL");
+      if (e.kind === "assigned" || e.kind === "wait") {
+        if (!j.to || !j.stage || j.stage === "wait" || j.stage === "assigned") { j.to = e.to; if (j.stage !== "assigned" || e.kind === "assigned") j.stage = e.kind; }
+      } else if (e.kind === "change") {
+        j.to = e.to;
+        if (!settled) j.stage = "assigned";
+      } else if (e.kind === "started" || e.kind === "blocked") {
+        if (!j.to) j.to = e.who;
+        if ((e.who === j.to || !e.who) && !settled) { j.stage = e.kind; if (e.kind === "started") j.gate = false; }
+      } else if (e.kind === "done") {
+        if (j.stage !== "review" || j.verdict === "FAIL") { j.stage = "done"; j.verdict = ""; }
+        if (!j.to) j.to = e.who;
+        if (e.sha) j.sha = e.sha;
+        if (e.gate) j.gate = true;
+      } else if (e.kind === "review") {
+        j.stage = "review"; j.verdict = e.verdict; j.by = e.who;
+        if (e.sha) j.sha = e.sha;
+        if (e.gate) j.gate = true;
+      } else if (e.kind === "merged") {
+        j.stage = "merged";
+        if (e.sha) j.sha = e.sha;
+      } else if (e.kind === "cancel") j.stage = "cancel";
+    });
+    return list;
+  }
+  function ledgerOpen(jobs) {
+    return (jobs || []).filter(function (j) { return j && Object.prototype.hasOwnProperty.call(LEDGER_ORDER, j.stage); })
+      .sort(function (a, b) {
+        var ga = a.gate ? -0.5 : 0, gb = b.gate ? -0.5 : 0;
+        return (LEDGER_ORDER[a.stage] + ga) - (LEDGER_ORDER[b.stage] + gb) || ledgerNum(b.no) - ledgerNum(a.no);
+      });
+  }
+  function ledgerState(j) {
+    if (!j) return { s: "wait", label: "" };
+    if (j.stage === "blocked") return { s: "bad", label: "막힘" };
+    if (j.stage === "review") {
+      if (j.verdict === "FAIL") return { s: "bad", label: "FAIL · 고치기" };
+      if (j.gate) return { s: "review", label: "대표님 결정" };
+      return { s: j.verdict === "PASS" ? "done" : "review", label: j.verdict === "PASS" ? "PASS · 머지 대기" : j.verdict || "검토" };
+    }
+    if (j.stage === "done") return { s: "review", label: j.gate ? "대표님 결정" : "검토 기다림" };
+    if (j.stage === "started") return { s: "doing", label: "작업 중" };
+    return { s: "wait", label: LEDGER_LABEL[j.stage] || "" };
+  }
+  function ledgerSub(j) {
+    return [j.to ? "담당 " + j.to : "", j.by ? "검토 " + j.by : "", j.pr, j.sha ? "커밋 " + j.sha : "", j.when].filter(Boolean).join(" · ");
+  }
+  function ledgerTally(jobs) {
+    var o = { open: 0, blocked: 0, review: 0, gate: 0 };
+    ledgerOpen(jobs).forEach(function (j) {
+      o.open++;
+      if (j.stage === "blocked" || (j.stage === "review" && j.verdict === "FAIL")) o.blocked++;
+      else if (j.gate) o.gate++;
+      else if (j.stage === "done" || j.stage === "review") o.review++;
+    });
+    return o;
+  }
+  // 에이전트 카드용: 그 사람이 지금 하는 번호(막힘·작업 중), 없으면 착수 전 배정. 둘 다 없으면 null → 기존 dashAgents 줄을 쓴다.
+  function ledgerFor(jobs, name) {
+    var open = ledgerOpen(jobs).filter(function (j) { return j.to === name; });
+    return open.filter(function (j) { return j.stage === "started" || j.stage === "blocked"; })[0] ||
+      open.filter(function (j) { return j.stage === "assigned"; })[0] || null;
+  }
   /* home:end */  /* home:end */
 
   /* ops:start — 운영 스위치 판정(순수 함수, 정적 테스트가 따로 떼어 검증) */
@@ -2355,7 +2493,7 @@
     if (/^\d{4}-\d\d-\d\d \d{1,2}:\d\d$/.test(w)) return w.slice(5);
     return /T/.test(w) ? ago(w) : w;
   }
-  var HOME_ITEMS = [], VIEW = {}, boardStage = "mine", agentSel = "", boardAll = false, DASH_T0 = Date.now();
+  var HOME_ITEMS = [], VIEW = {}, boardStage = "mine", agentSel = "", boardAll = false, ledgerAll = false, DASH_T0 = Date.now();
   function homeItems() {
     return boardItems(mergedRepos(), notionItems(), alertsVisible(), boardCfg()).concat(orchBoardItems(orchStore().tasks, orchAllResults()));
   }
@@ -2378,6 +2516,7 @@
     });
   }
   function statusChip(x) {
+    if (x && x.ls) { var ls = el("span", "st", x.ls.label); ls.setAttribute("data-s", x.ls.s); return ls; }
     var c = homeCol(x), label = HOME_STATUS[c] || "대기중";
     if (c === "review" && !x.mine) { c = "doing"; label = "검토 대기"; }
     var s = el("span", "st", label);
@@ -2397,7 +2536,13 @@
     var names = agents().map(function (a) { return a.name; });
     if (agentSel && names.indexOf(agentSel) < 0) agentSel = "";
     // ① 에이전트 현황 — 이름 · 상태 배지 · 지금 맡은 일 1줄. 누르면 보드를 그 사람 일만으로 거른다.
-    var ag = dashAgents(names, items, ownerOfRepo), box = clear($("#agentList"));
+    var jobs = ledgerJobs(notionItems(), names);
+    var ag = dashAgents(names, items, ownerOfRepo).map(function (a) {
+      var j = ledgerFor(jobs, a.name);  // 번호 장부에 지금 하는 일(작업 중·막힘)이 있으면 그 줄이 먼저
+      if (!j) return a;
+      var pre = j.stage === "blocked" ? "막힘 · " : j.stage === "assigned" ? "착수 전 · " : "";
+      return { name: a.name, state: j.stage === "blocked" ? "review" : j.stage === "assigned" ? "wait" : "doing", job: pre + j.no + " · " + (j.what || j.pr || ledgerSub(j)), item: null };
+    }), box = clear($("#agentList"));
     txt($("#agCount"), ag.length ? "작업중 " + ag.filter(function (a) { return a.state === "doing"; }).length + " · " + ag.length + "명" : "");
     if (box) {
       if (!ag.length) box.appendChild(el("p", "empty-note", "등록된 에이전트가 없어요 — 설정에서 추가할 수 있어요"));
@@ -2415,6 +2560,7 @@
       });
     }
     var clr = $("#agClear"); if (clr) clr.hidden = !agentSel;
+    renderLedger(jobs);
     // ② KPI 4칸
     var svc = svcSummary((P && P.liveApps) || [], live && live.services);
     var k = dashKpi(items, mergedRepos(), svc, todayKey(), dayOfItem);
@@ -2426,6 +2572,29 @@
     var bad = $("#kpiSvcBad"); if (bad) { bad.hidden = !k.svcFail; bad.textContent = "이상 " + k.svcFail; }
     var mb = $("#mineBadge"); if (mb) { mb.hidden = !k.mine; mb.textContent = String(k.mine); }
     renderBoard(items);
+  }
+  // ①-2 번호별 일 — 노션 번호(1217-6)마다 담당 · 단계 · PR · 본 커밋. 막힘 → 대표님 결정 → 검토 → 작업 중 → 배정 순.
+  function renderLedger(jobs) {
+    var open = ledgerOpen(jobs).filter(function (j) { return !agentSel || j.to === agentSel || j.by === agentSel; });
+    var t = ledgerTally(jobs), box = clear($("#ledgerList"));
+    txt($("#lgCount"), t.open ? "열린 " + t.open + (t.blocked ? " · 막힘 " + t.blocked : "") + (t.gate ? " · 대표님 결정 " + t.gate : "") + (t.review ? " · 검토 " + t.review : "") : "");
+    if (!box) return;
+    if (!open.length) box.appendChild(el("p", "empty-note", agentSel ? agentSel + " — 번호가 붙은 열린 일이 없어요" : "번호가 붙은 열린 일이 없어요"));
+    (ledgerAll ? open : open.slice(0, 8)).forEach(function (j) {
+      var st = ledgerState(j), id = "ledger:" + j.no;
+      VIEW[id] = { id: id, src: "ledger", ls: st, who: j.to, title: j.no + " · " + (j.what || j.pr || "할 일 줄을 못 읽었어요(위 100줄 밖)"), what: j.no + " " + (j.what || ""),
+        state: st.label, when: "", body: [ledgerSub(j)].concat(j.lines.slice().reverse()).join("\n") };
+      var b = el("button", "trow");
+      b.type = "button";
+      b.setAttribute("data-view", id);
+      b.setAttribute("aria-haspopup", "dialog");
+      b.appendChild(statusChip(VIEW[id]));
+      b.appendChild(el("span", "tt", VIEW[id].title));
+      b.appendChild(el("span", "tm", ledgerSub(j)));
+      box.appendChild(b);
+    });
+    var more = $("#ledgerMore");
+    if (more) { more.hidden = open.length <= 8; more.textContent = ledgerAll ? "접기" : "더 보기 (" + (open.length - 8) + "건)"; }
   }
   // ③ 할 일 보드 — 내 확인 대기 / 진행 중 / 완료. 항목은 쉬운 한 문장, 누르면 드로어.
   function renderBoard(items) {
@@ -2478,6 +2647,8 @@
     if (clr) clr.addEventListener("click", function () { agentSel = ""; renderHome(); });
     var more = $("#boardMore");
     if (more) more.addEventListener("click", function () { boardAll = !boardAll; renderBoard(); });
+    var lmore = $("#ledgerMore");
+    if (lmore) lmore.addEventListener("click", function () { ledgerAll = !ledgerAll; renderHome(); });
   })();
 
   /* ── 인앱 사이드 드로어 — 노션·외부 링크로 나가지 않고 상세·초안을 읽고, 아래 고정 버튼으로 승인/보류/지시 복사 ── */

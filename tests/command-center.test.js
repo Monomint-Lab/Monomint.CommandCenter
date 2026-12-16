@@ -14,7 +14,7 @@ const readme = read('command-center/README.md');
 const changelog = read('CHANGELOG.md');
 const ci = read('.github/workflows/ci.yml');
 const rules = read('command-center/alerts.py');
-const VERSION = '4.1.0';
+const VERSION = '4.2.0';
 const profileText = read('command-center/profile.json');
 
 let failed = 0;
@@ -172,6 +172,55 @@ test('drawer: in-app detail with 승인 / 보류 / 지시 복사 fixed at the bo
 });
 
 
+test('v4.2 ledger: Notion lines grouped by 번호 — 담당 · 단계 · PR · 커밋 · 대표님 결정, time order not line order', () => {
+  const block = (js.match(/\/\* home:start[\s\S]*?home:end \*\//) || [''])[0];
+  const ctx = {}; vm.runInNewContext(block + '\nthis.f={ledgerJobs,ledgerOpen,ledgerState,ledgerSub,ledgerTally,ledgerFor,ledgerNo};', ctx);
+  const f = ctx.f;
+  const names = ['쪼꼬', '여왕1', '여왕2', '수박이', '클로드'];
+  // 노션 줄 순서 그대로(맨 위가 0). 완료 줄은 실제처럼 배정 줄보다 아래에 둔다.
+  const lines = [
+    '[착수] 여왕1 · 1217-6 · 12-17 08:03 · CommandCenter 개편 시작',
+    '[메모] 쪼꼬 · 12-17 07:50 · 여왕1 1217-2·1217-5 완료',
+    '[변경] 쪼꼬 · 12-17 07:21 · 1217-6 · 여왕2 → 여왕1 · 이유: 쓰기 권한 없음',
+    '[배정→여왕2] 쪼꼬 · 12-17 07:14 · 1217-6 · 시스템 우선 2순위: CommandCenter 개편 / 완료 조건: PR 1개',
+    '[배정→여왕1] 쪼꼬 · 12-17 07:12 · 1217-5 · 시스템 우선 1순위: 매시간 점검 기능 / 완료 조건: 테스트',
+    '[머지] 클로드 · 12-17 06:50 · 1217-1 · Web-Arcade [PR 33](https://example.invalid/33) · fb190e6 → main 2e17e0e',
+    '[배정→여왕2] 쪼꼬 · 12-17 06:41 · 1217-1 · Web-Arcade PR 33 검토',
+    '[배정→수박이] 쪼꼬 · 12-17 06:41 · 1217-3 · 홍보 숫자 모으기 / 금지: 답글',
+    '[배정→여왕1] 쪼꼬 · 12-16 11:32 · 1216-15 · Services · 해지 문구 수정 / 금지: 머지',
+    '[완료] 여왕1 · 1217-5 · 12-17 07:42 · Web-Arcade PR 34 커밋 4ef137a · 머지 안 함',
+    '[막힘] 여왕2 · 1217-6 · 12-17 07:20 · 쓰기 권한 없음',
+    '[착수] 여왕1 · 1217-5 · 12-17 07:16 · 점검 기능 시작',
+    '[검토] 여왕2 · 12-17 06:55 · 1217-1 · Web-Arcade PR 33 · 화면 미확인(PASS 아님) · fb190e6',
+    '[완료] 여왕1 · 1216-36 · 12-16 18:25 · Services PR 32 커밋 6aa4a98 · 계산식 변경이라 검토 PASS 뒤 대표님 "머지해" 필요',
+    '[검토] 여왕1 · 12-16 17:10 · 1216-41 · Services PR 29 · FAIL · 0ae337e · 뒤보기 정규식',
+  ].map((text) => ({ text }));
+  const jobs = f.ledgerJobs(lines, names);
+  const by = (no) => jobs.filter((j) => j.no === no)[0];
+  assert.strictEqual(f.ledgerNo('2026-12-16 · 12-17 07:12 · 1217-5'), '1217-5', 'dates are not 번호');
+  assert.ok(!by('1217-2'), 'a [메모] line that only mentions numbers makes no job');
+  assert.strictEqual([by('1217-6').to, by('1217-6').stage].join(), '여왕1,started', '변경 moves it to 여왕1; the old 막힘 belongs to 여왕2');
+  assert.strictEqual(by('1217-6').what, '시스템 우선 2순위: CommandCenter 개편', 'what = text after 번호, cut at " / "');
+  assert.strictEqual([by('1217-5').stage, by('1217-5').pr, by('1217-5').sha].join(), 'done,Web-Arcade PR 34,4ef137a', '완료 below 착수 still wins by time');
+  assert.strictEqual(by('1217-1').stage, 'merged', 'a 검토 written after the merge does not reopen it');
+  assert.strictEqual(by('1216-15').what, 'Services · 해지 문구 수정', 'repo-only cell joins the next one');
+  assert.strictEqual(f.ledgerState(by('1216-36')).label, '대표님 결정', 'human gate from 「대표님 "머지해" 필요」');
+  assert.strictEqual(JSON.stringify(f.ledgerState(by('1216-41'))), '{"s":"bad","label":"FAIL · 고치기"}');
+  assert.strictEqual(f.ledgerState(by('1217-5')).label, '검토 기다림');
+  assert.strictEqual(f.ledgerOpen(jobs).map((j) => j.no).join(','), '1216-41,1216-36,1217-5,1217-6,1217-3,1216-15',
+    'open jobs: FAIL/막힘 → 대표님 결정 → 검토 → 작업 중 → 배정; merged hidden');
+  assert.strictEqual(JSON.stringify(f.ledgerTally(jobs)), '{"open":6,"blocked":1,"review":1,"gate":1}');
+  assert.strictEqual(f.ledgerFor(jobs, '여왕1').no, '1217-6', 'agent card shows the 번호 being worked on');
+  assert.strictEqual(f.ledgerFor(jobs, '수박이').stage, 'assigned', 'nothing started → the assigned 번호 (shown as 착수 전)');
+  assert.strictEqual(f.ledgerFor(jobs, '쪼꼬'), null, 'no 번호 for this agent → fall back to the old card line');
+  assert.strictEqual(f.ledgerSub(by('1217-5')), '담당 여왕1 · Web-Arcade PR 34 · 커밋 4ef137a · 12-17 07:42');
+  assert.ok(!/\(\?<[=!]/.test(block), 'no lookbehind regex (old iOS Safari)');
+  const home = html.slice(html.indexOf('id="agentsPane"'), html.indexOf('id="kpiPane"'));
+  assert.ok(/id="agentList"[\s\S]*id="lgTitle"[^>]*>번호별 일<[\s\S]*id="ledgerList"[\s\S]*id="ledgerMore"/.test(home), '번호별 일 under 에이전트 현황');
+  assert.ok(/renderLedger\(jobs\)/.test(js) && /ledgerFor\(jobs, a\.name\)/.test(js), 'wired into renderHome');
+});
+
+
 test('settings: basic / team / projects, advanced profile.json folded away', () => {
   assert.ok(/① 기본 설정[\s\S]*② 팀원 관리[\s\S]*③ 프로젝트 관리[\s\S]*<details class="card adv" id="setAdvanced">/.test(html));
   assert.ok(/id="setAdvanced"[\s\S]*id="setExport"[\s\S]*id="setImportBtn"/.test(html), 'export / import inside advanced');
@@ -180,11 +229,13 @@ test('settings: basic / team / projects, advanced profile.json folded away', () 
   const kk = prof.profile.agents.filter((a) => a.name === '꼬망')[0];
   assert.ok(kk && /비서/.test(kk.role) && /전달/.test(kk.role), '꼬망 = 비서·전달자');
   const by = (n) => prof.profile.agents.filter((a) => a.name === n)[0] || {};
-  assert.ok(/배분/.test(by('쪼꼬').role) && /05분/.test(by('쪼꼬').role), '쪼꼬 = 업무 배분 (05분)');
-  assert.ok(/56~59분/.test(kk.role), '꼬망 상단 정리 56~59분');
-  assert.ok(/40분/.test(by('햄찌').role), '햄찌 QA·머지 40분');
-  ['소피1', '소피2', '소피3', '수박이'].forEach((n) => assert.ok(/15분/.test(by(n).role), n + ' 착수 15분'));
-  assert.ok(/05분/.test(by('올라마').role), '올라마 아카이브 05분');
+  // 12-16 운영(노션 「담당별 지시문 (원본)」): 쪼꼬 컨트롤타워 50분 · 꼬망 하루 2번 정리 · 여왕1·2 1시간 1건.
+  assert.ok(/컨트롤타워/.test(by('쪼꼬').role) && /배분/.test(by('쪼꼬').role) && /50분/.test(by('쪼꼬').role), '쪼꼬 = 컨트롤타워 · 배분 (50분)');
+  assert.ok(/12:40/.test(kk.role) && /20:40/.test(kk.role), '꼬망 작업 기록 정리 하루 2번');
+  assert.ok(/QA/.test(by('햄찌').role) && /머지/.test(by('햄찌').role), '햄찌 = 게이트');
+  ['소피1', '소피2', '소피3'].forEach((n) => assert.ok(/15분/.test(by(n).role), n + ' 착수 15분'));
+  assert.ok(/정각/.test(by('여왕1').role) && /30분/.test(by('여왕2').role), '여왕1 정각 · 여왕2 30분, 1시간 1건');
+  assert.ok(prof.profile.notion.items >= 60, '노션 줄을 넉넉히 읽어야 번호 장부의 완료 줄(중단·재개 줄 아래)까지 닿는다');
 });
 
 

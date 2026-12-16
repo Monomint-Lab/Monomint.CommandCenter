@@ -559,7 +559,7 @@ def _fetch_notion():
     notion = _p()["notion"]
     if not notion.get("logPageId"):
         return None
-    items_n = max(1, min(50, int(notion.get("items") or 10)))
+    items_n = max(1, min(100, int(notion.get("items") or 10)))
     proc = _run(
         ["notion", "blocks", "list", notion["logPageId"], "--limit", str(items_n)],
         NOTION_BUDGET,
