@@ -56,6 +56,18 @@ function fixture() {
   ].concat(Array.from({ length: 12 }, (_, i) => ({ kind: '', who: '햄찌', when: '2026-12-13 06:' + String(10 + i), text: '[보고] 🐹 햄찌 · 12-13 06:' + (10 + i) + ' · 샘플 보고 ' + i + ' — 피드가 화면보다 길어지도록 넣은 줄' })));
   const services = (PROFILE.profile.liveApps || []).map((a, i) => ({ url: a.url, ok: i !== 1, status: i === 1 ? 503 : 200, ms: 120 }));
   const calmServices = services.map((x) => Object.assign({}, x, { ok: true, status: 200 }));
+  // 운영 한눈에 ①②: 노션 표에서 읽은 값(board.json live.usage · live.promo). 확인 시각은 지금 기준(KST)으로 만든다.
+  const kst = (msAgo) => { const d = new Date(Date.now() + 9 * 3600e3 - msAgo); const p = (n) => String(n).padStart(2, '0'); return p(d.getUTCMonth() + 1) + '-' + p(d.getUTCDate()) + ' ' + p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()); };
+  const usage = { ok: true, why: '', rows: [
+    { who: '여왕1', used: '8%', elapsed: '37%', verdict: '더 쓰기', reset: '일요일 19:00', checked: kst(3600e3) },
+    { who: '햄찌·클로드', used: '75%', elapsed: '48%', verdict: '아끼기', reset: '일요일 01:00', checked: kst(7200e3) },
+    { who: '쪼꼬', used: '미확인', elapsed: '미확인', verdict: '미확인', reset: '금요일 07:57', checked: kst(1800e3) + ' (직접 못 봄)' },
+    { who: '꼬망 (하루 한도)', used: '오늘 54%', elapsed: '오늘 약 30%', verdict: '아끼기', reset: '매일 04:00', checked: kst(3 * 86400e3) },
+  ] };
+  const promo = { ok: true, why: '', rows: [
+    { date: '2026-12-16', channel: '스레드', topic: '월급 실수령 비교기', numbers: '좋아요 0 · 댓글 0 · 조회수 못 봄' },
+    { date: '2026-12-17', channel: '스레드', topic: 'Orbit Merge', numbers: '좋아요 3 · 댓글 1' },
+  ] };
   const RUN = 'https://github.com/Monomint-Lab/Monomint.Services/actions/runs/12345678';
   const alerts = [
     { id: 'ci_fail|services|main', signal: 'ci_fail', label: 'CI 실패', level: 'P0', actionable: true, title: 'Monomint.Services main CI 실패',
@@ -79,7 +91,7 @@ function fixture() {
   return {
     // v3.3: the page draws itself from the deployed profile.json (repos, agents, links), like the server's initialData.
     boot: { profile: PROFILE, profile_filled: [], snapshot: { repos: [], notion: [], captured_at: '', source: 'none' } },
-    live: { ok: true, captured_at: NOW, source: 'gh', notion_source: 'live', warnings: [], repos, notion, totals: null, alerts, alerts_summary: summary, services, services_checked_at: NOW },
+    live: { ok: true, captured_at: NOW, source: 'gh', notion_source: 'live', warnings: [], repos, notion, totals: null, alerts, alerts_summary: summary, services, services_checked_at: NOW, usage, promo },
     calm: { ok: true, captured_at: NOW, source: 'gh', notion_source: 'live', warnings: [], repos, notion, totals: null, alerts: [], alerts_summary: { actionable: 0, p0: 0, p1: 0, p2: 0, degraded: 0, refresh_sec: 60 }, services: calmServices, services_checked_at: NOW },
   };
 }
@@ -215,6 +227,36 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
       svc: document.querySelector('#kpiSvcN').textContent, svcBad: document.querySelector('#kpiSvcBad').hidden }));
     check('390 no alerts: no badge, no banner', L.app <= 390 && L.badge && !/\bon\b/.test(L.warn), JSON.stringify(L));
     check('390 all services up: 12/12 style number and no red badge', /^(\d+)\/\1$/.test(L.svc) && L.svcBad, JSON.stringify(L));
+    await context.close();
+  }
+  // v4.3 운영 한눈에: 토큰 사용량 · 홍보 숫자 · PR 검토·알림 · 대표님 결정 · 서비스 점검 5줄이 현황 한 화면에. 못 읽은 값은 '못 봄'.
+  for (const width of [390, 1280]) {
+    const { context, page, errors } = await open({ width });
+    const G = await page.evaluate(() => {
+      const box = document.querySelector('#glanceList'), r = box.getBoundingClientRect();
+      const line = (k) => ((document.querySelector('#glanceList [data-glance="' + k + '"] .tm') || {}).textContent || '');
+      const chip = (k) => ((document.querySelector('#glanceList [data-glance="' + k + '"] .st') || {}).textContent || '');
+      return { keys: [...box.querySelectorAll('.trow')].map((b) => b.getAttribute('data-glance')), shown: r.width > 0 && r.height > 0 && r.top < window.innerHeight * 2,
+        usage: line('usage'), usageChip: chip('usage'), promo: line('promo'), pr: line('pr'), prChip: chip('pr'), gate: chip('gate'), svc: chip('svc'),
+        sw: document.documentElement.scrollWidth <= document.documentElement.clientWidth };
+    });
+    check(`${width}: 운영 한눈에 shows token use, promo numbers, PR review, decisions and service checks on the 현황 screen`,
+      G.keys.join() === 'usage,promo,pr,gate,svc' && G.shown && G.sw, JSON.stringify(G));
+    check(`${width}: token use counts 아끼기 / 더 쓰기 and marks unseen or day-old numbers as 못 봄`,
+      /아끼기 1/.test(G.usage) && /더 쓰기 1/.test(G.usage) && /못 봄 2/.test(G.usage) && G.usageChip === '아끼기 1', JSON.stringify(G));
+    check(`${width}: promo shows the latest recorded numbers, PR row flags the failing alert`,
+      /Orbit Merge · 좋아요 3 · 댓글 1/.test(G.promo) && G.prChip === '이상' && /열린 PR \d+/.test(G.pr) && /^\d+건$/.test(G.gate) && /^이상/.test(G.svc), JSON.stringify(G));
+    await page.click('#glanceList [data-glance="usage"]');
+    await page.waitForSelector('#viewer:not([hidden])');
+    const V = await page.evaluate(() => document.querySelector('#vwBody').textContent);
+    check(`${width}: tapping token use opens the drawer with reset times and the day-old rule`, /초기화 일요일 19:00/.test(V) && /하루 넘음, 마지막 오늘 54%/.test(V), V.slice(0, 300));
+    check(`${width}: 운영 한눈에 adds no console errors`, errors.length === 0, errors.join(' | '));
+    await context.close();
+  }
+  {
+    const { context, page } = await open({ width: 390, calm: true });
+    const U = await page.evaluate(() => ['usage', 'promo'].map((k) => (document.querySelector('#glanceList [data-glance="' + k + '"] .st') || {}).textContent));
+    check('390 no tables read: token use and promo show 못 봄, never a guessed number', U.join() === '못 봄,못 봄', JSON.stringify(U));
     await context.close();
   }
   for (const width of [320, 390]) {

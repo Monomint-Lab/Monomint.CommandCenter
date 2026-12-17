@@ -10,6 +10,8 @@ board.json 한 파일({ load, live })로 씁니다. 화면(index.html)은 서버
 - 공개 페이지에 올라가므로 노션 줄에서 이메일 · 전화번호 · 토큰처럼 보이는 값을 지우고 씁니다.
 - 모듈5: 프로필의 운영 중 서비스(liveApps) https 주소마다 GET 1회로 응답 상태 · 걸린 시간 ·
   GA(gtag) · 광고(AdSense) 태그 유무를 확인해 live.services 에 넣습니다(키·로그인 없음).
+- 운영 한눈에: 프로필 notion.usagePageId(「토큰 점검표」) · notion.promoPageId(「홍보 기록」)의 표를 머리줄 이름으로
+  읽어 live.usage · live.promo({ ok, rows, why })에 넣습니다. 못 읽으면 ok=False 와 이유 1줄만 — 화면은 '못 봄'.
 - 쓰기 명령은 없습니다(머지·푸시·노션 수정 없음).
 
 실행: python3 scripts/build_board.py --out _site/board.json
@@ -116,6 +118,61 @@ def make_notion_fetcher(app_mod, token: str, opener=None):
     return fetch
 
 
+# 운영 한눈에 ①②: 노션 표 두 개를 머리줄 이름으로 읽는다(열 순서가 바뀌어도 됨). 없는 칸은 빈 문자열.
+USAGE_COLS = {"who": "누구", "used": "이번 주 쓴 %", "elapsed": "지난 시간 %", "verdict": "판정",
+              "reset": "초기화", "checked": "확인 시각"}
+PROMO_COLS = {"date": "날짜", "channel": "채널", "topic": "주제", "numbers": "반응 숫자"}  # 주소 칸은 싣지 않는다
+_NOTION_ID = re.compile(r"^[0-9a-fA-F-]{32,36}$")
+CELL_MAX = 120
+TABLE_ROWS = 20
+
+
+def cell_text(cell) -> str:
+    return "".join(str(r.get("plain_text") or "") for r in (cell or []) if isinstance(r, dict))
+
+
+def notion_tables(page_id: str, token: str, opener=None):
+    """페이지 맨 위 표들 → [[셀 문자열, …](머리줄 포함), …]. 하나라도 못 읽으면 None."""
+    blocks = notion_blocks(page_id, token, 100, opener)
+    if blocks is None:
+        return None
+    tables = []
+    for b in blocks:
+        if not isinstance(b, dict) or b.get("type") != "table" or not b.get("id"):
+            continue
+        rows = notion_blocks(str(b["id"]), token, 100, opener)
+        if rows is None:
+            return None
+        tables.append([[redact(cell_text(c)).strip()[:CELL_MAX] for c in (r.get("table_row") or {}).get("cells") or []]
+                       for r in rows if isinstance(r, dict) and r.get("type") == "table_row"])
+    return tables
+
+
+def read_sheet(page_id: str, token: str, cols: dict, opener=None) -> dict:
+    """노션 표 하나 → { ok, rows, why }. 못 읽으면 ok=False 와 이유 1줄(화면은 '못 봄'으로 보여 준다)."""
+    if not token:
+        return {"ok": False, "rows": [], "why": "노션 시크릿이 없어 못 읽음"}
+    if not page_id or not _NOTION_ID.match(page_id):
+        return {"ok": False, "rows": [], "why": "프로필에 노션 페이지가 없음"}
+    tables = notion_tables(page_id, token, opener)
+    if tables is None:
+        return {"ok": False, "rows": [], "why": "노션 표를 못 읽음(통합 연결 확인 필요)"}
+    for t in tables:
+        if not t:
+            continue
+        head = t[0]
+        if not all(name in head for name in cols.values()):
+            continue
+        at = {k: head.index(v) for k, v in cols.items()}
+        rows = []
+        for r in t[1:TABLE_ROWS + 1]:
+            rec = {k: (r[i] if i < len(r) else "") for k, i in at.items()}
+            if any(rec.values()):
+                rows.append(rec)
+        return {"ok": True, "rows": rows, "why": ""}
+    return {"ok": False, "rows": [], "why": "표 머리줄이 달라 못 읽음"}
+
+
 def tolerate_graphql_errors(app_mod):
     """gh api graphql 은 비공개 저장소 하나만 못 읽어도 exit 1 을 낸다. data 가 있으면 그 부분 결과를 쓴다."""
     original = app_mod._run
@@ -211,6 +268,9 @@ def build(token: str = "", opener=None, app_mod=None, svc_opener=None) -> dict:
     load = client.get("/api/load").get_json()
     live = scrub_live(client.get("/api/live").get_json())
     load.setdefault("snapshot", {})["notion"] = []  # 정적 판은 live 칸만 쓴다(중복 줄이기)
+    notion = app_mod._p()["notion"]
+    live["usage"] = read_sheet(str(notion.get("usagePageId") or ""), token, USAGE_COLS, opener)
+    live["promo"] = read_sheet(str(notion.get("promoPageId") or ""), token, PROMO_COLS, opener)
     if svc_opener is not None:
         live["services"] = check_services(load.get("live_apps") or [], svc_opener)
         live["services_checked_at"] = datetime.now(KST).replace(microsecond=0).isoformat()
@@ -238,9 +298,11 @@ def main(argv=None) -> int:
     repos = live.get("repos") or []
     seen = sum(1 for r in repos if not r.get("stale"))
     svc = live.get("services") or []
-    print("board.json: 저장소 %d/%d 관측 · 노션 %s %d줄 · 경고 %d건 · 서비스 %d/%d 응답" % (
+    print("board.json: 저장소 %d/%d 관측 · 노션 %s %d줄 · 경고 %d건 · 서비스 %d/%d 응답 · 토큰표 %s · 홍보표 %s" % (
         seen, len(repos), live.get("notion_source"), len(live.get("notion") or []),
-        len(live.get("alerts") or []), sum(1 for x in svc if x.get("ok")), len(svc)))
+        len(live.get("alerts") or []), sum(1 for x in svc if x.get("ok")), len(svc),
+        "%d줄" % len(live["usage"]["rows"]) if live["usage"]["ok"] else "못 봄",
+        "%d줄" % len(live["promo"]["rows"]) if live["promo"]["ok"] else "못 봄"))
     return 0
 
 

@@ -105,6 +105,62 @@ class Build(unittest.TestCase):
         self.assertIn("노션 조회 실패 — 캐시로 표시", board["live"]["warnings"])
 
 
+def table_opener(tables, seen=None):
+    """페이지 children → table 블록들, table children → table_row 들. tables = {table_id: [[셀...], ...]}."""
+    def rich(t):
+        return [{"plain_text": t}]
+
+    def opener(req, timeout=None):
+        if seen is not None:
+            seen.append(req.full_url)
+        for tid, rows in tables.items():
+            if "/blocks/%s/children" % tid in req.full_url:
+                return FakeRes(json.dumps({"results": [
+                    {"type": "table_row", "table_row": {"cells": [rich(c) for c in r]}} for r in rows]}).encode("utf-8"))
+        return FakeRes(json.dumps({"results": [{"type": "paragraph", "paragraph": {"rich_text": rich("설명")}}] + [
+            {"type": "table", "id": tid, "has_children": True, "table": {}} for tid in tables]}).encode("utf-8"))
+    return opener
+
+
+PAGE = "438e8ab3-314b-813c-bf0b-dcf58be75ca5"
+
+
+class Sheets(unittest.TestCase):
+    USAGE = [["누구", "이번 주 쓴 %", "지난 시간 %", "판정", "초기화", "확인 시각", "적는 사람"],
+             ["여왕1", "8%", "37%", "더 쓰기", "일요일 19:00", "12-16 09:34", "여왕1"],
+             ["쪼꼬", "미확인", "미확인", "미확인", "금요일 07:57", "12-17 20:50 (직접 못 봄) me@example.com", "쪼꼬"]]
+
+    def test_reads_by_header_name(self):
+        other = [["판정", "기준", "배정"], ["아끼기", "x", "y"]]
+        out = bb.read_sheet(PAGE, TOKEN, bb.USAGE_COLS, table_opener({"t-other": other, "t-usage": self.USAGE}))
+        self.assertTrue(out["ok"])
+        self.assertEqual([r["who"] for r in out["rows"]], ["여왕1", "쪼꼬"])
+        self.assertEqual(out["rows"][0], {"who": "여왕1", "used": "8%", "elapsed": "37%", "verdict": "더 쓰기",
+                                          "reset": "일요일 19:00", "checked": "12-16 09:34"})
+        self.assertNotIn("example.com", json.dumps(out, ensure_ascii=False))
+
+    def test_promo_drops_the_link_column(self):
+        promo = [["날짜", "채널", "주제", "주소", "반응 숫자"], ["2026-12-17", "스레드", "B", "https://x.example/p", "좋아요 3"]]
+        out = bb.read_sheet(PAGE, TOKEN, bb.PROMO_COLS, table_opener({"t1": promo}))
+        self.assertEqual(out["rows"], [{"date": "2026-12-17", "channel": "스레드", "topic": "B", "numbers": "좋아요 3"}])
+
+    def test_unseen_reasons(self):
+        self.assertFalse(bb.read_sheet(PAGE, "", bb.USAGE_COLS, table_opener({}))["ok"])
+        self.assertIn("못 읽음", bb.read_sheet(PAGE, TOKEN, bb.USAGE_COLS, failing_opener)["why"])
+        self.assertIn("머리줄", bb.read_sheet(PAGE, TOKEN, bb.USAGE_COLS, table_opener({"t": [["a", "b"]]}))["why"])
+        self.assertIn("페이지", bb.read_sheet("not-an-id", TOKEN, bb.USAGE_COLS, table_opener({}))["why"])
+
+    def test_build_puts_both_sheets_in_live(self):
+        if os.path.exists(APP.CACHE_FILE):
+            os.remove(APP.CACHE_FILE)
+        board = bb.build("", opener_for([]), app_mod=APP)
+        self.assertEqual(board["live"]["usage"]["ok"], False)
+        self.assertEqual(board["live"]["promo"]["ok"], False)
+        board = bb.build(TOKEN, table_opener({"t-usage": self.USAGE}), app_mod=APP)
+        self.assertTrue(board["live"]["usage"]["ok"])
+        self.assertNotIn(TOKEN, json.dumps(board, ensure_ascii=False))
+
+
 class FakePage(FakeRes):
     def __init__(self, body, status=200):
         super().__init__(body.encode("utf-8"))
