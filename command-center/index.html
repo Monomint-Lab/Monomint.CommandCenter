@@ -495,6 +495,8 @@
   .kpi[data-tone="warn"] .kv{color:var(--amber)}
   .kpi[data-tone="bad"] .kv{color:var(--red)}
   .kpi .st{position:absolute;top:14px;right:14px}
+  /* 운영 한눈에 5칸 — 한 줄 요약, 누르면 서랍에서 자세히 */
+  .glance .trow{min-height:56px;padding:10px 14px}
 
   /* 할 일 보드 */
   .btabs{display:flex;gap:4px;margin:0 0 12px;padding:4px;border-radius:10px;background:#F1F1F3}
@@ -592,6 +594,10 @@
     .viewer{left:auto;right:0;top:0;bottom:0;width:min(440px,40vw);max-height:none;border-radius:0;border-width:0 0 0 1px}
     .toast{bottom:24px}
   }
+  @media (min-width:900px){
+    .glance{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
+    .p-kpi .ph{margin:16px 0 8px}
+  }
   @media (min-width:1280px){
     .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
   }
@@ -635,6 +641,8 @@
             <button class="kpi" id="kpiDone" type="button" data-col="done"><span class="kl">오늘 완료</span><span class="kv" id="kpiDoneN">–</span><span class="ks" id="kpiDoneS">완료 보고와 머지</span></button>
             <div class="kpi" id="kpiSvc"><span class="kl">라이브 서비스</span><span class="kv" id="kpiSvcN">–</span><span class="ks" id="kpiSvcS">접속 상태</span><span class="st" data-s="bad" id="kpiSvcBad" hidden>이상</span></div>
           </div>
+          <div class="ph"><h2 id="glTitle">운영 한눈에</h2><span class="cnt" id="glCount"></span></div>
+          <div class="tlist glance" id="glanceList" aria-labelledby="glTitle"></div>
         </section>
 
         <section class="pane p-board" id="boardPane" aria-labelledby="bdTitle">
@@ -782,7 +790,7 @@
             <span id="infoSrc">source —</span>
             <span id="infoSync">마지막 확인 —</span>
             <span>읽기 전용</span>
-            <span id="ccVersion">v4.2.0</span>
+            <span id="ccVersion">v4.3.0</span>
           </div>
           <p class="note" id="infoNote"></p>
         </div>
@@ -2103,6 +2111,112 @@
     return parts.join(" · ");
   }
   /* svc:end */
+  /* glance:start — 운영 한눈에 5칸(순수 함수 · 화면·네트워크 없음 · 정적 테스트가 이 구간만 떼어 돌린다).
+     ① 토큰 사용량 ② 홍보 숫자는 board.json 생성 때 노션 「토큰 점검표」·「홍보 기록」 표에서 읽은 live.usage · live.promo
+     ({ ok, rows, why })만 쓴다. 표가 없거나 못 읽은 값은 '못 봄'으로 두고 짐작하지 않는다. 확인한 지 하루가 넘은 숫자도 '못 봄'. */
+  var GLANCE_UNSEEN = /미확인|못\s*봄/;
+  var GLANCE_CHIP = { ok: "done", warn: "review", bad: "bad", unseen: "wait" };
+  // "12-16 09:40", "12-16 오전 (대표님 화면)" → 그 시각(ms). 시각이 없으면 그날 23:59로 본다(늦게 잡아 '하루 넘음'을 섣불리 붙이지 않음).
+  function glanceStamp(s, nowMs, offMin) {
+    var m = /(\d{1,2})-(\d{1,2})(?:\s+(\d{1,2}):(\d\d))?/.exec(String(s || ""));
+    if (!m) return 0;
+    var off = (offMin == null ? 540 : offMin) * 60000, now = new Date(nowMs + off), y = now.getUTCFullYear(), mo = +m[1];
+    if (mo < 1 || mo > 12) return 0;
+    if (mo > now.getUTCMonth() + 2) y--;
+    var hh = m[3] != null ? +m[3] : 23, mm = m[4] != null ? +m[4] : 59;
+    return Date.UTC(y, mo - 1, +m[2], hh, mm) - off;
+  }
+  function glanceUsage(usage, nowMs, offMin) {
+    var rows = usage && usage.ok && Array.isArray(usage.rows) ? usage.rows : [];
+    var out = { key: "usage", label: "토큰 사용량", state: "unseen", chip: "못 봄", line: "", body: "" };
+    if (!rows.length) {
+      out.line = "못 봄 · " + ((usage && usage.why) || "노션 사용량 표를 아직 못 읽었어요");
+      out.body = out.line + "\n짐작한 숫자는 넣지 않아요.";
+      return out;
+    }
+    var n = { save: 0, more: 0, fit: 0, unseen: 0 }, lines = [];
+    rows.forEach(function (r) {
+      if (!r || !r.who) return;
+      var at = glanceStamp(r.checked, nowMs, offMin), old = !at || nowMs - at > 24 * 3600000;
+      var unseen = old || GLANCE_UNSEEN.test(String(r.used || "")) || !String(r.used || "").trim();
+      var v = String(r.verdict || "");
+      if (unseen) n.unseen++; else if (/아끼/.test(v)) n.save++; else if (/더\s*쓰/.test(v)) n.more++; else n.fit++;
+      var used = unseen ? "못 봄" + (old && r.used && !GLANCE_UNSEEN.test(r.used) ? "(하루 넘음, 마지막 " + r.used + ")" : "") : r.used;
+      lines.push(r.who + " · " + used + (unseen ? "" : (r.elapsed && r.elapsed !== "-" ? " / 지난 시간 " + r.elapsed : "") + (v ? " · " + v : "")) +
+        (r.reset ? " · 초기화 " + r.reset : "") + (r.checked ? " · 확인 " + r.checked : ""));
+    });
+    var parts = [];
+    if (n.save) parts.push("아끼기 " + n.save);
+    if (n.fit) parts.push("알맞음 " + n.fit);
+    if (n.more) parts.push("더 쓰기 " + n.more);
+    if (n.unseen) parts.push("못 봄 " + n.unseen);
+    out.state = n.unseen === lines.length ? "unseen" : n.save ? "warn" : "ok";
+    out.chip = out.state === "unseen" ? "못 봄" : n.save ? "아끼기 " + n.save : "정상";
+    out.line = parts.join(" · ");
+    out.body = lines.join("\n") + "\n\n확인한 지 하루가 넘은 숫자는 못 봄으로 보여요.";
+    return out;
+  }
+  function glancePromo(promo) {
+    var rows = promo && promo.ok && Array.isArray(promo.rows) ? promo.rows.filter(function (r) { return r && (r.topic || r.numbers); }) : [];
+    var out = { key: "promo", label: "홍보 숫자", state: "unseen", chip: "못 봄", line: "", body: "" };
+    if (!rows.length) {
+      out.line = "못 봄 · " + ((promo && promo.why) || "노션 홍보 표를 아직 못 읽었어요");
+      out.body = out.line + "\n숫자 모으기는 담당 몫이고, 여기서는 표에 적힌 숫자만 보여 줘요.";
+      return out;
+    }
+    var last = rows[rows.length - 1], seen = !GLANCE_UNSEEN.test(String(last.numbers || ""));
+    out.state = seen ? "ok" : "unseen";
+    out.chip = seen ? "기록됨" : "못 봄";
+    out.line = [String(last.date || "").slice(5), last.channel, last.topic].filter(Boolean).join(" ") + " · " + (last.numbers || "숫자 없음");
+    out.body = rows.slice().reverse().map(function (r) {
+      return [r.date, r.channel, r.topic].filter(Boolean).join(" · ") + "\n  " + (r.numbers || "숫자 없음");
+    }).join("\n");
+    return out;
+  }
+  // repos[].prs = [{ number, title, draft, mergeable, ci }] · alerts = [{ level, title }] · review = 검토 기다리는 번호 수(장부)
+  function glancePr(repos, alerts, review) {
+    var open = 0, bad = 0, lines = [];
+    (repos || []).forEach(function (r) {
+      (r && Array.isArray(r.prs) ? r.prs : []).forEach(function (p) {
+        if (!p) return;
+        open++;
+        var why = p.mergeable === "CONFLICTING" ? "충돌" : p.ci === "failure" ? "CI 실패" : p.ci === "pending" ? "CI 도는 중" : p.draft ? "초안" : p.ci === "success" ? "CI 통과" : "CI 미확인";
+        if (why === "충돌" || why === "CI 실패") bad++;
+        lines.push((r.short || r.name || r.key || "") + " #" + p.number + " · " + why + (p.title ? " · " + p.title : ""));
+      });
+    });
+    var p0 = 0, p1 = 0;
+    (alerts || []).forEach(function (a) { if (a && a.level === "P0") p0++; else if (a && a.level === "P1") p1++; });
+    var out = { key: "pr", label: "PR 검토 · 알림", state: "ok", chip: "정상", line: "", body: "" };
+    out.state = p0 || bad ? "bad" : (review || p1) ? "warn" : "ok";
+    out.chip = out.state === "bad" ? "이상" : out.state === "warn" ? "검토 대기" : "정상";
+    out.line = "열린 PR " + open + (bad ? " · 충돌·실패 " + bad : "") + " · 검토 기다림 " + (review || 0) + " · 경고 " + (p0 ? "긴급 " + p0 + " · " : "") + "확인 " + p1;
+    out.body = (lines.length ? lines.join("\n") : "열린 PR이 없어요") + "\n\n긴급 경고 " + p0 + "건 · 확인 경고 " + p1 + "건(자세한 내용은 설정 → 확인 필요)";
+    return out;
+  }
+  // mine = 내 확인 대기 항목 제목들 · gate = 대표님 "머지해"를 기다리는 번호들(장부)
+  function glanceGate(mine, gate, who) {
+    mine = mine || []; gate = gate || [];
+    var n = mine.length + gate.length, out = { key: "gate", label: (who || "대표님") + " 결정", state: n ? "warn" : "ok", chip: n ? n + "건" : "없음", line: "", body: "" };
+    out.line = n ? "결정이 필요한 일 " + n + "건" + (gate.length ? " · 머지 결정 " + gate.length : "") : "지금 결정할 일이 없어요";
+    out.body = n ? mine.concat(gate).map(function (s) { return "· " + s; }).join("\n") : out.line;
+    return out;
+  }
+  // sum = svcSummary(...) · rows = [{ name, state, status, ms }] · checked = "MM-DD HH:MM" 같은 짧은 시각
+  function glanceSvc(sum, rows, checked) {
+    sum = sum || {};
+    var out = { key: "svc", label: "서비스 점검", state: "ok", chip: "정상", line: "", body: "" };
+    if (!sum.total) { out.state = "unseen"; out.chip = "없음"; out.line = "등록된 서비스가 없어요"; out.body = out.line; return out; }
+    if (sum.unknown === sum.total) { out.state = "unseen"; out.chip = "확인 전"; }
+    else if (sum.fail) { out.state = "bad"; out.chip = "이상 " + sum.fail; }
+    out.line = sum.unknown === sum.total ? "서비스 " + sum.total + "개 · 상태 확인 전" :
+      "응답 " + sum.ok + "/" + sum.total + (sum.fail ? " · 응답 없음 " + sum.fail : "") + (sum.slow ? " · 느림 " + sum.slow : "") + (sum.unknown ? " · 확인 전 " + sum.unknown : "") + (checked ? " · " + checked + " 확인" : "");
+    out.body = (rows || []).map(function (r) {
+      return r.name + " · " + (r.state === "ok" ? "정상" : r.state === "fail" ? "응답 없음" + (r.status ? "(" + r.status + ")" : "") : "확인 전") + (r.ms ? " · " + r.ms + "ms" : "");
+    }).join("\n") || out.line;
+    return out;
+  }
+  /* glance:end */
   /* home:start — v4.1 대시보드 계산(순수 함수 · 화면·네트워크 없음 · 정적 테스트가 이 구간만 떼어 돌린다).
      KPI 4칸 · 할 일 보드 3단계(내 확인 대기 / 진행 중 / 완료) · 에이전트 현황 · 피드 대체 — 숫자는 받은 데이터에서만 센다. */
   var HOME_STATUS = { doing: "작업중", wait: "대기중", review: "확인필요", done: "완료" };
@@ -2571,7 +2685,41 @@
       !k.svcTotal ? "등록된 서비스가 없어요" : k.svcFail ? "접속이 안 되는 곳 " + k.svcFail + "곳" : k.svcUnknown === k.svcTotal ? "상태 확인 전" : k.svcUnknown ? "확인 전 " + k.svcUnknown + "곳" : "모두 정상", k.svcFail ? "bad" : "");
     var bad = $("#kpiSvcBad"); if (bad) { bad.hidden = !k.svcFail; bad.textContent = "이상 " + k.svcFail; }
     var mb = $("#mineBadge"); if (mb) { mb.hidden = !k.mine; mb.textContent = String(k.mine); }
+    renderGlance(items, jobs, svc);
     renderBoard(items);
+  }
+  // ②-2 운영 한눈에 — 토큰 사용량 · 홍보 숫자 · PR 검토·알림 · 대표님 결정 · 서비스 점검을 한 줄씩. 못 읽은 값은 '못 봄'.
+  function renderGlance(items, jobs, svc) {
+    var box = clear($("#glanceList"));
+    if (!box) return;
+    var now = Date.now(), off = tzOffsetMin(new Date(now)), idx = svcIndex(live && live.services);
+    var svcRows = ((P && P.liveApps) || []).filter(function (a) { return a && typeof a === "object"; }).map(function (a) {
+      var r = idx[a.url]; return { name: a.name || a.url || "", state: svcState(r), status: r ? r.status : 0, ms: r ? r.ms : 0 };
+    });
+    var at = live && live.services_checked_at, gate = ledgerOpen(jobs).filter(function (j) { return j.gate; });
+    var rows = [
+      glanceUsage(live && live.usage, now, off),
+      glancePromo(live && live.promo),
+      glancePr(mergedRepos(), alertsVisible(), ledgerTally(jobs).review),
+      glanceGate(homeMine(items).map(function (x) { return x.title; }), gate.map(function (j) { return j.no + " · " + (j.what || j.pr || "머지 결정"); }), ((P && P.notion) || {}).decisionLabel),
+      glanceSvc(svc, svcRows, at ? md(at) + " " + hm(at) : "")
+    ];
+    var need = rows.filter(function (g) { return g.state === "bad" || g.state === "warn"; }).length, unseen = rows.filter(function (g) { return g.state === "unseen"; }).length;
+    txt($("#glCount"), (need ? "볼 것 " + need : "모두 괜찮음") + (unseen ? " · 못 봄 " + unseen : ""));
+    rows.forEach(function (g) {
+      var id = "glance:" + g.key;
+      VIEW[id] = { id: id, src: "glance", ls: { s: GLANCE_CHIP[g.state] || "wait", label: g.chip }, title: g.label, what: g.label, state: g.chip, when: "", body: g.line + "\n\n" + g.body };
+      var b = el("button", "trow");
+      b.type = "button";
+      b.setAttribute("data-view", id);
+      b.setAttribute("data-glance", g.key);
+      b.setAttribute("aria-haspopup", "dialog");
+      b.appendChild(statusChip(VIEW[id]));
+      b.appendChild(el("span", "tt", g.label));
+      b.appendChild(el("span", "tm", g.line));
+      b.title = g.line;
+      box.appendChild(b);
+    });
   }
   // ①-2 번호별 일 — 노션 번호(1217-6)마다 담당 · 단계 · PR · 본 커밋. 막힘 → 대표님 결정 → 검토 → 작업 중 → 배정 순.
   function renderLedger(jobs) {

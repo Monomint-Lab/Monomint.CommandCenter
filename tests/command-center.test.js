@@ -14,7 +14,7 @@ const readme = read('command-center/README.md');
 const changelog = read('CHANGELOG.md');
 const ci = read('.github/workflows/ci.yml');
 const rules = read('command-center/alerts.py');
-const VERSION = '4.2.0';
+const VERSION = '4.3.0';
 const profileText = read('command-center/profile.json');
 
 let failed = 0;
@@ -324,6 +324,53 @@ test('module 5: service status summary (pure) feeds the 라이브 서비스 KPI'
   assert.ok(!/innerHTML\s*=\s*[^"]/.test(block), 'textContent only');
 });
 
+
+test('v4.3 운영 한눈에: token use, promo numbers, PR review, decisions, service checks (pure, never guesses)', () => {
+  const block = (js.match(/\/\* glance:start[\s\S]*?glance:end \*\//) || [''])[0];
+  assert.ok(block, 'glance block');
+  assert.ok(!/innerHTML|fetch\(|document\./.test(block), 'pure: no DOM, no network');
+  const ctx = {}; vm.runInNewContext(block.replace(/^\/\*[\s\S]*?\*\//, '') + '\nthis.f={glanceStamp,glanceUsage,glancePromo,glancePr,glanceGate,glanceSvc};', ctx);
+  const f = ctx.f;
+  const now = Date.UTC(2026, 11, 17, 13, 30);  // 12-17 22:30 KST
+  assert.strictEqual(f.glanceStamp('12-17 21:30', now, 540), Date.UTC(2026, 11, 17, 12, 30));
+  assert.strictEqual(f.glanceStamp('12-16 오전 (대표님 화면)', now, 540), Date.UTC(2026, 11, 16, 14, 59), 'date only = that day 23:59');
+  assert.strictEqual(f.glanceStamp('없음', now, 540), 0);
+  // ① 표를 못 읽으면 '못 봄'과 이유만
+  const none = f.glanceUsage(undefined, now, 540);
+  assert.strictEqual(none.state + '|' + none.chip, 'unseen|못 봄');
+  assert.ok(/못 봄/.test(none.line) && !/\d+%/.test(none.line), 'no number when nothing was read');
+  assert.ok(/통합/.test(f.glanceUsage({ ok: false, rows: [], why: '노션 표를 못 읽음(통합 연결 확인 필요)' }, now, 540).line), 'reason shown');
+  const u = f.glanceUsage({ ok: true, rows: [
+    { who: '여왕1', used: '8%', elapsed: '37%', verdict: '더 쓰기', reset: '일요일 19:00', checked: '12-17 21:00' },
+    { who: '햄찌', used: '75%', elapsed: '48%', verdict: '아끼기', reset: '일요일 01:00', checked: '12-17 20:00' },
+    { who: '쪼꼬', used: '미확인', elapsed: '미확인', verdict: '미확인', reset: '금요일 07:57', checked: '12-17 20:50 (직접 못 봄)' },
+    { who: '꼬망', used: '오늘 54%', elapsed: '30%', verdict: '아끼기', reset: '매일 04:00', checked: '12-16 09:34' },
+  ] }, now, 540);
+  assert.strictEqual(u.line, '아끼기 1 · 더 쓰기 1 · 못 봄 2');
+  assert.strictEqual(u.state + '|' + u.chip, 'warn|아끼기 1');
+  assert.ok(/꼬망 · 못 봄\(하루 넘음, 마지막 오늘 54%\)/.test(u.body), 'day-old number is 못 봄 but keeps the last value');
+  assert.ok(/쪼꼬 · 못 봄 · 초기화 금요일 07:57/.test(u.body) && /여왕1 · 8% \/ 지난 시간 37% · 더 쓰기 · 초기화 일요일 19:00/.test(u.body), 'reset time on every row');
+  // ② 홍보: 마지막 줄, 못 봄은 못 봄
+  assert.strictEqual(f.glancePromo(null).chip, '못 봄');
+  const pr = f.glancePromo({ ok: true, rows: [{ date: '2026-12-16', channel: '스레드', topic: 'A', numbers: '좋아요 0' }, { date: '2026-12-17', channel: '스레드', topic: 'B', numbers: '좋아요·댓글 못 봄' }] });
+  assert.strictEqual(pr.line, '12-17 스레드 B · 좋아요·댓글 못 봄');
+  assert.strictEqual(pr.chip, '못 봄');
+  // ③ PR·알림
+  const p = f.glancePr([{ short: 'Hub', prs: [{ number: 37, ci: 'failure', title: 't' }, { number: 38, ci: 'success' }] }, { short: 'X', prs: [] }], [{ level: 'P1' }], 2);
+  assert.strictEqual(p.line, '열린 PR 2 · 충돌·실패 1 · 검토 기다림 2 · 경고 확인 1');
+  assert.strictEqual(p.chip, '이상');
+  assert.strictEqual(f.glancePr([], [], 0).chip, '정상');
+  // ④ 결정 ⑤ 서비스
+  assert.strictEqual(f.glanceGate(['a'], ['1217-6 · b'], '대표님').line, '결정이 필요한 일 2건 · 머지 결정 1');
+  assert.strictEqual(f.glanceGate([], [], '대표님').chip, '없음');
+  assert.strictEqual(f.glanceSvc({ total: 3, ok: 2, fail: 1, unknown: 0, slow: 0 }, [], '12-17 22:07').line, '응답 2/3 · 응답 없음 1 · 12-17 22:07 확인');
+  assert.strictEqual(f.glanceSvc({ total: 3, ok: 0, fail: 0, unknown: 3 }, [], '').chip, '확인 전');
+  // 화면: KPI 아래 5줄, 누르면 서랍
+  assert.ok(html.includes('<div class="tlist glance" id="glanceList" aria-labelledby="glTitle"></div>'), 'markup under the KPIs');
+  assert.ok(/renderGlance\(items, jobs, svc\);\s*renderBoard\(items\);/.test(js), 'drawn with the dashboard');
+  assert.ok(/glanceUsage\(live && live\.usage, now, off\)/.test(js) && /glancePromo\(live && live\.promo\)/.test(js), 'reads only live.usage / live.promo');
+  assert.ok(/"usagePageId": "[0-9a-f-]{36}"/.test(profileText) && /"promoPageId": "[0-9a-f-]{36}"/.test(profileText), 'profile names the two notion tables');
+});
 
 test('module 4: optional Worker API from <meta name="cc-api">, https only, board.json fallback', () => {
   assert.ok(html.includes('<meta name="cc-api" content="">'), 'meta present and empty (no account yet)');

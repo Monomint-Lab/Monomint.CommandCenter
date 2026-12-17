@@ -141,7 +141,11 @@
         "Carpe.diem확인필요",
         "꼬망확인필요"
       ],
-      "decisionLabel": "대표님"
+      "decisionLabel": "대표님",
+      "usagePageId": "438e8ab3-314b-813c-bf0b-dcf58be75ca5",
+      "usageName": "토큰 점검표",
+      "promoPageId": "438e8ab3-314b-81b1-8e8f-e4f3a4753a9c",
+      "promoName": "홍보 기록"
     },
     "goal": {
       "label": "월 매출",
