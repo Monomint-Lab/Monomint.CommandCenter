@@ -98,7 +98,7 @@ def make_notion_fetcher(app_mod, token: str, opener=None):
         page_id = notion.get("logPageId")
         if not page_id or not token:
             return None
-        n = max(1, min(50, int(notion.get("items") or 10)))
+        n = max(1, min(100, int(notion.get("items") or 10)))
         blocks = notion_blocks(page_id, token, n, opener)
         if blocks is None:
             return None

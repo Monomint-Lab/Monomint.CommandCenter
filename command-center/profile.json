@@ -136,7 +136,7 @@
     "notion": {
       "logPageId": "433e8ab3-314b-8104-8b55-c4bcd966a8d1",
       "logName": "뮤즈 작업 기록",
-      "items": 20,
+      "items": 100,
       "waitTags": [
         "Carpe.diem확인필요",
         "꼬망확인필요"
@@ -159,7 +159,7 @@
         "emoji": "🫧",
         "name": "꼬망",
         "engine": "Pickle",
-        "role": "대표님 비서·전달자 — 말씀 해석·전달 · 상단 25줄 정리(매시 56~59분)",
+        "role": "대표님 비서·전달자 — 말씀 해석·전달 · 작업 기록 정리 하루 2번(12:40·20:40) · 보고 13:00·21:00",
         "repos": [
           "*"
         ],
@@ -255,7 +255,7 @@
         "emoji": "🐹",
         "name": "햄찌",
         "engine": "Claude Code · 맥미니",
-        "role": "게이트 — QA·머지·수박이 큐 중계(매시 40분) · 실기기 QA · 역할표·문서 정합성",
+        "role": "게이트 — 개발·고장 수리·QA·머지 · 실기기 QA (12-20까지 배정 없음)",
         "repos": [
           "arcade",
           "services"
@@ -280,15 +280,15 @@
         "emoji": "🍫",
         "name": "쪼꼬",
         "engine": "Meta Muse",
-        "role": "업무 배분(매시 05분) · 아이디어 · SNS 홍보 · 리서치",
+        "role": "컨트롤타워 — 업무 배분·현황표(매시 50분) · 개선점 찾기(14:50) · 홍보(20:50)",
         "repos": [
           "services"
         ],
         "home": "services",
         "state": "상시",
         "chips": [
-          "업무 배분",
-          "노션 브릿지"
+          "컨트롤타워",
+          "작업 기록 한 곳"
         ],
         "mention": true,
         "preset": "지휘본부에서 불렀어. 오늘 홍보 할 일 한 줄로 정해서 바로 착수해줘",
@@ -300,11 +300,55 @@
         "reportsTo": "kkomang"
       },
       {
+        "id": "queen1",
+        "emoji": "👑",
+        "name": "여왕1",
+        "engine": "Claude Code",
+        "role": "Services 개발·계획서·검토 · 매시 정각 1건(머지→검토→개발 순)",
+        "repos": [],
+        "home": "services",
+        "state": "가동",
+        "chips": [
+          "~01/08",
+          "1시간 1건"
+        ],
+        "mention": true,
+        "preset": "지휘본부에서 불렀어. 작업 기록에서 [배정→여왕1] 1건만 확인해서 착수해줘",
+        "ask": {
+          "label": "다음 일 확인",
+          "text": "지휘본부에서 봤어. 여왕1에게 걸린 배정 1건 진행 상황 알려줘"
+        },
+        "queue": "notion",
+        "reportsTo": "jjokko"
+      },
+      {
+        "id": "queen2",
+        "emoji": "👑",
+        "name": "여왕2",
+        "engine": "Claude Duet",
+        "role": "검토·대기 일 · 매시 30분 1건([대기→여왕2]는 쪼꼬가 올린 뒤)",
+        "repos": [],
+        "home": "services",
+        "state": "가동",
+        "chips": [
+          "~01/08",
+          "1시간 1건"
+        ],
+        "mention": true,
+        "preset": "지휘본부에서 불렀어. 작업 기록에서 [배정→여왕2] 1건만 확인해서 착수해줘",
+        "ask": {
+          "label": "다음 일 확인",
+          "text": "지휘본부에서 봤어. 여왕2에게 걸린 배정 1건 진행 상황 알려줘"
+        },
+        "queue": "notion",
+        "reportsTo": "jjokko"
+      },
+      {
         "id": "subaki",
         "emoji": "🍉",
         "name": "수박이",
         "engine": "Telegram @monomint_bot",
-        "role": "24시간 자율 개선 · 착수·제작 매시 15분 · inbox 큐 30초 폴링",
+        "role": "작은 문구·링크 · 매시간 서비스 점검 · 색인 알리기 · 홍보 숫자 모으기",
         "repos": [
           "tools",
           "reviewreply",
@@ -330,7 +374,7 @@
         "emoji": "🦙",
         "name": "올라마",
         "engine": "Ollama qwen2.5-coder:7b",
-        "role": "맥미니 로컬 추론 · 봇 폴백 · 아카이브 이동(매시 05분)",
+        "role": "맥미니 로컬 반복 일 — 링크 점검 목록 · 댓글 분류 · 교정 표시(비용 0)",
         "repos": [],
         "home": "reviewreply",
         "state": "상시",
