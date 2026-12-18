@@ -14,7 +14,7 @@ const readme = read('command-center/README.md');
 const changelog = read('CHANGELOG.md');
 const ci = read('.github/workflows/ci.yml');
 const rules = read('command-center/alerts.py');
-const VERSION = '4.3.0';
+const VERSION = '4.4.0';
 const profileText = read('command-center/profile.json');
 
 let failed = 0;
@@ -908,6 +908,60 @@ test('v3.9 ops switch board: visibility / Pages / paid switches behind confirmat
   const prof = JSON.parse(read('command-center/profile.json')).profile;
   assert.ok(Array.isArray(prof.ops.extraRepos) && prof.ops.extraRepos.length >= 1, 'profile lists extra repos for the switch board');
   assert.ok(!/token|ghp_|github_pat_/i.test(JSON.stringify(prof.ops)), 'no token in the profile');
+});
+
+test('v4.4 결정할 일 · 파트 카드 · 향후 일정: Notion status table and plan page, mirrored read-only', () => {
+  const block = (js.match(/\/\* plan:start[\s\S]*?plan:end \*\//) || [''])[0];
+  assert.ok(block, 'plan block');
+  assert.ok(!/innerHTML|fetch\(|document\./.test(block), 'pure: no DOM, no network');
+  const ctx = {}; vm.runInNewContext(block.replace(/^\/\*[\s\S]*?\*\//, '') + '\nthis.f={planDecide,planStage,planParts,planSchedule};', ctx);
+  const f = ctx.f;
+  // ① 결정할 일 = 일 현황표 「대표님이 할 것」 줄 수 그대로(화면 수 = 현황표 수)
+  const table = { ok: true, checked: '12-18 17:50', rows: [
+    { order: '1', what: 'Services PR 35 약관 머지 결정', why: '약관 빈칸' },
+    { order: '2', what: 'ReviewReply PR 10 머지 결정', why: '법령 반영' },
+    { order: '3', what: '앱인토스 광고 사업자·정산 등록 결정', why: '' },
+    { order: '', what: '  ', why: '빈 줄은 세지 않음' }] };
+  const d = f.planDecide(table);
+  assert.strictEqual(d.n + '|' + d.rows.map((r) => r.rank).join(',') + '|' + d.checked, '3|1,2,3|12-18 17:50');
+  assert.strictEqual(d.n, table.rows.filter((r) => r.what.trim()).length, 'count equals the table rows');
+  const un = f.planDecide({ ok: false, rows: [], why: '노션 현황표를 못 읽음(통합 연결 확인 필요)' });
+  assert.ok(!un.ok && un.n === 0 && /통합/.test(un.why), 'unseen keeps the reason, no number');
+  assert.ok(!f.planDecide(undefined).ok && /못 읽었어요/.test(f.planDecide(undefined).why));
+  // ② 단계는 표의 글에서만 고르고, 못 고르면 '단계 미정'
+  const st = (now) => f.planStage({ now }).label;
+  assert.strictEqual([
+    st('1호 승인·출시 미룸, 2~13호 패키지 준비'), st('계획서 완료, 가입·제출 전'), st('스레드 매일 1개 진행 중'),
+    st('라이브 12종, 열린 PR 정리 중'), st('읽기 전용 현황판 v4.3.0'), st('정산 계좌·PayPal 준비 중'), st('결제 막힘')].join(','),
+    '대기,준비,진행,진행,단계 미정,준비,막힘');
+  assert.strictEqual(f.planStage({ stage: '진행', now: '준비 중' }).label, '진행', 'a 단계 column wins');
+  const now = Date.UTC(2026, 11, 18, 9, 0);  // 12-18 18:00 KST
+  const parts = f.planParts({ ok: true, parts: [
+    { part: '1. 앱인토스', now: '출시 미룸', decide: '출시 시점', at: '2026-12-18T03:00:00.000Z' },
+    { part: '3. 홍보', now: '진행 중', decide: '없음(위임 범위 안)', at: '2026-12-16T03:00:00.000Z' },
+    { part: '4. 블로그', now: '진행 중', decide: '없음' },
+    { part: '', now: 'x' }] }, now);
+  assert.strictEqual(parts.parts.length + '|' + parts.needs, '3|1', '없음 is not a decision; empty names dropped');
+  assert.ok(!parts.parts[0].stale && parts.parts[1].stale, 'older than a day = 확인 필요');
+  assert.ok(!f.planParts({ ok: false, why: '파트 표 머리줄이 달라 못 읽음' }, now).ok);
+  // ③ 향후 일정: 지난 날 숨김, 날짜순, 해 넘김, 날짜 없는 줄은 뒤에
+  const s = f.planSchedule([
+    { text: '12-20: 인스타 시작 판단' }, { text: '12-19: 스레드 3일째' }, { text: '12-17: 지난 일' },
+    { text: '12-25 08:50: 한도 초기화' }, { text: '사업자등록 완료 시: 1호 출시' }, { text: '01-16: 마지막 발행' }, { text: '2027-01-08: 인수인계' }], now, 540);
+  assert.strictEqual(s.items.map((x) => x.when).join(' / '), '12-19 (토) / 12-20 (일) / 12-25 (금) 08:50 / 2027-01-08 (금) / 2027-01-16 (토) / 사업자등록 완료 시');
+  assert.strictEqual(s.past + '|' + s.today + '|' + s.items[0].near + '|' + s.items[1].near + '|' + s.items[5].undated, '1|12-18|true|false|true');
+  assert.strictEqual(s.items[5].text, '1호 출시');
+  // 화면: 결정할 일 → 파트 카드 → 향후 일정 → KPI, 서랍은 읽기 전용(승인·보류 숨김), 노션 링크 없음
+  assert.ok(/id="decideList"[\s\S]*?id="partList"[\s\S]*?id="schedList"[\s\S]*?class="kpis"/.test(html), 'order inside the KPI pane');
+  assert.ok(/var dec = planDecide\(live && live\.decisions\)/.test(js) && /if \(dec\.ok\) setKpi\("kpiMine", String\(dec\.n\)/.test(js), 'KPI 결정할 일 = 현황표 수');
+  assert.ok(/planDecide\(live && live\.decisions\)\),/.test(js), '운영 한눈에 uses the same count');
+  assert.ok(/\$\$\("#vwOk, #vwHold"\)\.forEach\(function \(b\) \{ b\.hidden = ro; \}\)/.test(js) && /ro: true/.test(js), 'mirror rows open a read-only drawer');
+  assert.ok(/\.part\{[^}]*min-height:76px/.test(css) && /\.sched-d summary\{[^}]*min-height:44px/.test(css), 'tap targets ≥ 44px');
+  assert.ok(/"statusPageId": "[0-9a-f-]{36}"/.test(profileText) && /"planPageId": "[0-9a-f-]{36}"/.test(profileText), 'profile names the status table and plan page');
+  const ctx2 = {}; vm.runInNewContext((js.match(/\/\* glance:start[\s\S]*?glance:end \*\//) || [''])[0].replace(/^\/\*[\s\S]*?\*\//, '') + '\nthis.g=glanceGate;', ctx2);
+  const g = ctx2.g(['a', 'b'], ['1217-6 · x'], '대표님', d);
+  assert.strictEqual(g.chip + '|' + g.line, '3건|현황표 3건 · 가장 급한 것: Services PR 35 약관 머지 결정', 'glance gate follows the table when read');
+  assert.strictEqual(ctx2.g(['a'], ['1217-6 · b'], '대표님', un).line, '결정이 필요한 일 2건 · 머지 결정 1', 'falls back when the table is unseen');
 });
 
 if (failed) { console.log(`\n${failed} test(s) FAILED`); process.exit(1); }

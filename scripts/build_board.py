@@ -12,6 +12,9 @@ board.json 한 파일({ load, live })로 씁니다. 화면(index.html)은 서버
   GA(gtag) · 광고(AdSense) 태그 유무를 확인해 live.services 에 넣습니다(키·로그인 없음).
 - 운영 한눈에: 프로필 notion.usagePageId(「토큰 점검표」) · notion.promoPageId(「홍보 기록」)의 표를 머리줄 이름으로
   읽어 live.usage · live.promo({ ok, rows, why })에 넣습니다. 못 읽으면 ok=False 와 이유 1줄만 — 화면은 '못 봄'.
+- 결정할 일 · 파트 카드 · 향후 일정: notion.statusPageId(「일 현황표」의 「대표님이 할 것」 표 + 확인 시각)와
+  notion.planPageId(「파트별 현황·계획」의 파트 표 + 「날짜별 큰 일정」·「매일 반복」 목록)를 live.decisions · live.plan 에 넣습니다.
+  노션 일 현황표가 기준이고 화면은 거울입니다. 못 읽으면 ok=False 와 이유 1줄 — 화면은 '못 봄'(짐작한 숫자 없음).
 - 쓰기 명령은 없습니다(머지·푸시·노션 수정 없음).
 
 실행: python3 scripts/build_board.py --out _site/board.json
@@ -131,11 +134,8 @@ def cell_text(cell) -> str:
     return "".join(str(r.get("plain_text") or "") for r in (cell or []) if isinstance(r, dict))
 
 
-def notion_tables(page_id: str, token: str, opener=None):
-    """페이지 맨 위 표들 → [[셀 문자열, …](머리줄 포함), …]. 하나라도 못 읽으면 None."""
-    blocks = notion_blocks(page_id, token, 100, opener)
-    if blocks is None:
-        return None
+def tables_in(blocks, token: str, opener=None):
+    """블록 목록 안의 표들 → [[(셀 문자열 목록, 줄 고친 시각), …](머리줄 포함), …]. 하나라도 못 읽으면 None."""
     tables = []
     for b in blocks:
         if not isinstance(b, dict) or b.get("type") != "table" or not b.get("id"):
@@ -143,34 +143,146 @@ def notion_tables(page_id: str, token: str, opener=None):
         rows = notion_blocks(str(b["id"]), token, 100, opener)
         if rows is None:
             return None
-        tables.append([[redact(cell_text(c)).strip()[:CELL_MAX] for c in (r.get("table_row") or {}).get("cells") or []]
+        tables.append([([redact(cell_text(c)).strip()[:CELL_MAX] for c in (r.get("table_row") or {}).get("cells") or []],
+                        str(r.get("last_edited_time") or ""))
                        for r in rows if isinstance(r, dict) and r.get("type") == "table_row"])
     return tables
 
 
-def read_sheet(page_id: str, token: str, cols: dict, opener=None) -> dict:
-    """노션 표 하나 → { ok, rows, why }. 못 읽으면 ok=False 와 이유 1줄(화면은 '못 봄'으로 보여 준다)."""
+def notion_tables(page_id: str, token: str, opener=None):
+    """페이지 맨 위 표들 → [[셀 문자열, …](머리줄 포함), …]. 하나라도 못 읽으면 None."""
+    blocks = notion_blocks(page_id, token, 100, opener)
+    if blocks is None:
+        return None
+    tables = tables_in(blocks, token, opener)
+    return None if tables is None else [[cells for cells, _ in t] for t in tables]
+
+
+def _unseen(why: str, **extra) -> dict:
+    out = {"ok": False, "rows": [], "why": why}
+    out.update(extra)
+    return out
+
+
+def _page_check(page_id: str, token: str):
+    """읽기 전 확인 — 문제가 있으면 이유 1줄, 없으면 빈 문자열."""
     if not token:
-        return {"ok": False, "rows": [], "why": "노션 시크릿이 없어 못 읽음"}
+        return "노션 시크릿이 없어 못 읽음"
     if not page_id or not _NOTION_ID.match(page_id):
-        return {"ok": False, "rows": [], "why": "프로필에 노션 페이지가 없음"}
-    tables = notion_tables(page_id, token, opener)
-    if tables is None:
-        return {"ok": False, "rows": [], "why": "노션 표를 못 읽음(통합 연결 확인 필요)"}
-    for t in tables:
+        return "프로필에 노션 페이지가 없음"
+    return ""
+
+
+def pick_table(tables, cols: dict, optional=None, stamp: bool = False):
+    """머리줄에 cols 이름이 모두 있는 첫 표 → 줄 목록(dict). optional 칸은 있으면 읽는다. 없으면 None."""
+    optional = optional or {}
+    for t in tables or []:
         if not t:
             continue
-        head = t[0]
+        head = t[0][0]
         if not all(name in head for name in cols.values()):
             continue
         at = {k: head.index(v) for k, v in cols.items()}
+        at.update({k: head.index(v) for k, v in optional.items() if v in head})
         rows = []
-        for r in t[1:TABLE_ROWS + 1]:
-            rec = {k: (r[i] if i < len(r) else "") for k, i in at.items()}
+        for cells, edited in t[1:TABLE_ROWS + 1]:
+            rec = {k: (cells[i] if i < len(cells) else "") for k, i in at.items()}
             if any(rec.values()):
+                if stamp:
+                    rec["at"] = edited
                 rows.append(rec)
-        return {"ok": True, "rows": rows, "why": ""}
-    return {"ok": False, "rows": [], "why": "표 머리줄이 달라 못 읽음"}
+        return rows
+    return None
+
+
+def read_sheet(page_id: str, token: str, cols: dict, opener=None) -> dict:
+    """노션 표 하나 → { ok, rows, why }. 못 읽으면 ok=False 와 이유 1줄(화면은 '못 봄'으로 보여 준다)."""
+    why = _page_check(page_id, token)
+    if why:
+        return _unseen(why)
+    blocks = notion_blocks(page_id, token, 100, opener)
+    tables = None if blocks is None else tables_in(blocks, token, opener)
+    if tables is None:
+        return _unseen("노션 표를 못 읽음(통합 연결 확인 필요)")
+    rows = pick_table(tables, cols)
+    if rows is None:
+        return _unseen("표 머리줄이 달라 못 읽음")
+    return {"ok": True, "rows": rows, "why": ""}
+
+
+# 결정할 일: 노션 「일 현황표」의 「대표님이 할 것」 표가 기준(커맨드센터는 거울). 같은 페이지의 「확인 시각: 12-18 17:50」 줄도 싣는다.
+DECIDE_COLS = {"order": "순서", "what": "할 것", "why": "왜 필요한지"}
+_CHECKED = re.compile(r"확인\s*시각\s*[:：]\s*(.{1,40})")
+
+
+def read_decisions(page_id: str, token: str, opener=None) -> dict:
+    """「일 현황표」 → { ok, rows:[{order, what, why}], why, checked }. 못 읽으면 ok=False(화면은 '못 봄')."""
+    why = _page_check(page_id, token)
+    if why:
+        return _unseen(why, checked="")
+    blocks = notion_blocks(page_id, token, 100, opener)
+    tables = None if blocks is None else tables_in(blocks, token, opener)
+    if tables is None:
+        return _unseen("노션 현황표를 못 읽음(통합 연결 확인 필요)", checked="")
+    rows = pick_table(tables, DECIDE_COLS)
+    if rows is None:
+        return _unseen("「대표님이 할 것」 표 머리줄이 달라 못 읽음", checked="")
+    checked = ""
+    for b in blocks:
+        m = _CHECKED.search(redact(block_text(b)))
+        if m:
+            checked = m.group(1).strip()
+            break
+    return {"ok": True, "rows": rows, "why": "", "checked": checked}
+
+
+# 파트 카드 · 향후 일정: 노션 「파트별 현황·계획」 페이지의 파트 표(파트 · 지금 단계 · 다음 큰 단계 · 담당 · 대표 결정, 단계 칸은 있으면)와
+# 「날짜별 큰 일정」 · 「매일 반복」 제목 아래 목록 줄을 읽는다. 줄마다 노션에서 고친 시각(at)을 같이 싣는다.
+PART_COLS = {"part": "파트", "now": "지금 단계", "next": "다음 큰 단계", "owner": "담당", "decide": "대표 결정"}
+PART_OPTIONAL = {"stage": "단계"}
+_HEADINGS = ("heading_1", "heading_2", "heading_3")
+_LIST_TYPES = ("bulleted_list_item", "numbered_list_item", "to_do")
+LIST_MAX = 30
+
+
+def list_under(blocks, title_word: str):
+    """제목에 title_word 가 들어간 첫 제목 블록 아래 목록 줄들(다음 제목 전까지) → [{ text, at }]. 제목이 없으면 None."""
+    out, inside = None, False
+    for b in blocks or []:
+        if not isinstance(b, dict):
+            continue
+        kind = b.get("type") or ""
+        if kind in _HEADINGS:
+            if inside:
+                break
+            if title_word in block_text(b):
+                inside, out = True, []
+            continue
+        if inside and kind in _LIST_TYPES:
+            text = redact(block_text(b)).strip()[:CELL_MAX * 2]
+            if text and len(out) < LIST_MAX:
+                out.append({"text": text, "at": str(b.get("last_edited_time") or "")})
+    return out
+
+
+def read_plan(page_id: str, token: str, opener=None) -> dict:
+    """「파트별 현황·계획」 → { ok, why, parts, schedule, daily, at }. 파트 표를 못 읽으면 ok=False(화면은 '못 봄')."""
+    empty = {"parts": [], "schedule": [], "daily": [], "at": ""}
+    why = _page_check(page_id, token)
+    if why:
+        return dict(_unseen(why), **empty)
+    blocks = notion_blocks(page_id, token, 100, opener)
+    tables = None if blocks is None else tables_in(blocks, token, opener)
+    if tables is None:
+        return dict(_unseen("노션 계획 페이지를 못 읽음(통합 연결 확인 필요)"), **empty)
+    parts = pick_table(tables, PART_COLS, PART_OPTIONAL, stamp=True)
+    if parts is None:
+        return dict(_unseen("파트 표 머리줄이 달라 못 읽음"), **empty)
+    schedule = list_under(blocks, "날짜별") or []
+    daily = list_under(blocks, "매일") or []
+    stamps = [str(b.get("last_edited_time") or "") for b in blocks if isinstance(b, dict)]
+    return {"ok": True, "rows": [], "why": "", "parts": parts, "schedule": schedule, "daily": daily,
+            "at": max(stamps) if stamps else ""}
 
 
 def tolerate_graphql_errors(app_mod):
@@ -271,6 +383,8 @@ def build(token: str = "", opener=None, app_mod=None, svc_opener=None) -> dict:
     notion = app_mod._p()["notion"]
     live["usage"] = read_sheet(str(notion.get("usagePageId") or ""), token, USAGE_COLS, opener)
     live["promo"] = read_sheet(str(notion.get("promoPageId") or ""), token, PROMO_COLS, opener)
+    live["decisions"] = read_decisions(str(notion.get("statusPageId") or ""), token, opener)
+    live["plan"] = read_plan(str(notion.get("planPageId") or ""), token, opener)
     if svc_opener is not None:
         live["services"] = check_services(load.get("live_apps") or [], svc_opener)
         live["services_checked_at"] = datetime.now(KST).replace(microsecond=0).isoformat()
@@ -298,11 +412,14 @@ def main(argv=None) -> int:
     repos = live.get("repos") or []
     seen = sum(1 for r in repos if not r.get("stale"))
     svc = live.get("services") or []
-    print("board.json: 저장소 %d/%d 관측 · 노션 %s %d줄 · 경고 %d건 · 서비스 %d/%d 응답 · 토큰표 %s · 홍보표 %s" % (
+    print("board.json: 저장소 %d/%d 관측 · 노션 %s %d줄 · 경고 %d건 · 서비스 %d/%d 응답 · 토큰표 %s · 홍보표 %s · 결정할 일 %s · 파트 %s" % (
         seen, len(repos), live.get("notion_source"), len(live.get("notion") or []),
         len(live.get("alerts") or []), sum(1 for x in svc if x.get("ok")), len(svc),
         "%d줄" % len(live["usage"]["rows"]) if live["usage"]["ok"] else "못 봄",
-        "%d줄" % len(live["promo"]["rows"]) if live["promo"]["ok"] else "못 봄"))
+        "%d줄" % len(live["promo"]["rows"]) if live["promo"]["ok"] else "못 봄",
+        "%d건" % len(live["decisions"]["rows"]) if live["decisions"]["ok"] else "못 봄(%s)" % live["decisions"]["why"],
+        "%d개 · 일정 %d줄" % (len(live["plan"]["parts"]), len(live["plan"]["schedule"])) if live["plan"]["ok"]
+        else "못 봄(%s)" % live["plan"]["why"]))
     return 0
 
 

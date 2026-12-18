@@ -147,7 +147,7 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
       colorScheme: opts.scheme || 'light', reducedMotion: opts.reduced ? 'reduce' : 'no-preference',
     });
     await context.addInitScript((boot) => { window.initialData = boot; }, opts.boot || data.boot);
-    await context.route(/\/api\/live$/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.calm ? data.calm : data.live) }));
+    await context.route(/\/api\/live$/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.live || (opts.calm ? data.calm : data.live)) }));
     await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => route.abort());
     // 운영 스위치(알림·설정)가 읽는 GitHub 상태: 기본은 조용한 가짜 응답(실제 네트워크 없음)
     await context.route(/^https:\/\/api\.github\.com\//, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ private: false, has_pages: false, default_branch: 'main', permissions: { admin: false } }) }));
@@ -663,6 +663,63 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
     check(`${width}: paid switch flips and is counted`, P1.on === 'true' && /유료 1/.test(P1.cnt), JSON.stringify(P1));
     const real = errors.filter((e) => !/status of 404/.test(e));
     check(`${width}: switch board has 0 console errors (besides the private repo's expected 404)`, real.length === 0, real.join(' | '));
+    await context.close();
+  }
+
+  // 8) v4.4 결정할 일 · 파트 카드 7개 · 향후 일정 — 노션 일 현황표·파트별 현황·계획의 거울(읽기 전용)
+  const day = (n) => { const d = new Date(Date.now() + 9 * 3600e3 + n * 86400e3); return String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0'); };
+  const planLive = Object.assign({}, data.live, {
+    decisions: { ok: true, why: '', checked: '12-18 17:50', rows: [
+      { order: '1', what: 'Services PR 35 약관 머지 결정', why: '약관 빈칸을 채워야 머지할 수 있어요' },
+      { order: '2', what: 'ReviewReply PR 10 머지 결정', why: '법령 반영 검토 PASS' },
+      { order: '3', what: '앱인토스 광고 사업자·정산 등록 결정', why: '자연 유입 조건 미확인' }] },
+    plan: { ok: true, why: '', rows: [], at: NOW, parts: [
+      ['1. 앱인토스', '1호 승인·출시 미룸, 2~13호 패키지 준비', '출시 시점, 광고·정산 등록'],
+      ['2. 해외 포털', '계획서 완료, 가입·제출 전', 'Poki 독점 후보, 시작 시점'],
+      ['3. 홍보', '스레드 매일 1개 진행 중', '없음(위임 범위 안)'],
+      ['4. 블로그·애드센스', '개발로그 60편 일정 진행 중', '없음'],
+      ['5. 서비스 개발·점검', '라이브 12종, 열린 PR 정리 중', '약관·법령 PR 머지'],
+      ['6. 커맨드센터·운영', '읽기 전용 현황판 v4.3.0', '운영 스위치 토큰'],
+      ['7. 수익화 준비', '정산 계좌·PayPal 준비 중', '유료 팩 가격·주소']].map(([part, now, decide]) => ({ part, now, next: '다음 단계', owner: '쪼꼬', decide, at: NOW })),
+      schedule: [{ text: day(1) + ': 스레드 3일째' }, { text: day(-1) + ': 지난 일' }, { text: day(2) + ': 인스타·페이스북 시작 판단' }, { text: '사업자등록 완료 시: 앱인토스 1호 출시' }],
+      daily: [{ text: '매시 50분 배정' }, { text: '09:00 스레드 1개' }, { text: '일요일 20:00 주간 회고' }] },
+  });
+  for (const width of [320, 390, 1280]) {
+    const narrow = width < 900;
+    const { context, page, errors } = await open({ width, height: narrow ? 844 : 800, live: planLive });
+    await page.waitForFunction(() => document.querySelectorAll('#partList .part').length === 7);
+    const Q = await page.evaluate(() => {
+      const r = (q) => { const e = document.querySelector(q); return e ? e.getBoundingClientRect() : null; };
+      return { kpi: document.querySelector('#kpiMineN').textContent, label: document.querySelector('#kpiMineL').textContent,
+        rows: document.querySelectorAll('#decideList .trow').length, dc: document.querySelector('#dcCount').textContent,
+        gate: (document.querySelector('[data-glance="gate"] .st') || {}).textContent,
+        parts: document.querySelectorAll('#partList .part').length, needs: document.querySelectorAll('#partList .pd').length,
+        stages: [...document.querySelectorAll('#partList .st')].map((s) => s.textContent).join(','),
+        sched: [...document.querySelectorAll('#schedList .sched-l li')].map((li) => li.textContent), daily: (document.querySelector('#schedList summary') || {}).textContent,
+        small: [...document.querySelectorAll('#partList .part, #decideList .trow, #schedList summary')].filter((e) => e.getBoundingClientRect().height < 44).length,
+        over: document.documentElement.scrollWidth - window.innerWidth, links: document.querySelectorAll('#screen-home a[href^="http"]').length,
+        decTop: (r('#decideList') || {}).top, partsBottom: (r('#partList') || {}).bottom, kpisTop: (r('.kpis') || {}).top, vh: window.innerHeight };
+    });
+    check(`${width}: 결정할 일 = 일 현황표 3건 on the list, the KPI and 운영 한눈에`, Q.kpi === '3' && Q.label === '결정할 일' && Q.rows === 3 && /^현황표 3건/.test(Q.dc) && Q.gate === '3건', JSON.stringify(Q));
+    check(`${width}: 7 part cards, 대표 결정 on 5, stages read from the table`, Q.parts === 7 && Q.needs === 5 && Q.stages === '대기,준비,진행,진행,진행,단계 미정,준비', JSON.stringify(Q));
+    check(`${width}: 향후 일정 hides past days, dated first, 매일 반복 folded`, Q.sched.length === 3 && !Q.sched.some((t) => /지난 일/.test(t)) && /사업자등록 완료 시/.test(Q.sched[2]) && /매일 반복 3개/.test(Q.daily), JSON.stringify(Q.sched));
+    check(`${width}: no overflow, no outside links, tap targets ≥ 44px`, Q.over <= 0 && Q.links === 0 && Q.small === 0, JSON.stringify(Q));
+    check(`${width}: 결정할 일 and parts sit above the KPI cards`, Q.decTop < Q.partsBottom && Q.partsBottom <= Q.kpisTop + 1, JSON.stringify(Q));
+    if (narrow && width === 390) check('390: first screen shows 결정할 일 and the 7 part cards start', Q.decTop < Q.vh && Q.decTop >= 0, JSON.stringify(Q));
+    await page.click('#partList .part');
+    const V = await page.evaluate(() => ({ open: !document.querySelector('#viewer').hidden, ok: document.querySelector('#vwOk').hidden, hold: document.querySelector('#vwHold').hidden,
+      copy: document.querySelector('#vwCopy').hidden, body: document.querySelector('#vwBody').textContent }));
+    check(`${width}: a part card opens a read-only drawer (no 승인 / 보류)`, V.open && V.ok && V.hold && !V.copy && /노션 원본에서/.test(V.body), JSON.stringify(V));
+    await page.keyboard.press('Escape');
+    await page.click('#kpiMine');
+    const K = await page.evaluate(() => ({ focus: document.activeElement && document.activeElement.id, tab: document.querySelector('#bt-mine').getAttribute('aria-selected') }));
+    check(`${width}: the 결정할 일 KPI jumps to the list`, K.focus === 'decideList', JSON.stringify(K));
+    check(`${width}: plan view has 0 console errors`, errors.length === 0, errors.join(' | '));
+    if (width === 390) {
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({ path: path.join(SHOTS, 'cc-390-plan.png') });
+      await page.screenshot({ path: path.join(SHOTS, 'cc-390-plan-full.png'), fullPage: true });
+    }
     await context.close();
   }
 

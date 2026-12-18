@@ -161,6 +161,89 @@ class Sheets(unittest.TestCase):
         self.assertNotIn(TOKEN, json.dumps(board, ensure_ascii=False))
 
 
+def page_opener(page_blocks, tables):
+    """페이지 children → page_blocks(표 블록 포함), table children → table_row 들(줄 고친 시각 포함)."""
+    def opener(req, timeout=None):
+        for tid, rows in tables.items():
+            if "/blocks/%s/children" % tid in req.full_url:
+                return FakeRes(json.dumps({"results": [
+                    {"type": "table_row", "last_edited_time": "2026-12-18T03:17:00.000Z",
+                     "table_row": {"cells": [[{"plain_text": c}] for c in r]}} for r in rows]}).encode("utf-8"))
+        return FakeRes(json.dumps({"results": page_blocks}).encode("utf-8"))
+    return opener
+
+
+def table_block(tid):
+    return {"type": "table", "id": tid, "has_children": True, "table": {}}
+
+
+class Plan(unittest.TestCase):
+    """결정할 일(일 현황표) · 파트 카드 · 향후 일정(파트별 현황·계획) — 노션이 기준, 못 읽으면 '못 봄'."""
+    STATUS = "438e8ab3-314b-81bd-be50-e17777569de6"
+    PLAN = "43ae8ab3-314b-8158-96b1-cba868a8b175"
+    DECIDE = [["순서", "할 것", "왜 필요한지"],
+              ["1", "Services PR 35(약관) 머지할지 결정", "검토 PASS, 약관이라 대표님이 정함"],
+              ["2", "ReviewReply PR 10 머지할지 결정", "검토 PASS me@example.com"],
+              ["3", "앱인토스 광고 사업자 등록할지 결정", "유입 미확인"]]
+    WHO = [["담당", "상태", "지금 하는 일", "마지막 기록"], ["쪼꼬", "🟢", "배정", "12-18 17:50"]]
+    PARTS = [["파트", "지금 단계", "다음 큰 단계", "담당", "대표 결정"],
+             ["1. 앱인토스", "1호 출시 미룸", "1호 출시", "쪼꼬", "출시 시점"],
+             ["3. 홍보", "스레드 매일 1개 진행 중", "채널 확대 판단", "쪼꼬", "없음"]]
+
+    def test_decisions_follow_the_status_table(self):
+        blocks = [block("quote", "설명"), block("paragraph", "확인 시각: 12-18 17:50"), table_block("t-who"), table_block("t-dec")]
+        out = bb.read_decisions(self.STATUS, TOKEN, page_opener(blocks, {"t-who": self.WHO, "t-dec": self.DECIDE}))
+        self.assertTrue(out["ok"])
+        self.assertEqual(len(out["rows"]), 3)
+        self.assertEqual(out["rows"][0], {"order": "1", "what": "Services PR 35(약관) 머지할지 결정", "why": "검토 PASS, 약관이라 대표님이 정함"})
+        self.assertEqual(out["checked"], "12-18 17:50")
+        self.assertNotIn("example.com", json.dumps(out, ensure_ascii=False))
+
+    def test_decisions_unseen(self):
+        self.assertIn("시크릿", bb.read_decisions(self.STATUS, "", failing_opener)["why"])
+        self.assertIn("못 읽음", bb.read_decisions(self.STATUS, TOKEN, failing_opener)["why"])
+        out = bb.read_decisions(self.STATUS, TOKEN, page_opener([table_block("t")], {"t": self.WHO}))
+        self.assertFalse(out["ok"])
+        self.assertIn("머리줄", out["why"])
+        self.assertEqual(out["rows"], [])
+
+    def test_plan_reads_parts_schedule_and_daily(self):
+        blocks = [block("quote", "기준"), block("heading_2", "한눈에 — 파트 7개"), table_block("t-parts"),
+                  block("heading_2", "향후 일정 계획"), block("heading_3", "매일 반복"),
+                  block("bulleted_list_item", "09:00 스레드 홍보 1개"), block("heading_3", "날짜별 큰 일정"),
+                  block("bulleted_list_item", "12-19: 스레드 3일째"), block("bulleted_list_item", "2027-01-16: 개발로그 마지막 발행"),
+                  block("bulleted_list_item", "사업자등록 완료 시: 1호 출시 · 010-1234-5678"),
+                  block("heading_2", "대시보드 설계안"), block("numbered_list_item", "대표 결정할 일")]
+        out = bb.read_plan(self.PLAN, TOKEN, page_opener(blocks, {"t-parts": self.PARTS}))
+        self.assertTrue(out["ok"])
+        self.assertEqual([p["part"] for p in out["parts"]], ["1. 앱인토스", "3. 홍보"])
+        self.assertEqual(out["parts"][1]["decide"], "없음")
+        self.assertEqual(out["parts"][0]["at"], "2026-12-18T03:17:00.000Z")
+        self.assertNotIn("stage", out["parts"][0])
+        self.assertEqual([x["text"] for x in out["schedule"]][:2], ["12-19: 스레드 3일째", "2027-01-16: 개발로그 마지막 발행"])
+        self.assertEqual(len(out["schedule"]), 3, "the next heading ends the list")
+        self.assertNotIn("1234-5678", json.dumps(out, ensure_ascii=False))
+        self.assertEqual([x["text"] for x in out["daily"]], ["09:00 스레드 홍보 1개"])
+
+    def test_plan_optional_stage_column_and_unseen(self):
+        parts = [["파트", "단계", "지금 단계", "다음 큰 단계", "담당", "대표 결정"], ["2. 해외 포털", "준비", "계획서 완료", "itch.io", "쪼꼬", "시작 시점"]]
+        out = bb.read_plan(self.PLAN, TOKEN, page_opener([table_block("t")], {"t": parts}))
+        self.assertEqual(out["parts"][0]["stage"], "준비")
+        self.assertEqual(out["schedule"], [])
+        bad = bb.read_plan(self.PLAN, TOKEN, page_opener([table_block("t")], {"t": self.WHO}))
+        self.assertFalse(bad["ok"])
+        self.assertEqual(bad["parts"], [])
+        self.assertIn("페이지", bb.read_plan("", TOKEN, failing_opener)["why"])
+
+    def test_build_puts_decisions_and_plan_in_live(self):
+        board = bb.build("", opener_for([]), app_mod=APP)
+        self.assertFalse(board["live"]["decisions"]["ok"])
+        self.assertFalse(board["live"]["plan"]["ok"])
+        profile = APP._p()["notion"]
+        self.assertTrue(bb._NOTION_ID.match(profile.get("statusPageId") or ""), "profile names the 일 현황표 page")
+        self.assertTrue(bb._NOTION_ID.match(profile.get("planPageId") or ""), "profile names the plan page")
+
+
 class FakePage(FakeRes):
     def __init__(self, body, status=200):
         super().__init__(body.encode("utf-8"))
