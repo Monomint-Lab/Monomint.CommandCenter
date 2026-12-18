@@ -145,7 +145,11 @@
       "usagePageId": "438e8ab3-314b-813c-bf0b-dcf58be75ca5",
       "usageName": "토큰 점검표",
       "promoPageId": "438e8ab3-314b-81b1-8e8f-e4f3a4753a9c",
-      "promoName": "홍보 기록"
+      "promoName": "홍보 기록",
+      "statusPageId": "438e8ab3-314b-81bd-be50-e17777569de6",
+      "statusName": "일 현황표",
+      "planPageId": "43ae8ab3-314b-8158-96b1-cba868a8b175",
+      "planName": "파트별 현황·계획"
     },
     "goal": {
       "label": "월 매출",
