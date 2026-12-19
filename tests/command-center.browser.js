@@ -811,13 +811,13 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
         const S = await page.evaluate(() => { const r = (e) => e.getBoundingClientRect();
           return { names: [...document.querySelectorAll('#svcList .svc-n')].map((e) => e.textContent).join(','), count: document.querySelector('#svcCount').textContent,
             src: document.querySelector('#svcSrc').textContent, st: [...document.querySelectorAll('#svcList .svc-st')].map((e) => e.textContent).join(','),
-            links: [...document.querySelectorAll('#svcList a')].map((a) => a.getAttribute('href') + '|' + a.target + '|' + a.rel).join(' '),
+            links: [...document.querySelectorAll('#svcList a')].map((a) => a.getAttribute('href') + '|' + a.target + '|' + a.rel).join(' ; '),
             small: [...document.querySelectorAll('#svcList a, #svcType .mchip, #svcState .mchip, #svcQ, #svcClose')].filter((e) => r(e).height < 44).length,
             over: document.documentElement.scrollWidth - window.innerWidth, wide: [...document.querySelectorAll('#svcList .svc-row')].filter((e) => e.scrollWidth > e.clientWidth + 1).length,
             focus: document.activeElement && document.activeElement.id }; });
         check(`${width}: 서비스 찾기 lists every service, games first, with live state`, S.names === '닷지 러시,Orbit Merge,계약서 독소조항 체커,시험지 메이커' && /모두 4개/.test(S.count) && /허브 목록 3개/.test(S.src) && /노션 서비스 현황 3줄/.test(S.src) && /안 열림\(404\)/.test(S.st) && /주소 없음/.test(S.st) && S.focus === 'svcQ', JSON.stringify(S));
         check(`${width}: 서비스 찾기 opens services in a new tab only (https, noopener), no overflow, 44px targets`,
-          /^https:\/\/monomint-lab\.github\.io\//.test(S.links) && !/undefined|null\|/.test(S.links) && S.links.split(' ').every((x) => /\|_blank\|noopener noreferrer$/.test(x)) && S.over <= 0 && S.wide === 0 && S.small === 0, JSON.stringify(S));
+          /^https:\/\/monomint-lab\.github\.io\//.test(S.links) && !/undefined|null\|/.test(S.links) && S.links.split(' ; ').every((x) => /\|_blank\|noopener noreferrer$/.test(x)) && S.over <= 0 && S.wide === 0 && S.small === 0, JSON.stringify(S));
         await page.fill('#svcQ', 'web-arcade');
         const Q1 = await page.evaluate(() => [...document.querySelectorAll('#svcList .svc-n')].map((e) => e.textContent).join(','));
         await page.fill('#svcQ', '');
