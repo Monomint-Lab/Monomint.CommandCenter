@@ -15,6 +15,8 @@ board.json 한 파일({ load, live })로 씁니다. 화면(index.html)은 서버
 - 결정할 일 · 파트 카드 · 향후 일정: notion.statusPageId(「일 현황표」의 「대표님이 할 것」 표 + 확인 시각)와
   notion.planPageId(「파트별 현황·계획」의 파트 표 + 「날짜별 큰 일정」·「매일 반복」 목록)를 live.decisions · live.plan 에 넣습니다.
   노션 일 현황표가 기준이고 화면은 거울입니다. 못 읽으면 ok=False 와 이유 1줄 — 화면은 '못 봄'(짐작한 숫자 없음).
+- 관리 한눈에(v4.5): 같은 「일 현황표」의 '오늘 한눈에' 3줄 · 「담당별 상태」 · 「지금 하는 일」 표를 live.status 에 넣습니다.
+  판이 멈췄는지 화면이 알 수 있게 live.generated_at 도 싣습니다.
 - 쓰기 명령은 없습니다(머지·푸시·노션 수정 없음).
 
 실행: python3 scripts/build_board.py --out _site/board.json
@@ -173,7 +175,7 @@ def _page_check(page_id: str, token: str):
     return ""
 
 
-def pick_table(tables, cols: dict, optional=None, stamp: bool = False):
+def pick_table(tables, cols: dict, optional=None, stamp: bool = False, limit: int = TABLE_ROWS):
     """머리줄에 cols 이름이 모두 있는 첫 표 → 줄 목록(dict). optional 칸은 있으면 읽는다. 없으면 None."""
     optional = optional or {}
     for t in tables or []:
@@ -185,7 +187,7 @@ def pick_table(tables, cols: dict, optional=None, stamp: bool = False):
         at = {k: head.index(v) for k, v in cols.items()}
         at.update({k: head.index(v) for k, v in optional.items() if v in head})
         rows = []
-        for cells, edited in t[1:TABLE_ROWS + 1]:
+        for cells, edited in t[1:limit + 1]:
             rec = {k: (cells[i] if i < len(cells) else "") for k, i in at.items()}
             if any(rec.values()):
                 if stamp:
@@ -215,25 +217,66 @@ DECIDE_COLS = {"order": "순서", "what": "할 것", "why": "왜 필요한지"}
 _CHECKED = re.compile(r"확인\s*시각\s*[:：]\s*(.{1,40})")
 
 
-def read_decisions(page_id: str, token: str, opener=None) -> dict:
-    """「일 현황표」 → { ok, rows:[{order, what, why}], why, checked }. 못 읽으면 ok=False(화면은 '못 봄')."""
+# v4.5 관리 한눈에: 같은 「일 현황표」에서 '오늘 한눈에' 3줄 · 「담당별 상태」 표 · 「지금 하는 일」 표도 읽는다(같은 페이지 1번 읽기).
+# 현황표를 쪼꼬가 매시 50분에 고치므로 화면은 그 거울 — 담당 신호등(🟢🟡🔴⚪) · 막힌 일 · 대표님 차례인 일을 그대로 보여 준다.
+AGENT_COLS = {"who": "담당", "state": "상태", "now": "지금 하는 일", "last": "마지막 기록"}
+WORK_COLS = {"no": "번호", "what": "일", "who": "담당", "state": "상태", "next": "다음 할 사람", "at": "바뀐 시각"}
+WORK_ROWS = 60
+_GLANCE_KEYS = (("overall", "전체 상태"), ("mine", "대표님이 할 것"), ("blocked", "막힌 일"))
+
+
+def status_glance(blocks) -> dict:
+    """'오늘 한눈에' 목록 3줄(전체 상태 · 대표님이 할 것 · 막힌 일) → { overall, mine, blocked }. 없는 줄은 빈 문자열."""
+    out = {k: "" for k, _ in _GLANCE_KEYS}
+    for b in blocks or []:
+        if not isinstance(b, dict) or (b.get("type") or "") not in _LIST_TYPES:
+            continue
+        text = redact(block_text(b)).strip()
+        for key, word in _GLANCE_KEYS:
+            m = re.match(r"^%s\s*[:：]\s*(.+)$" % word, text)
+            if m and not out[key]:
+                out[key] = m.group(1).strip()[:CELL_MAX * 2]
+    return out
+
+
+def read_status_page(page_id: str, token: str, opener=None):
+    """「일 현황표」 한 번 읽기 → (decisions, status).
+    decisions = { ok, rows:[{order, what, why}], why, checked }
+    status = { ok, why, checked, glance:{overall, mine, blocked}, agents:[{who, state, now, last}], work:[{no, what, who, state, next, at}] }
+    못 읽으면 ok=False 와 이유 1줄(화면은 '못 봄' — 짐작한 숫자 없음)."""
+    empty = {"checked": "", "glance": {k: "" for k, _ in _GLANCE_KEYS}, "agents": [], "work": []}
     why = _page_check(page_id, token)
     if why:
-        return _unseen(why, checked="")
+        return _unseen(why, checked=""), dict(_unseen(why), **empty)
     blocks = notion_blocks(page_id, token, 100, opener)
     tables = None if blocks is None else tables_in(blocks, token, opener)
     if tables is None:
-        return _unseen("노션 현황표를 못 읽음(통합 연결 확인 필요)", checked="")
-    rows = pick_table(tables, DECIDE_COLS)
-    if rows is None:
-        return _unseen("「대표님이 할 것」 표 머리줄이 달라 못 읽음", checked="")
+        why = "노션 현황표를 못 읽음(통합 연결 확인 필요)"
+        return _unseen(why, checked=""), dict(_unseen(why), **empty)
     checked = ""
     for b in blocks:
         m = _CHECKED.search(redact(block_text(b)))
         if m:
             checked = m.group(1).strip()
             break
-    return {"ok": True, "rows": rows, "why": "", "checked": checked}
+    rows = pick_table(tables, DECIDE_COLS)
+    decisions = (_unseen("「대표님이 할 것」 표 머리줄이 달라 못 읽음", checked="") if rows is None
+                 else {"ok": True, "rows": rows, "why": "", "checked": checked})
+    agents = pick_table(tables, AGENT_COLS)
+    work = pick_table(tables, WORK_COLS, limit=WORK_ROWS)
+    if agents is None and work is None:
+        status = dict(_unseen("「담당별 상태」·「지금 하는 일」 표 머리줄이 달라 못 읽음"), **empty)
+        status["checked"] = checked
+    else:
+        status = {"ok": True, "rows": [], "why": "" if agents is not None and work is not None else
+                  ("「담당별 상태」 표를 못 읽음" if agents is None else "「지금 하는 일」 표를 못 읽음"),
+                  "checked": checked, "glance": status_glance(blocks), "agents": agents or [], "work": work or []}
+    return decisions, status
+
+
+def read_decisions(page_id: str, token: str, opener=None) -> dict:
+    """「일 현황표」 → { ok, rows:[{order, what, why}], why, checked }. 못 읽으면 ok=False(화면은 '못 봄')."""
+    return read_status_page(page_id, token, opener)[0]
 
 
 # 파트 카드 · 향후 일정: 노션 「파트별 현황·계획」 페이지의 파트 표(파트 · 지금 단계 · 다음 큰 단계 · 담당 · 대표 결정, 단계 칸은 있으면)와
@@ -383,15 +426,17 @@ def build(token: str = "", opener=None, app_mod=None, svc_opener=None) -> dict:
     notion = app_mod._p()["notion"]
     live["usage"] = read_sheet(str(notion.get("usagePageId") or ""), token, USAGE_COLS, opener)
     live["promo"] = read_sheet(str(notion.get("promoPageId") or ""), token, PROMO_COLS, opener)
-    live["decisions"] = read_decisions(str(notion.get("statusPageId") or ""), token, opener)
+    live["decisions"], live["status"] = read_status_page(str(notion.get("statusPageId") or ""), token, opener)
     live["plan"] = read_plan(str(notion.get("planPageId") or ""), token, opener)
     if svc_opener is not None:
         live["services"] = check_services(load.get("live_apps") or [], svc_opener)
         live["services_checked_at"] = datetime.now(KST).replace(microsecond=0).isoformat()
+    stamp = datetime.now(KST).replace(microsecond=0).isoformat()
+    live["generated_at"] = stamp  # 화면이 '판이 멈췄는지'(1시간 넘게 그대로) 알 수 있게 live 칸에도 싣는다
     return {
         "ok": True,
         "version": 1,
-        "generated_at": datetime.now(KST).replace(microsecond=0).isoformat(),
+        "generated_at": stamp,
         "load": load,
         "live": live,
     }
@@ -412,14 +457,16 @@ def main(argv=None) -> int:
     repos = live.get("repos") or []
     seen = sum(1 for r in repos if not r.get("stale"))
     svc = live.get("services") or []
-    print("board.json: 저장소 %d/%d 관측 · 노션 %s %d줄 · 경고 %d건 · 서비스 %d/%d 응답 · 토큰표 %s · 홍보표 %s · 결정할 일 %s · 파트 %s" % (
+    st = live["status"]
+    print("board.json: 저장소 %d/%d 관측 · 노션 %s %d줄 · 경고 %d건 · 서비스 %d/%d 응답 · 토큰표 %s · 홍보표 %s · 결정할 일 %s · 파트 %s · 담당 %s" % (
         seen, len(repos), live.get("notion_source"), len(live.get("notion") or []),
         len(live.get("alerts") or []), sum(1 for x in svc if x.get("ok")), len(svc),
         "%d줄" % len(live["usage"]["rows"]) if live["usage"]["ok"] else "못 봄",
         "%d줄" % len(live["promo"]["rows"]) if live["promo"]["ok"] else "못 봄",
         "%d건" % len(live["decisions"]["rows"]) if live["decisions"]["ok"] else "못 봄(%s)" % live["decisions"]["why"],
         "%d개 · 일정 %d줄" % (len(live["plan"]["parts"]), len(live["plan"]["schedule"])) if live["plan"]["ok"]
-        else "못 봄(%s)" % live["plan"]["why"]))
+        else "못 봄(%s)" % live["plan"]["why"],
+        "%d명 · 지금 하는 일 %d줄" % (len(st["agents"]), len(st["work"])) if st["ok"] else "못 봄(%s)" % st["why"]))
     return 0
 
 

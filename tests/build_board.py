@@ -235,10 +235,53 @@ class Plan(unittest.TestCase):
         self.assertEqual(bad["parts"], [])
         self.assertIn("페이지", bb.read_plan("", TOKEN, failing_opener)["why"])
 
+    WORK = [["번호", "일", "담당", "상태", "다음 할 사람", "바뀐 시각"]] + [
+        ["1219-%d" % i, "일 %d" % i, "꼬망", "하는 중", "꼬망", "12-19 22:45"] for i in range(1, 31)] + [
+        ["1219-34", "Tools 외부 링크 확인 막힘", "햄찌", "막힘", "대표님 확인", "12-19 22:30"]]
+
+    def test_status_page_reads_glance_agents_and_work_once(self):
+        blocks = [block("paragraph", "확인 시각: 12-19 22:50"),
+                  block("bulleted_list_item", "전체 상태: 🟡 확인 필요 · 여왕2 착수 기록 없음"),
+                  block("bulleted_list_item", "대표님이 할 것: 5개 · 가장 급한 것: 링크 열어 보기"),
+                  block("bulleted_list_item", "막힌 일: 1개(1219-34) · 연락 010-1234-5678"),
+                  block("heading_2", "대표님이 할 것"), table_block("t-dec"),
+                  block("heading_2", "담당별 상태"), table_block("t-who"),
+                  block("heading_2", "지금 하는 일"), table_block("t-work"),
+                  block("bulleted_list_item", "전체 상태: 적는 법 예시(무시)")]
+        seen = []
+        opener = page_opener(blocks, {"t-who": self.WHO, "t-dec": self.DECIDE, "t-work": self.WORK})
+        dec, st = bb.read_status_page(self.STATUS, TOKEN, lambda req, timeout=None: (seen.append(req), opener(req, timeout))[1])
+        self.assertTrue(dec["ok"] and st["ok"])
+        self.assertEqual(len(dec["rows"]), 3)
+        self.assertEqual(st["checked"], "12-19 22:50")
+        self.assertEqual(st["glance"]["overall"], "🟡 확인 필요 · 여왕2 착수 기록 없음")
+        self.assertTrue(st["glance"]["mine"].startswith("5개"))
+        self.assertNotIn("1234-5678", st["glance"]["blocked"], "phone redacted")
+        self.assertEqual(st["agents"], [{"who": "쪼꼬", "state": "🟢", "now": "배정", "last": "12-18 17:50"}])
+        self.assertEqual(len(st["work"]), 31, "work table is not cut at 20 rows")
+        self.assertEqual(st["work"][-1]["state"], "막힘")
+        self.assertEqual(st["work"][-1]["next"], "대표님 확인")
+        self.assertEqual(len([r for r in seen if "/blocks/%s/" % self.STATUS in r.full_url]), 1, "page read once")
+
+    def test_status_unseen_and_partial(self):
+        dec, st = bb.read_status_page(self.STATUS, "", failing_opener)
+        self.assertFalse(st["ok"])
+        self.assertIn("시크릿", st["why"])
+        self.assertEqual(st["agents"], [])
+        dec, st = bb.read_status_page(self.STATUS, TOKEN, page_opener([table_block("t")], {"t": self.DECIDE}))
+        self.assertTrue(dec["ok"])
+        self.assertFalse(st["ok"])
+        self.assertIn("머리줄", st["why"])
+        dec, st = bb.read_status_page(self.STATUS, TOKEN, page_opener([table_block("t")], {"t": self.WHO}))
+        self.assertTrue(st["ok"])
+        self.assertIn("지금 하는 일", st["why"])
+
     def test_build_puts_decisions_and_plan_in_live(self):
         board = bb.build("", opener_for([]), app_mod=APP)
         self.assertFalse(board["live"]["decisions"]["ok"])
         self.assertFalse(board["live"]["plan"]["ok"])
+        self.assertFalse(board["live"]["status"]["ok"])
+        self.assertEqual(board["live"]["generated_at"], board["generated_at"])
         profile = APP._p()["notion"]
         self.assertTrue(bb._NOTION_ID.match(profile.get("statusPageId") or ""), "profile names the 일 현황표 page")
         self.assertTrue(bb._NOTION_ID.match(profile.get("planPageId") or ""), "profile names the plan page")
