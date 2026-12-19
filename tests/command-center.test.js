@@ -968,6 +968,41 @@ test('v4.4 결정할 일 · 파트 카드 · 향후 일정: Notion status table 
   assert.strictEqual(ctx2.g(['a'], ['1217-6 · b'], '대표님', un).line, '결정이 필요한 일 2건 · 머지 결정 1', 'falls back when the table is unseen');
 });
 
+test('v4.5 서비스 찾기: 허브 목록 + 노션 서비스 현황 + 점검 응답을 검색·종류·상태로 거름 (pure)', () => {
+  const block = (js.match(/\/\* dir:start[\s\S]*?dir:end \*\//) || [''])[0];
+  assert.ok(block, 'dir block');
+  const ctx = {}; vm.runInNewContext(block.replace(/^\/\*[\s\S]*?\*\//, '') + '\nthis.f={dirLink,dirState,dirStateText,dirView,dirMeta};', ctx);
+  const f = ctx.f;
+  assert.strictEqual(f.dirLink('https://monomint-lab.github.io/Monomint.Tools/'), 'https://monomint-lab.github.io/Monomint.Tools/');
+  assert.strictEqual(f.dirLink('javascript:alert(1)'), '');
+  assert.strictEqual(f.dirLink('http://x.y/'), '', 'https only');
+  assert.strictEqual(f.dirLink('https://a.b/"><img>'), '');
+  const rows = [
+    { name: 'Orbit Merge', type: '게임', repo: 'Monomint.Web-Arcade', url: 'https://monomint-lab.github.io/Monomint.Web-Arcade/apps/01-orbit-merge/', version: '1.10.2', owner: '소피3', live: { ok: true, status: 200, ms: 140 } },
+    { name: '시험지 메이커', type: '도구', repo: 'Monomint.Services', url: 'https://monomint-lab.github.io/Monomint.Services/apps/06-exam-maker/', live: { ok: false, status: 404, ms: 90 } },
+    { name: '계약서 독소조항 체커', type: '도구', repo: '', url: '', state: '라이브', owner: '소피1', live: null },
+    { name: '닷지 러시', type: '게임', repo: 'Monomint.Web-Arcade', url: 'https://monomint-lab.github.io/Monomint.Web-Arcade/apps/08-dodge-rush/', live: null },
+  ];
+  assert.strictEqual(JSON.stringify(rows.map(f.dirState)), JSON.stringify(['ok', 'bad', 'nourl', 'none']));
+  assert.strictEqual(JSON.stringify(rows.map(f.dirStateText)), JSON.stringify(['열림 · 0.1초', '안 열림(404)', '주소 없음', '확인 안 함']));
+  const all = f.dirView({ ok: true, rows }, '', 'all', 'all');
+  assert.strictEqual(all.total, 4);
+  assert.strictEqual(JSON.stringify(all.rows.map((r) => r.type)), JSON.stringify(['게임', '게임', '도구', '도구']), 'games first, then tools');
+  assert.strictEqual(JSON.stringify(all.types.map((x) => x.t + x.n)), JSON.stringify(['게임2', '도구2']));
+  assert.strictEqual(JSON.stringify([all.counts.ok, all.counts.bad, all.counts.none]), JSON.stringify([1, 1, 2]));
+  assert.strictEqual(JSON.stringify(f.dirView({ ok: true, rows }, '', '도구', 'all').rows.map((r) => r.name).sort()), JSON.stringify(['계약서 독소조항 체커', '시험지 메이커'].sort()));
+  assert.strictEqual(JSON.stringify(f.dirView({ ok: true, rows }, '', 'all', 'bad').rows.map((r) => r.name)), JSON.stringify(['시험지 메이커']));
+  assert.strictEqual(JSON.stringify(f.dirView({ ok: true, rows }, 'web-arcade 소피3', 'all', 'all').rows.map((r) => r.name)), JSON.stringify(['Orbit Merge']), 'every word must match');
+  assert.strictEqual(f.dirView({ ok: true, rows }, '없는말', 'all', 'all').rows.length, 0);
+  const un = f.dirView({ ok: false, why: '서비스 목록을 하나도 못 읽음', rows: [] }, '', 'all', 'all');
+  assert.ok(!un.ok && un.why === '서비스 목록을 하나도 못 읽음');
+  assert.ok(!f.dirView(null).ok);
+  assert.strictEqual(f.dirMeta(rows[0]), '게임 · Monomint.Web-Arcade · v1.10.2 · 담당 소피3');
+  assert.ok(/id="svcBtn"[^>]*aria-label="서비스 찾기"/.test(html) && /id="screen-svc"[^>]*role="dialog"/.test(html), 'header button and dialog');
+  assert.ok(/id="svcQ"[^>]*type="search"/.test(html) && /\.svc-a a\{[^}]*min-height:44px/.test(css), 'search box and 44px links');
+  assert.ok(/l\.rel = "noopener noreferrer"/.test(js) && /dirLink\(r\.url\)/.test(js), 'outside links only through dirLink');
+});
+
 test('v4.5 관리 한눈에: 전체 상태 · 관리 숫자 8칸 · 담당 신호등 (pure, mirrors the status table, never guesses)', () => {
   const block = (js.match(/\/\* cmd:start[\s\S]*?cmd:end \*\//) || [''])[0];
   assert.ok(block, 'cmd block');

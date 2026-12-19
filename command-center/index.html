@@ -619,6 +619,20 @@
   .set-top{display:flex;align-items:center;gap:8px;margin:0 0 12px}
   .set-top h2{margin:0;font-size:15px;font-weight:600}
   .set-top .icon-btn{margin-left:auto}
+  .set-top .cnt{font-size:12px;color:var(--dim)}
+  .svc-q{margin-top:4px}
+  .svc-f{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .svc-list{display:grid;gap:8px;margin-top:12px;min-width:0}
+  .svc-row{display:grid;gap:4px;min-width:0;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card)}
+  .svc-row[data-s="bad"]{border-color:var(--red);border-width:2px}
+  .svc-h{display:flex;align-items:baseline;gap:8px;min-width:0}
+  .svc-n{font-size:16px;font-weight:600;min-width:0;overflow-wrap:anywhere;word-break:keep-all}
+  .svc-st{margin-left:auto;flex:0 0 auto;font-size:12px;font-weight:700;color:var(--dim)}
+  .svc-row[data-s="ok"] .svc-st{color:var(--mint-ink)}
+  .svc-row[data-s="bad"] .svc-st{color:var(--red)}
+  .svc-m{font-size:13px;color:var(--dim);overflow-wrap:anywhere}
+  .svc-a{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+  .svc-a a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:72px;padding:0 14px;text-decoration:none}
   .ops-sw.on{border-color:var(--mint);background:var(--mint-soft)}
   .ops-sw.on .ops-sw-v{color:var(--mint-ink)}
   .ops-sw:not(.on) .ops-sw-v{color:#9CA3AF}
@@ -693,6 +707,7 @@
       <span class="mono" id="brandTag">Command Deck</span>
     </div>
     <button class="icon-btn" id="refreshBtn" type="button" aria-label="새로고침"><span id="refreshIcon">⟳</span></button>
+    <button class="icon-btn" id="svcBtn" type="button" aria-label="서비스 찾기" aria-haspopup="dialog" aria-controls="screen-svc">🔎</button>
     <button class="icon-btn" id="setBtn" type="button" aria-label="설정 열기" aria-haspopup="dialog" aria-controls="screen-crew">⚙</button>
   </header>
 
@@ -892,6 +907,19 @@
           <p class="note" id="infoNote"></p>
         </div>
       </div>
+     </div>
+    </section>
+
+    <!-- ══════════════ 3. 서비스 찾기(v4.5) — 허브 목록 + 노션 「서비스 현황」 + 점검 응답, 검색·종류·상태로 거르기 ══════════════ -->
+    <section class="settings svc-screen" id="screen-svc" role="dialog" aria-modal="true" aria-labelledby="svcTitle" hidden>
+     <div class="set-panel">
+      <div class="set-top"><h2 id="svcTitle">서비스 찾기</h2><span class="cnt" id="svcCount"></span>
+        <button class="icon-btn" id="svcClose" type="button" aria-label="서비스 찾기 닫기">✕</button></div>
+      <p class="note" id="svcSrc"></p>
+      <input class="line svc-q" id="svcQ" type="search" placeholder="이름·저장소·담당으로 찾기" aria-label="서비스 이름·저장소·담당으로 찾기" autocomplete="off" enterkeyhint="search">
+      <div class="svc-f" id="svcType" role="group" aria-label="종류로 거르기"></div>
+      <div class="svc-f" id="svcState" role="group" aria-label="상태로 거르기"></div>
+      <div class="svc-list" id="svcList" aria-live="polite"></div>
      </div>
     </section>
 
@@ -3118,6 +3146,7 @@
     dec.waits = cmdWaits(dec, live && live.status, Date.now(), tzOffsetMin(new Date()));
     renderPlan(dec);
     renderIdeas();
+    var sv = $("#screen-svc"); if (sv && !sv.hidden) renderDir();
     setKpi("kpiDoing", String(k.doing), k.doingItems ? "작업 " + k.doingItems + "건이 움직이는 중" : "지금 진행 중인 작업이 없어요", "");
     setKpi("kpiDone", String(k.done), k.done ? "완료 보고 " + k.reports + " · 머지 " + k.merged : "오늘 끝난 작업은 아직 없어요", "");
     setKpi("kpiSvc", !k.svcTotal ? "–" : k.svcUnknown === k.svcTotal ? "–/" + k.svcTotal : k.svcOk + "/" + k.svcTotal,
@@ -3279,6 +3308,113 @@
   }
   (function () {
     var m = $("#ideaMore"); if (m) m.addEventListener("click", function () { ideaAll = !ideaAll; renderIdeas(); });
+  })();
+  /* dir:start — 서비스 찾기: live.directory(허브 목록 + 노션 「서비스 현황」 + 점검 응답)를 검색·종류·상태로 거른다(순수 함수) */
+  var DIR_TYPES = ["게임", "도구", "앱", "블로그", "허브", "기타"];
+  function dirLink(u) {
+    u = String(u == null ? "" : u).trim();
+    return /^https:\/\/[a-z0-9.-]+(:\d+)?(\/[^\s"'<>\\]*)?$/i.test(u) && !/\.\./.test(u) ? u : "";
+  }
+  function dirState(r) {
+    if (!r || !dirLink(r.url)) return "nourl";
+    if (!r.live) return "none";
+    return r.live.ok ? "ok" : "bad";
+  }
+  function dirStateText(r) {
+    var s = dirState(r);
+    if (s === "nourl") return "주소 없음";
+    if (s === "none") return "확인 안 함";
+    if (s === "ok") return "열림" + (r.live.ms ? " · " + (r.live.ms / 1000).toFixed(1) + "초" : "");
+    return "안 열림" + (r.live.status ? "(" + r.live.status + ")" : "(연결 실패)");
+  }
+  function dirView(d, q, type, state) {
+    if (!d || !d.ok || !Array.isArray(d.rows)) return { ok: false, why: (d && d.why) || "서비스 목록을 아직 받지 못했어요", rows: [], total: 0, types: [], counts: {} };
+    var all = d.rows.filter(function (r) { return r && r.name; });
+    var counts = { all: all.length, ok: 0, bad: 0, none: 0 };
+    all.forEach(function (r) { var s = dirState(r); counts[s === "nourl" ? "none" : s]++; });
+    var types = DIR_TYPES.map(function (k) { return { t: k, n: all.filter(function (r) { return (r.type || "기타") === k; }).length }; })
+      .filter(function (x) { return x.n > 0; });
+    var words = String(q || "").toLowerCase().split(/\s+/).filter(Boolean);
+    var rows = all.filter(function (r) {
+      if (type && type !== "all" && (r.type || "기타") !== type) return false;
+      var s = dirState(r); if (s === "nourl") s = "none";
+      if (state && state !== "all" && s !== state) return false;
+      var hay = [r.name, r.repo, r.type, r.owner, r.model, r.state].join(" ").toLowerCase();
+      return words.every(function (w) { return hay.indexOf(w) >= 0; });
+    }).sort(function (a, b) {
+      var ta = DIR_TYPES.indexOf(a.type || "기타"), tb = DIR_TYPES.indexOf(b.type || "기타");
+      return ta - tb || String(a.name).localeCompare(String(b.name), "ko");
+    });
+    return { ok: true, why: "", rows: rows, total: all.length, types: types, counts: counts };
+  }
+  function dirMeta(r) {
+    return [r.type, r.repo, r.version ? (/^v/i.test(r.version) ? r.version : "v" + r.version) : "", r.state && r.state !== "라이브" ? r.state : "",
+      r.owner ? "담당 " + r.owner : "", r.model].filter(Boolean).join(" · ");
+  }
+  /* dir:end */
+  var dirQ = "", dirType = "all", dirSt = "all";
+  function renderDir() {
+    var box = clear($("#svcList"));
+    if (!box) return;
+    var d = live && live.directory, v = dirView(d, dirQ, dirType, dirSt);
+    txt($("#svcCount"), v.ok ? (v.rows.length === v.total ? "모두 " + v.total + "개" : v.rows.length + " / " + v.total + "개") : "");
+    var src = d && d.sources, bits = [];
+    if (src && src.catalog) bits.push(src.catalog.ok ? "허브 목록 " + src.catalog.n + "개" : "허브 목록 못 봄");
+    if (src && src.notion) bits.push(src.notion.ok ? "노션 서비스 현황 " + src.notion.n + "줄" : "노션 서비스 현황 못 봄");
+    var at = d && d.checked_at ? Date.parse(d.checked_at) : NaN;
+    txt($("#svcSrc"), bits.length ? bits.join(" · ") + (at > 0 ? " · 응답 확인 " + cmdAge(Date.now() - at) : "") + " · 30분마다 새로" : "");
+    var tf = clear($("#svcType")), sf = clear($("#svcState"));
+    function chip(holder, label, on, fn) {
+      var b = el("button", "mchip", label); b.type = "button"; b.setAttribute("aria-pressed", on ? "true" : "false");
+      b.addEventListener("click", fn); holder.appendChild(b);
+    }
+    if (tf && v.ok) {
+      chip(tf, "전체 " + v.total, dirType === "all", function () { dirType = "all"; renderDir(); });
+      v.types.forEach(function (x) { chip(tf, x.t + " " + x.n, dirType === x.t, function () { dirType = x.t; renderDir(); }); });
+    }
+    if (sf && v.ok) {
+      [["all", "모든 상태"], ["ok", "열림 " + v.counts.ok], ["bad", "안 열림 " + v.counts.bad], ["none", "확인 안 함 " + v.counts.none]].forEach(function (p) {
+        if (p[0] === "bad" && !v.counts.bad && dirSt !== "bad") return;
+        if (p[0] === "none" && !v.counts.none && dirSt !== "none") return;
+        chip(sf, p[1], dirSt === p[0], function () { dirSt = p[0]; renderDir(); });
+      });
+    }
+    if (!v.ok) { box.appendChild(el("p", "empty-note", v.why)); return; }
+    if (!v.rows.length) { box.appendChild(el("p", "empty-note", "맞는 서비스가 없어요")); return; }
+    v.rows.forEach(function (r) {
+      var row = el("div", "svc-row"), h = el("div", "svc-h"), s = dirState(r);
+      row.setAttribute("data-s", s === "nourl" ? "none" : s);
+      h.appendChild(el("b", "svc-n", r.name));
+      h.appendChild(el("span", "svc-st", dirStateText(r)));
+      row.appendChild(h);
+      row.appendChild(el("div", "svc-m", dirMeta(r)));
+      var a = el("div", "svc-a"), u = dirLink(r.url), g = dirLink(r.guide);
+      [[u, "열기", r.name + " 열기"], [g, "가이드", r.name + " 가이드"]].forEach(function (p) {
+        if (!p[0]) return;
+        var l = el("a", "btn-ghost", p[1]); l.href = p[0]; l.target = "_blank"; l.rel = "noopener noreferrer"; l.setAttribute("aria-label", p[2] + " (새 창)");
+        a.appendChild(l);
+      });
+      if (a.children.length) row.appendChild(a);
+      box.appendChild(row);
+    });
+  }
+  var svcFrom = null;
+  function openSvc(from) {
+    var s = $("#screen-svc"); if (!s) return;
+    svcFrom = from || null; s.hidden = false; renderDir();
+    var q = $("#svcQ"); if (q) q.focus({ preventScroll: true });
+  }
+  function closeSvc(refocus) {
+    var s = $("#screen-svc"); if (!s || s.hidden) return false;
+    s.hidden = true;
+    if (refocus && svcFrom && document.body.contains(svcFrom)) svcFrom.focus({ preventScroll: true });
+    return true;
+  }
+  (function () {
+    var b = $("#svcBtn"); if (b) b.addEventListener("click", function () { openSvc(b); });
+    var c = $("#svcClose"); if (c) c.addEventListener("click", function () { closeSvc(true); });
+    var s = $("#screen-svc"); if (s) s.addEventListener("click", function (ev) { if (ev.target === s) closeSvc(true); });
+    var q = $("#svcQ"); if (q) q.addEventListener("input", function () { dirQ = q.value; renderDir(); });
   })();
   // ②-0 결정할 일 · 파트 카드 · 향후 일정 — 노션 「일 현황표」 · 「파트별 현황·계획」의 거울(누르면 서랍에서 읽기만).
   var PLAN_SRC = "원본: 노션 「파트별 현황·계획」 · 결정·배정은 노션 원본에서 합니다";
@@ -3526,6 +3662,7 @@
       if (vw && !vw.hidden) { closeViewer(true); return; }
       var om = $("#opsModal");
       if (om && !om.hidden) return;
+      if (closeSvc(true)) return;
       closeSettings(true);
     });
     var x = $("#vwClose"); if (x) x.addEventListener("click", function () { closeViewer(true); });

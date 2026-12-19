@@ -150,6 +150,8 @@
       "statusName": "일 현황표",
       "planPageId": "43ae8ab3-314b-8158-96b1-cba868a8b175",
       "planName": "파트별 현황·계획",
+      "servicesDbId": "437e8ab3-314b-81b6-87a0-e77d7493a550",
+      "servicesName": "📦 서비스 현황",
       "ideasDbId": "437e8ab3-314b-814d-9852-f38ddd59246c",
       "ideasName": "아이디어 뱅크",
       "ideaRubricPageId": "43be8ab3-314b-81b7-b04b-f3ca5b8aa846",
@@ -456,6 +458,10 @@
           "text": "지휘본부에서 봤어. 다음 신규 앱 하나 골라서 스펙까지 만들어줘"
         }
       ]
+    },
+    "directory": {
+      "catalogUrl": "https://monomint-lab.github.io/apps.json",
+      "note": "서비스 찾기 보드: 루트 허브 목록 파일 + 노션 「📦 서비스 현황」 + liveApps 를 주소로 합침"
     },
     "liveApps": [
       {

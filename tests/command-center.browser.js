@@ -751,6 +751,13 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
         { id: '438e8ab3-314b-8188-800f-e504b4ac6990', title: '니치 15선', state: '후보', prio: '', score: null, basis: '', at: '' },
         { id: '438e8ab3-314b-8188-800f-e504b4ac6991', title: '마음 노동 영수증 팩', state: '기획 중', prio: '', score: 67, basis: '', at: '' },
         { id: '438e8ab3-314b-8188-800f-e504b4ac6992', title: '허브 카드 문구 갱신', state: '보류', prio: '', score: 70, basis: '', at: '' }] },
+      directory: { ok: true, why: '', checked_at: new Date(Date.now() - 10 * 60e3).toISOString(),
+        sources: { catalog: { ok: true, why: '', n: 3 }, notion: { ok: true, why: '', n: 3 } },
+        rows: [
+          { name: 'Orbit Merge', type: '게임', repo: 'Monomint.Web-Arcade', url: 'https://monomint-lab.github.io/Monomint.Web-Arcade/apps/01-orbit-merge/', version: '1.10.2', guide: 'https://monomint-lab.github.io/Monomint.Web-Arcade/guide/orbit.html', state: '라이브', model: '유입', owner: '소피3', src: ['허브', '노션'], live: { ok: true, status: 200, ms: 140 } },
+          { name: '시험지 메이커', type: '도구', repo: 'Monomint.Services', url: 'https://monomint-lab.github.io/Monomint.Services/apps/06-exam-maker/', version: '', guide: '', state: '라이브', model: '유입', owner: '소피1', src: ['허브', '노션'], live: { ok: false, status: 404, ms: 80 } },
+          { name: '계약서 독소조항 체커', type: '도구', repo: '', url: '', version: '', guide: '', state: '라이브', model: '유료팩', owner: '소피1', src: ['노션'], live: null },
+          { name: '닷지 러시', type: '게임', repo: 'Monomint.Web-Arcade', url: 'https://monomint-lab.github.io/Monomint.Web-Arcade/apps/08-dodge-rush/', version: '', guide: '', state: '', model: '', owner: '', src: ['허브'], live: { ok: true, status: 200, ms: 200 } }] },
     });
     for (const width of [320, 390, 1024, 1280]) {
       const narrow = width < 900;
@@ -797,6 +804,32 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
         const L = await page.evaluate(() => ({ title: document.querySelector('#vwTitle').textContent, link: document.querySelector('#vwLink').getAttribute('href') }));
         check(`${width}: an idea row opens its 근거 with a link only to its own Notion page`, /허브 카드 문구 갱신/.test(L.title) && L.link === 'https://www.notion.so/438e8ab3314b8188800fe504b4ac6992', JSON.stringify(L));
         await page.keyboard.press('Escape');
+      }
+      if (width === 390 || width === 1280) {
+        await page.click('#svcBtn');
+        await page.waitForSelector('#screen-svc:not([hidden])');
+        const S = await page.evaluate(() => { const r = (e) => e.getBoundingClientRect();
+          return { names: [...document.querySelectorAll('#svcList .svc-n')].map((e) => e.textContent).join(','), count: document.querySelector('#svcCount').textContent,
+            src: document.querySelector('#svcSrc').textContent, st: [...document.querySelectorAll('#svcList .svc-st')].map((e) => e.textContent).join(','),
+            links: [...document.querySelectorAll('#svcList a')].map((a) => a.getAttribute('href') + '|' + a.target + '|' + a.rel).join(' '),
+            small: [...document.querySelectorAll('#svcList a, #svcType .mchip, #svcState .mchip, #svcQ, #svcClose')].filter((e) => r(e).height < 44).length,
+            over: document.documentElement.scrollWidth - window.innerWidth, wide: [...document.querySelectorAll('#svcList .svc-row')].filter((e) => e.scrollWidth > e.clientWidth + 1).length,
+            focus: document.activeElement && document.activeElement.id }; });
+        check(`${width}: 서비스 찾기 lists every service, games first, with live state`, S.names === '닷지 러시,Orbit Merge,계약서 독소조항 체커,시험지 메이커' && /모두 4개/.test(S.count) && /허브 목록 3개/.test(S.src) && /노션 서비스 현황 3줄/.test(S.src) && /안 열림\(404\)/.test(S.st) && /주소 없음/.test(S.st) && S.focus === 'svcQ', JSON.stringify(S));
+        check(`${width}: 서비스 찾기 opens services in a new tab only (https, noopener), no overflow, 44px targets`,
+          /^https:\/\/monomint-lab\.github\.io\//.test(S.links) && !/undefined|null\|/.test(S.links) && S.links.split(' ').every((x) => /\|_blank\|noopener noreferrer$/.test(x)) && S.over <= 0 && S.wide === 0 && S.small === 0, JSON.stringify(S));
+        await page.fill('#svcQ', 'web-arcade');
+        const Q1 = await page.evaluate(() => [...document.querySelectorAll('#svcList .svc-n')].map((e) => e.textContent).join(','));
+        await page.fill('#svcQ', '');
+        await page.click('#svcType .mchip:has-text("도구")');
+        const Q2 = await page.evaluate(() => [...document.querySelectorAll('#svcList .svc-n')].map((e) => e.textContent).join(','));
+        await page.click('#svcType .mchip:has-text("전체")');
+        await page.click('#svcState .mchip:has-text("안 열림")');
+        const Q3 = await page.evaluate(() => [...document.querySelectorAll('#svcList .svc-n')].map((e) => e.textContent).join(','));
+        check(`${width}: 서비스 찾기 search, type and state filters`, Q1 === '닷지 러시,Orbit Merge' && Q2 === '계약서 독소조항 체커,시험지 메이커' && Q3 === '시험지 메이커', [Q1, Q2, Q3].join(' / '));
+        if (width === 390) await page.screenshot({ path: path.join(SHOTS, 'cc-390-services.png') });
+        await page.keyboard.press('Escape');
+        check(`${width}: Escape closes 서비스 찾기 and returns focus`, await page.evaluate(() => document.querySelector('#screen-svc').hidden && document.activeElement && document.activeElement.id === 'svcBtn'));
       }
       check(`${width}: 관리 한눈에 has 0 console errors`, errors.length === 0, errors.join(' | '));
       if (width === 390 || width === 1280) {

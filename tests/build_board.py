@@ -380,6 +380,91 @@ class Services(unittest.TestCase):
                          len({a["url"] for a in apps if str(a.get("url", "")).startswith("https://")}))
 
 
+class Directory(unittest.TestCase):
+    CAT = "https://hub.example/apps.json"
+
+    def cat_opener(self, body, extra=None):
+        pages = dict(extra or {})
+        pages[self.CAT] = (200, body)
+        return svc_opener(pages)
+
+    def test_catalog_shapes_and_relative_urls(self):
+        for body in (
+            [{"no": 1, "name": "Orbit Merge", "group": "게임", "url": "./Monomint.Web-Arcade/apps/01-orbit-merge/", "guide": "guide/orbit.html", "version": "1.10.2"}],
+            {"apps": [{"title": {"ko": "Orbit Merge", "en": "Orbit"}, "category": "game", "href": "https://hub.example/Monomint.Web-Arcade/apps/01-orbit-merge/"}]},
+            {"meta": {"n": 1}, "list": [{"label": "Orbit Merge", "type": "게임", "link": "/Monomint.Web-Arcade/apps/01-orbit-merge/"}]},
+        ):
+            out = bb.read_catalog(self.CAT, self.cat_opener(json.dumps(body)))
+            self.assertTrue(out["ok"], body)
+            self.assertEqual(out["rows"][0]["name"], "Orbit Merge")
+            self.assertEqual(out["rows"][0]["url"], "https://hub.example/Monomint.Web-Arcade/apps/01-orbit-merge/")
+        out = bb.read_catalog(self.CAT, self.cat_opener(json.dumps([{"name": "Orbit Merge", "url": "x/", "guide": "g.html", "version": "1.10.2"}])))
+        self.assertEqual((out["rows"][0]["guide"], out["rows"][0]["version"]), ("https://hub.example/g.html", "1.10.2"))
+        bad = [{"name": "js", "url": "javascript:alert(1)"}, {"name": "", "url": "https://hub.example/a/"}, "x"]
+        self.assertFalse(bb.read_catalog(self.CAT, self.cat_opener(json.dumps(bad)))["ok"])
+        self.assertFalse(bb.read_catalog(self.CAT, self.cat_opener("not json"))["ok"])
+        self.assertFalse(bb.read_catalog(self.CAT, svc_opener({}))["ok"])
+        self.assertIn("주소", bb.read_catalog("", svc_opener({}))["why"])
+
+    def test_services_db(self):
+        def page(name, url, state, model, owner):
+            return {"object": "page", "id": "437e8ab3-314b-818f-8920-e6a57ccaa795", "properties": {
+                "서비스": {"type": "title", "title": [{"plain_text": name}]}, "URL": {"type": "url", "url": url},
+                "상태": {"type": "select", "select": {"name": state}}, "수익모델": {"type": "select", "select": {"name": model}},
+                "담당": {"type": "select", "select": {"name": owner}}}}
+        rows = [page("시험지 메이커", "https://hub.example/Monomint.Services/apps/06-exam-maker/", "라이브", "유입", "소피1"),
+                page("계약서 독소조항 체커", None, "라이브", "유료팩", "소피1"), page("나쁜 주소", "javascript:x", "보류", "", "")]
+
+        def opener(req, timeout=None):
+            return FakeRes(json.dumps({"results": rows}).encode("utf-8"))
+        out = bb.read_services_db("437e8ab3-314b-81b6-87a0-e77d7493a550", TOKEN, opener)
+        self.assertTrue(out["ok"])
+        self.assertEqual([(r["name"], r["url"]) for r in out["rows"]],
+                         [("시험지 메이커", "https://hub.example/Monomint.Services/apps/06-exam-maker/"), ("계약서 독소조항 체커", ""), ("나쁜 주소", "")])
+        self.assertEqual(out["rows"][0]["owner"], "소피1")
+        self.assertIn("시크릿", bb.read_services_db("437e8ab3-314b-81b6-87a0-e77d7493a550", "", failing_opener)["why"])
+
+    def test_merge_by_address_type_repo_and_health(self):
+        cat = {"ok": True, "rows": [{"name": "Orbit Merge", "type": "게임", "url": "https://monomint-lab.github.io/Monomint.Web-Arcade/apps/01-orbit-merge/",
+                                     "guide": "", "version": "1.10.2"},
+                                    {"name": "루트 허브", "type": "", "url": "https://monomint-lab.github.io/", "guide": "", "version": ""}]}
+        db = {"ok": True, "rows": [{"name": "Orbit Merge", "url": "https://monomint-lab.github.io/Monomint.Web-Arcade/apps/01-orbit-merge/index.html",
+                                    "state": "라이브", "model": "유입", "owner": "소피3"},
+                                   {"name": "계약서 독소조항 체커", "url": "", "state": "라이브", "model": "유료팩", "owner": "소피1"},
+                                   {"name": "티스토리 블로그", "url": "https://kkarpe-diem.tistory.com", "state": "진행 중", "model": "애드센스", "owner": "쪼꼬"}]}
+        apps = [{"name": "시험지 메이커", "group": "도구", "url": "https://monomint-lab.github.io/Monomint.Services/apps/06-exam-maker/"}]
+        checks = {"https://monomint-lab.github.io/Monomint.Web-Arcade/apps/01-orbit-merge/": {"ok": True, "status": 200, "ms": 120}}
+        d = bb.build_directory(cat, db, apps, checks)
+        self.assertTrue(d["ok"])
+        names = [r["name"] for r in d["rows"]]
+        self.assertEqual(names, ["Orbit Merge", "루트 허브", "계약서 독소조항 체커", "티스토리 블로그", "시험지 메이커"], "one row per address")
+        o = d["rows"][0]
+        self.assertEqual((o["type"], o["repo"], o["version"], o["owner"], o["src"]), ("게임", "Monomint.Web-Arcade", "1.10.2", "소피3", ["허브", "노션"]))
+        self.assertEqual(o["live"], {"ok": True, "status": 200, "ms": 120})
+        by = {r["name"]: r for r in d["rows"]}
+        self.assertEqual((by["루트 허브"]["type"], by["루트 허브"]["repo"]), ("허브", "루트 허브"))
+        self.assertEqual((by["티스토리 블로그"]["type"], by["티스토리 블로그"]["repo"]), ("블로그", "kkarpe-diem.tistory.com"))
+        self.assertEqual((by["시험지 메이커"]["type"], by["시험지 메이커"]["live"]), ("도구", None))
+        self.assertEqual(by["계약서 독소조항 체커"]["url"], "")
+        self.assertEqual(d["sources"]["catalog"]["n"], 2)
+        self.assertFalse(bb.build_directory({}, {}, [], {})["ok"])
+        self.assertEqual(bb.type_of("", "https://monomint-lab.github.io/Monomint.ClipBrief/"), "앱")
+
+    def test_build_puts_directory_in_live(self):
+        board = bb.build("", opener_for([]), app_mod=APP)
+        d = board["live"]["directory"]
+        self.assertFalse(d["sources"]["notion"]["ok"])
+        self.assertFalse(d["sources"]["catalog"]["ok"])
+        self.assertTrue(d["rows"], "profile liveApps still fill the directory when Notion and the hub list are unseen")
+        self.assertTrue(all(r["live"] is None for r in d["rows"]))
+        self.assertTrue(bb._HTTPS.match(str((APP._p().get("directory") or {}).get("catalogUrl") or "")), "profile names the hub list")
+        self.assertTrue(bb._NOTION_ID.match(APP._p()["notion"].get("servicesDbId") or ""), "profile names 서비스 현황")
+        board = bb.build("", opener_for([]), app_mod=APP, svc_opener=svc_opener({}))
+        d = board["live"]["directory"]
+        self.assertTrue(all(r["live"] is not None for r in d["rows"] if r["url"]), "every address is checked")
+        self.assertIn("checked_at", d)
+
+
 class GraphQLPartial(unittest.TestCase):
     def test_partial_data_is_used(self):
         class P:
