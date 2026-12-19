@@ -3411,13 +3411,16 @@
     var d = decidedPick(title, live && live.decided && live.decided.ok ? live.decided.rows : [], decLocal());
     return d ? { kind: d.kind, at: d.at ? (/T/.test(d.at) ? md(d.at) + " " + hm(d.at) : d.at) : "" } : null;
   }
-  function decReady() { return !!(API && decKeyOk(decLoad(DEC_KEY))); }
+  var DEC_SAME = false;
+  function decReady() { return DEC_SAME || !!(API && decKeyOk(decLoad(DEC_KEY))); }
   function decPost(kind, x) {
-    var key = decLoad(DEC_KEY);
+    var key = decLoad(DEC_KEY), hd = { "Content-Type": "application/json" };
+    if (!DEC_SAME) hd.Authorization = "Bearer " + key;
     toast("노션에 " + (kind === "ok" ? "승인" : "보류") + " 반영 중이에요");
-    fetch(API + "api/decide", { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key },
+    fetch((DEC_SAME ? "" : API) + "api/decide", { method: "POST", headers: hd, credentials: "same-origin",
       body: JSON.stringify({ kind: kind, title: x.what || x.title, from: x.from || x.state || "" }) })
       .then(function (r) {
+        if (r.status === 401 && DEC_SAME) throw new Error("결정 로그인이 끝났어요 — 새로고침해서 다시 로그인해 주세요");
         if (r.status === 401) { decStore(DEC_KEY, null); renderDec(); throw new Error("결정 비밀번호가 맞지 않아요 — 설정에서 다시 넣어 주세요"); }
         if (!r.ok) throw new Error("노션에 못 넣었어요(" + r.status + ") — 지시를 복사할게요");
         var a = decLocal(); a.push({ title: x.what || x.title, kind: kind, at: new Date().toISOString() });
@@ -3433,7 +3436,7 @@
   }
   function renderDec() {
     var has = decKeyOk(decLoad(DEC_KEY));
-    txt($("#decState"), !API ? "서버 꺼짐 · 복사로 동작" : has ? "켜짐" : "비밀번호 없음");
+    txt($("#decState"), DEC_SAME ? "켜짐 · 로그인으로 확인" : !API ? "서버 꺼짐 · 복사로 동작" : has ? "켜짐" : "비밀번호 없음");
     var f = $("#decForget"); if (f) f.hidden = !has;
   }
   (function () {
@@ -4381,6 +4384,14 @@
     } else {
       tryServer().then(function (ok) { if (!ok) return bootStatic(); });
     }
+  }
+  // v4.6 비공개 운영(Cloudflare Pages + Access): 같은 주소의 api/health 가 결정 반영·로그인 확인을 켰다고 하면
+  // 승인·보류는 비밀번호 없이 같은 주소 api/decide 로 간다(로그인 쿠키로 확인). GitHub Pages 에서는 묻지 않는다.
+  if (/(^|\.)pages\.dev$/i.test(location.hostname) || (!staticHost(location.hostname) && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname))) {
+    fetch("api/health", { headers: { "Accept": "application/json" }, cache: "no-store", credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { DEC_SAME = !!(j && j.ok && j.decide && j.access); renderDec(); })
+      .catch(function () {});
   }
   // 탭이 보일 때 60초 간격(alerts_summary.refresh_sec). 5초마다 시각만 확인한다.
   setInterval(function () {

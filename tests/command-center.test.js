@@ -401,6 +401,9 @@ test('Pages workflow: board.json built from secrets, never committed, read-only'
   assert.ok(pg.includes('python3 scripts/build_board.py --out _site/board.json'), 'build step');
   assert.ok(pg.includes('actions/upload-pages-artifact') && pg.includes('actions/deploy-pages'), 'deploy');
   assert.ok(/cron: "2,12,22,32,42,52 \* \* \* \*"/.test(pg) && pg.includes('workflow_dispatch'), 'schedule: every 10 minutes, and 수박이 can run it by hand');
+  assert.ok(/PRIVATE: \$\{\{ secrets\.CLOUDFLARE_API_TOKEN != '' && secrets\.CLOUDFLARE_ACCOUNT_ID != '' \}\}/.test(pg) && /if: env\.PRIVATE == 'true'[\s\S]*?wrangler@3 pages deploy _site/.test(pg), 'v4.6: private board goes to Cloudflare Pages only when the secrets exist');
+  assert.ok(/Public page keeps only a moved note[\s\S]*?rm -rf _site && mkdir _site/.test(pg), 'v4.6: then the public page holds no numbers');
+  assert.ok(/DEC_SAME = !!\(j && j\.ok && j\.decide && j\.access\)/.test(js) && /fetch\(\(DEC_SAME \? "" : API\) \+ "api\/decide"/.test(js), 'v4.6: behind Access the page decides through the same address, no password');
   assert.ok(pg.includes("github.event.repository.private == false"), 'scheduled runs skipped while private');
   assert.ok(/contents: read/.test(pg) && !/contents: write/.test(pg), 'no repo writes');
   assert.ok(!/echo[^\n]*NOTION_TOKEN|git (add|commit|push)/.test(pg), 'token not echoed, nothing committed');
