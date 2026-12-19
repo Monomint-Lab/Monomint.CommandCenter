@@ -14,7 +14,7 @@ const readme = read('command-center/README.md');
 const changelog = read('CHANGELOG.md');
 const ci = read('.github/workflows/ci.yml');
 const rules = read('command-center/alerts.py');
-const VERSION = '4.4.0';
+const VERSION = '4.5.0';
 const profileText = read('command-center/profile.json');
 
 let failed = 0;
@@ -40,7 +40,7 @@ test('one light theme, breakpoints 899 / 900 / 1280, 100dvh', () => {
 test('desktop: three panes 22 / 45 / 33, each scrolls on its own, the page does not', () => {
   const desk = (css.match(/@media \(min-width:900px\)\{\n([\s\S]*?)\n  \}/) || [])[1] || '';
   assert.ok(/\.dash\{[^}]*grid-template-columns:minmax\(0,22fr\) minmax\(0,45fr\) minmax\(0,33fr\)/.test(desk), '22 / 45 / 33');
-  assert.ok(/grid-template-areas:"ag kpi chat" "ag board chat"/.test(desk), 'agents left, KPI + board middle, chat right');
+  assert.ok(/grid-template-areas:"cmd cmd cmd" "ag kpi chat" "ag board chat"/.test(desk), '관리 한눈에 across the top; agents left, KPI + board middle, chat right');
   assert.ok(/body\{overflow:hidden/.test(desk) && /\.app\{[^}]*height:100dvh/.test(desk), 'no page scroll on desktop');
   assert.ok(/\.p-agents,\.p-board,\.p-chat\{min-height:0;overflow-y:auto;overscroll-behavior:contain/.test(desk), 'each pane scrolls itself');
   assert.ok(/\.tabbar\{display:none\}/.test(desk), 'no bottom tabs on desktop');
@@ -163,7 +163,10 @@ test('drawer: in-app detail with 승인 / 보류 / 지시 복사 fixed at the bo
   assert.ok(vw, 'buttons row inside the drawer');
   assert.ok(/class="vw-scroll"[\s\S]*id="vwBody"[\s\S]*<\/div>\s*<div class="vw-btns">/.test(vw), 'body scrolls, buttons sit below it');
   assert.ok(/<button class="btn-primary" id="vwOk"/.test(vw) && /class="btn-ghost" id="vwHold"/.test(vw) && /class="btn-ghost" id="vwCopy"/.test(vw), 'only 승인 is filled indigo');
-  assert.ok(!/<a /.test(vw) && !html.includes('id="vwGh"'), 'no GitHub or Notion link in the drawer');
+  assert.ok((vw.match(/<a /g) || []).length === 1 && /<a class="btn-ghost vw-link" id="vwLink" hidden target="_blank" rel="noopener noreferrer">/.test(vw) && !html.includes('id="vwGh"'),
+    'one hidden Notion link in the drawer, no GitHub link');
+  assert.ok(/href = \/\^https:\\\/\\\/www\\\.notion\\\.so\\\/\[0-9a-f\]\{32\}\$\/\.test\(String\(x\.link \|\| ""\)\) \? x\.link : ""/.test(js) && /lk\.removeAttribute\("href"\); lk\.hidden = true;/.test(js),
+    'the link shows only for a notion.so page made from an id; other rows have no href');
   assert.ok(/\.viewer\{position:fixed;[^}]*display:flex;flex-direction:column/.test(css) && /\.vw-scroll\{[^}]*overflow-y:auto;[^}]*overscroll-behavior:contain/.test(css), 'drawer body scrolls itself');
   assert.ok(/function openViewer\(id, from\)/.test(js) && /function closeViewer\(refocus\)/.test(js));
   assert.ok(/if \(vw && !vw\.hidden\) \{ closeViewer\(true\); return; \}/.test(js), 'Escape closes and gives focus back');
@@ -213,7 +216,8 @@ test('v4.2 ledger: Notion lines grouped by 번호 — 담당 · 단계 · PR · 
   assert.strictEqual(f.ledgerFor(jobs, '여왕1').no, '1217-6', 'agent card shows the 번호 being worked on');
   assert.strictEqual(f.ledgerFor(jobs, '수박이').stage, 'assigned', 'nothing started → the assigned 번호 (shown as 착수 전)');
   assert.strictEqual(f.ledgerFor(jobs, '쪼꼬'), null, 'no 번호 for this agent → fall back to the old card line');
-  assert.strictEqual(f.ledgerSub(by('1217-5')), '담당 여왕1 · Web-Arcade PR 34 · 커밋 4ef137a · 12-17 07:42');
+  assert.strictEqual(f.ledgerSub(by('1217-5')), '담당 여왕1 · Web-Arcade PR 34 · 12-17 07:42');
+  assert.strictEqual(by('1217-5').sha, '4ef137a', 'commit kept for the drawer, not the row');
   assert.ok(!/\(\?<[=!]/.test(block), 'no lookbehind regex (old iOS Safari)');
   const home = html.slice(html.indexOf('id="agentsPane"'), html.indexOf('id="kpiPane"'));
   assert.ok(/id="agentList"[\s\S]*id="lgTitle"[^>]*>번호별 일<[\s\S]*id="ledgerList"[\s\S]*id="ledgerMore"/.test(home), '번호별 일 under 에이전트 현황');
@@ -299,7 +303,8 @@ test('static mode: no server -> board.json { load, live }', () => {
   const block = (js.match(/\/\* static:start[\s\S]*?static:end \*\//) || [''])[0];
   assert.ok(block.includes('"board.json"') && block.includes('"api/live"'), 'live url switch');
   assert.ok(js.includes('fetch(liveUrl(), opts)') && js.includes('data = unwrapLive(data);'), 'refresh reads board.json');
-  assert.ok(/d && d\.load && bootWith\(d\.load\)\) \{ STATIC = true; fetchLive\(true\); \}/.test(js), 'boots from board.json');
+  assert.ok(/var bootBoard = function \(d\) \{[\s\S]{0,120}STATIC = true;[\s\S]{0,40}if \(d\.live && d\.live\.ok\) \{ live = d\.live;/.test(js), 'boots from board.json and uses its live part at once (no second fetch)');
+  assert.ok(/if \(!bootBoard\(d\)\) txt/.test(js) && /if \(bootBoard\(d\)\) return;/.test(js), 'both static paths use the same boot');
   assert.ok(/if \(!ok\) return bootStatic\(\);/.test(js), 'falls back when api/load fails');
   const vm = require('vm'); const ctx = {}; vm.runInNewContext(block.replace(/^\/\*[\s\S]*?\*\//, ''), ctx);
   assert.ok(ctx.staticHost('monomint-lab.github.io') && ctx.staticHost('x.pages.dev'), 'Pages hosts read board.json first (no api/load 404)');
@@ -367,7 +372,7 @@ test('v4.3 운영 한눈에: token use, promo numbers, PR review, decisions, ser
   assert.strictEqual(f.glanceSvc({ total: 3, ok: 0, fail: 0, unknown: 3 }, [], '').chip, '확인 전');
   // 화면: KPI 아래 5줄, 누르면 서랍
   assert.ok(html.includes('<div class="tlist glance" id="glanceList" aria-labelledby="glTitle"></div>'), 'markup under the KPIs');
-  assert.ok(/renderGlance\(items, jobs, svc\);\s*renderBoard\(items\);/.test(js), 'drawn with the dashboard');
+  assert.ok(/renderGlance\(items, jobs, svc\);\s*renderCmd\(jobs, svc, dec, names, k\);\s*renderBoard\(items\);/.test(js), 'drawn with the dashboard');
   assert.ok(/glanceUsage\(live && live\.usage, now, off\)/.test(js) && /glancePromo\(live && live\.promo\)/.test(js), 'reads only live.usage / live.promo');
   assert.ok(/"usagePageId": "[0-9a-f-]{36}"/.test(profileText) && /"promoPageId": "[0-9a-f-]{36}"/.test(profileText), 'profile names the two notion tables');
 });
@@ -954,7 +959,6 @@ test('v4.4 결정할 일 · 파트 카드 · 향후 일정: Notion status table 
   // 화면: 결정할 일 → 파트 카드 → 향후 일정 → KPI, 서랍은 읽기 전용(승인·보류 숨김), 노션 링크 없음
   assert.ok(/id="decideList"[\s\S]*?id="partList"[\s\S]*?id="schedList"[\s\S]*?class="kpis"/.test(html), 'order inside the KPI pane');
   assert.ok(/var dec = planDecide\(live && live\.decisions\)/.test(js) && /if \(dec\.ok\) setKpi\("kpiMine", String\(dec\.n\)/.test(js), 'KPI 결정할 일 = 현황표 수');
-  assert.ok(/planDecide\(live && live\.decisions\)\),/.test(js), '운영 한눈에 uses the same count');
   assert.ok(/\$\$\("#vwOk, #vwHold"\)\.forEach\(function \(b\) \{ b\.hidden = ro; \}\)/.test(js) && /ro: true/.test(js), 'mirror rows open a read-only drawer');
   assert.ok(/\.part\{[^}]*min-height:76px/.test(css) && /\.sched-d summary\{[^}]*min-height:44px/.test(css), 'tap targets ≥ 44px');
   assert.ok(/"statusPageId": "[0-9a-f-]{36}"/.test(profileText) && /"planPageId": "[0-9a-f-]{36}"/.test(profileText), 'profile names the status table and plan page');
@@ -962,6 +966,147 @@ test('v4.4 결정할 일 · 파트 카드 · 향후 일정: Notion status table 
   const g = ctx2.g(['a', 'b'], ['1217-6 · x'], '대표님', d);
   assert.strictEqual(g.chip + '|' + g.line, '3건|현황표 3건 · 가장 급한 것: Services PR 35 약관 머지 결정', 'glance gate follows the table when read');
   assert.strictEqual(ctx2.g(['a'], ['1217-6 · b'], '대표님', un).line, '결정이 필요한 일 2건 · 머지 결정 1', 'falls back when the table is unseen');
+});
+
+test('v4.5 서비스 찾기: 허브 목록 + 노션 서비스 현황 + 점검 응답을 검색·종류·상태로 거름 (pure)', () => {
+  const block = (js.match(/\/\* dir:start[\s\S]*?dir:end \*\//) || [''])[0];
+  assert.ok(block, 'dir block');
+  const ctx = {}; vm.runInNewContext(block.replace(/^\/\*[\s\S]*?\*\//, '') + '\nthis.f={dirLink,dirState,dirStateText,dirView,dirMeta};', ctx);
+  const f = ctx.f;
+  assert.strictEqual(f.dirLink('https://monomint-lab.github.io/Monomint.Tools/'), 'https://monomint-lab.github.io/Monomint.Tools/');
+  assert.strictEqual(f.dirLink('javascript:alert(1)'), '');
+  assert.strictEqual(f.dirLink('http://x.y/'), '', 'https only');
+  assert.strictEqual(f.dirLink('https://a.b/"><img>'), '');
+  const rows = [
+    { name: 'Orbit Merge', type: '게임', repo: 'Monomint.Web-Arcade', url: 'https://monomint-lab.github.io/Monomint.Web-Arcade/apps/01-orbit-merge/', version: '1.10.2', owner: '소피3', live: { ok: true, status: 200, ms: 140 } },
+    { name: '시험지 메이커', type: '도구', repo: 'Monomint.Services', url: 'https://monomint-lab.github.io/Monomint.Services/apps/06-exam-maker/', live: { ok: false, status: 404, ms: 90 } },
+    { name: '계약서 독소조항 체커', type: '도구', repo: '', url: '', state: '라이브', owner: '소피1', live: null },
+    { name: '닷지 러시', type: '게임', repo: 'Monomint.Web-Arcade', url: 'https://monomint-lab.github.io/Monomint.Web-Arcade/apps/08-dodge-rush/', live: null },
+  ];
+  assert.strictEqual(JSON.stringify(rows.map(f.dirState)), JSON.stringify(['ok', 'bad', 'nourl', 'none']));
+  assert.strictEqual(JSON.stringify(rows.map(f.dirStateText)), JSON.stringify(['열림 · 0.1초', '안 열림(404)', '주소 없음', '확인 안 함']));
+  const all = f.dirView({ ok: true, rows }, '', 'all', 'all');
+  assert.strictEqual(all.total, 4);
+  assert.strictEqual(JSON.stringify(all.rows.map((r) => r.type)), JSON.stringify(['게임', '게임', '도구', '도구']), 'games first, then tools');
+  assert.strictEqual(JSON.stringify(all.types.map((x) => x.t + x.n)), JSON.stringify(['게임2', '도구2']));
+  assert.strictEqual(JSON.stringify([all.counts.ok, all.counts.bad, all.counts.none]), JSON.stringify([1, 1, 2]));
+  assert.strictEqual(JSON.stringify(f.dirView({ ok: true, rows }, '', '도구', 'all').rows.map((r) => r.name).sort()), JSON.stringify(['계약서 독소조항 체커', '시험지 메이커'].sort()));
+  assert.strictEqual(JSON.stringify(f.dirView({ ok: true, rows }, '', 'all', 'bad').rows.map((r) => r.name)), JSON.stringify(['시험지 메이커']));
+  assert.strictEqual(JSON.stringify(f.dirView({ ok: true, rows }, 'web-arcade 소피3', 'all', 'all').rows.map((r) => r.name)), JSON.stringify(['Orbit Merge']), 'every word must match');
+  assert.strictEqual(f.dirView({ ok: true, rows }, '없는말', 'all', 'all').rows.length, 0);
+  const un = f.dirView({ ok: false, why: '서비스 목록을 하나도 못 읽음', rows: [] }, '', 'all', 'all');
+  assert.ok(!un.ok && un.why === '서비스 목록을 하나도 못 읽음');
+  assert.ok(!f.dirView(null).ok);
+  assert.strictEqual(f.dirMeta(rows[0]), '게임 · Monomint.Web-Arcade · v1.10.2 · 담당 소피3');
+  assert.ok(/id="svcBtn"[^>]*aria-label="서비스 찾기"/.test(html) && /id="screen-svc"[^>]*role="dialog"/.test(html), 'header button and dialog');
+  assert.ok(/id="svcQ"[^>]*type="search"/.test(html) && /\.svc-a a\{[^}]*min-height:44px/.test(css), 'search box and 44px links');
+  assert.ok(/l\.rel = "noopener noreferrer"/.test(js) && /dirLink\(r\.url\)/.test(js), 'outside links only through dirLink');
+});
+
+test('v4.5 관리 한눈에: 전체 상태 · 관리 숫자 8칸 · 담당 신호등 (pure, mirrors the status table, never guesses)', () => {
+  const block = (js.match(/\/\* cmd:start[\s\S]*?cmd:end \*\//) || [''])[0];
+  assert.ok(block, 'cmd block');
+  const ctx = {}; vm.runInNewContext(block.replace(/^\/\*[\s\S]*?\*\//, '') + '\nthis.f={cmdTone,cmdAt,cmdAge,cmdSpan,cmdStalls,cmdSame,cmdAgents,cmdWork,cmdDeadlines,cmdFresh,cmdOverall,cmdTiles,cmdHuman,cmdLine,cmdDoneToday,cmdWaits,cmdSince,ideasView,ideaLink};', ctx);
+  const f = ctx.f;
+  const now = Date.UTC(2026, 11, 19, 14, 0);  // 12-19 23:00 KST
+  assert.strictEqual(f.cmdAt('12-19 22:50', now, 540), Date.UTC(2026, 11, 19, 13, 50));
+  assert.strictEqual(f.cmdAt('12-19', now, 540), 0, 'date only has no age');
+  assert.strictEqual(f.cmdAge(10 * 60000), '10분 전');
+  assert.strictEqual(f.cmdSpan(4 * 3600000 + 46 * 60000), '4시간 46분');
+  assert.strictEqual(['🔴', '🟡 확인 필요', '🟢', '⚪', '?'].map((x) => f.cmdTone(x).s).join(','), 'bad,review,done,wait,wait');
+  assert.ok(f.cmdSame('소피', '소피2') && f.cmdSame('여왕2', '여왕2') && !f.cmdSame('여왕', '여왕2x') && !f.cmdSame('', 'a'));
+  // 멈춤: 배정 뒤 착수 없음 · 착수 뒤 결과 없음이 2시간 넘은 것만(대기는 넣지 않음)
+  const jobs = [
+    { no: '1219-28', to: '여왕2', stage: 'assigned', since: '12-19 18:14', what: '허브 확인' },
+    { no: '1219-13', to: '올라마', stage: 'assigned', since: '12-19 09:55' },
+    { no: '1219-53', to: '햄찌', stage: 'started', since: '12-19 22:05' },
+    { no: '1219-70', to: '여왕2', stage: 'wait', since: '12-19 08:00' },
+    { no: '1219-12', to: '소피2', stage: 'started', since: '12-19 20:00' }];
+  const stalls = f.cmdStalls(jobs, now, 540);
+  assert.deepStrictEqual(Object.keys(stalls).sort(), ['소피2', '여왕2', '올라마']);
+  assert.strictEqual(stalls['여왕2'][0].kind + ' ' + f.cmdSpan(stalls['여왕2'][0].ms), '착수 없음 4시간 46분');
+  assert.strictEqual(stalls['소피2'][0].kind, '결과 없음');
+  // 담당 신호등: 현황표가 기준, 멈춤 → 확인 필요 → 잘 돌아감 → 쉬는 중. 현황표 🟢인데 기록상 멈춤이면 상태는 두고 확인 필요 표시만
+  const status = { ok: true, checked: '12-19 22:50', glance: { overall: '🟡 확인 필요 · 여왕2 1219-28 착수 기록 없음' },
+    agents: [{ who: '쪼꼬', state: '🟢', now: '배정 관리', last: '12-19 22:50' }, { who: '여왕2', state: '🔴', now: '1219-28 착수 없음', last: '12-19 18:14' },
+      { who: '소피', state: '⚪', now: '부를 때만', last: '12-19 18:21' }, { who: '올라마', state: '🔴', now: '1219-13', last: '12-19 14:15' }, { who: '꼬망', state: '🟡', now: '정리', last: '' }],
+    work: [{ no: '1219-34', what: 'Tools 외부 링크', who: '햄찌', state: '막힘', next: '대표님 확인', at: '12-19 22:30' },
+      { no: '1218-34', what: '경매전 계획서', who: '여왕1', state: '기다림', next: '대표님 확인' },
+      { no: '1219-36', what: '홍보 숫자', who: '꼬망', state: '하는 중', next: '꼬망' }, { no: '1219-33', what: '취소된 검토', who: '여왕1', state: '끝', next: '여왕1' }] };
+  const ag = f.cmdAgents(status, [], stalls, now, 540);
+  assert.strictEqual(ag.map((a) => a.name).join(','), '올라마,여왕2,꼬망,쪼꼬,소피', 'red first, the longest stall first');
+  assert.strictEqual(ag[1].age, '4시간 46분 전');
+  const sofi = ag.filter((a) => a.name === '소피')[0];
+  assert.ok(sofi.mismatch && sofi.s === 'wait' && sofi.stall.kind === '결과 없음', 'table wins, mismatch flagged (소피 ↔ 소피2)');
+  // 현황표를 못 읽으면 작업 기록으로만(4시간 넘으면 멈춤)
+  const logOnly = f.cmdAgents({ ok: false }, ['여왕2', '꼬망', '올라마'], stalls, now, 540);
+  assert.strictEqual(logOnly.map((a) => a.name + ':' + a.s).join(','), '올라마:bad,여왕2:bad,꼬망:wait');
+  // 지금 하는 일: 상태별 수 · 막힌 일 · 대표님 차례(끝은 빼고)
+  const w = f.cmdWork(status, '대표님');
+  assert.strictEqual([w.open, w.blocked.length, w.mine.length, w.n.doing, w.n.wait, w.n.done].join(','), '3,1,2,1,1,1');
+  assert.ok(!f.cmdWork({ ok: false, why: '노션 시크릿이 없어 못 읽음' }).ok);
+  // 마감 D-day: 지난 날 숨김, 가까운 순
+  const dl = f.cmdDeadlines([{ date: '2027-01-08', label: '종료' }, { date: '2026-12-20', label: '인계' }, { date: '2026-12-01', label: '지남' }, { date: 'x', label: 'y' }], now, 540);
+  assert.strictEqual(dl.map((d) => d.dday + ' ' + d.date).join(' / '), 'D-1 12-20 / D-20 01-08');
+  // 신선도: 판 1시간 넘으면 멈춤, 현황표 80분 넘으면 늦음
+  const fr = f.cmdFresh('12-19 21:30', new Date(now - 2 * 3600000).toISOString(), now, 540);
+  assert.ok(fr.board.stale && fr.table.stale && fr.board.age === '2시간 전');
+  const ok = f.cmdFresh('12-19 22:50', new Date(now - 10 * 60000).toISOString(), now, 540);
+  assert.ok(!ok.board.stale && !ok.table.stale);
+  // 전체 상태: 현황표 줄이 기준, 판이 멈췄으면 그것이 먼저
+  const dec = { ok: true, n: 2, rows: [{ rank: 1, what: '경매전 확정', why: '' }, { rank: 2, what: '링크 열어 보기', why: '' }] };
+  assert.strictEqual(f.cmdOverall(status, ok, ag, w, dec).s + '|' + f.cmdOverall(status, ok, ag, w, dec).text, 'review|여왕2 1219-28 착수 기록 없음');
+  assert.strictEqual(f.cmdOverall(status, fr, ag, w, dec).label, '판 멈춤');
+  const counted = f.cmdOverall({ ok: false }, ok, logOnly, { ok: false, blocked: [] }, dec);
+  assert.ok(counted.s === 'bad' && /멈춘 담당 2/.test(counted.text) && /결정할 일 2/.test(counted.text), 'counts only when the table is unseen');
+  // 관리 숫자 6칸
+  const done = f.cmdDoneToday(['[완료] 꼬망 · 1219-58 · 12-19 23:55 · 재빌드 순서 확정 / 금지: 제출', '[완료] 햄찌 · 12-18 10:00 · 1218-2 · 어제 일',
+    '[배정→여왕2] 쪼꼬 · 12-19 18:14 · 1219-28 · 허브 확인', '[완료] 햄찌 · 12-19 22:10 · 1219-52 · [Web-Arcade PR 60](https://x/60) squash 머지(main 9c6cc2c)'], now, 540);
+  assert.strictEqual(done.map(f.cmdLine).join(' | '), '12-19 23:55 꼬망 완료 1219-58 — 재빌드 순서 확정 | 12-19 22:10 햄찌 완료 1219-52 — Web-Arcade PR 60 머지', 'today only, no tags, links or hashes');
+  const usage = { state: 'warn', line: '아끼기 1 · 더 쓰기 2', body: 'b', n: { save: 1, more: 2, fit: 0, unseen: 1 } };
+  const waits = f.cmdWaits({ rows: [{ what: '경매전 확정', why: '1218-34 완료' }, { what: '링크 열어 보기', why: '' }] }, status, now, 540);
+  assert.deepStrictEqual(waits, ['', ''], 'no 바뀐 시각 → no waited time');
+  const st2 = Object.assign({}, status, { work: status.work.concat([{ no: '1218-34', what: 'x', state: '기다림', next: '대표님 확인', at: '12-19 06:20' }]) });
+  assert.strictEqual(f.cmdWaits({ rows: [{ what: '경매전 확정', why: '1218-34 완료' }] }, st2, now, 540)[0], '16시간째 기다림');
+  const tiles = f.cmdTiles({ dec, waits: ['16시간째 기다림'], work: w, agents: ag, who: '대표님', ctrl: 'C', svc: { total: 12, ok: 11, fail: 1, unknown: 0 },
+    pr: { open: 2, bad: 1, review: 1, lines: ['· a #1 · 충돌'] }, deadlines: dl, done, usage });
+  assert.strictEqual(tiles.map((t) => t.key + '=' + t.value).join(' '), 'decide=2 blocked=1 stall=4 svc=11/12 done=2 pr=2 token=2 due=D-1');
+  assert.strictEqual(tiles.map((t) => t.tone).join(','), 'warn,bad,bad,bad,ok,bad,warn,warn');
+  assert.ok(/16시간째 기다림/.test(tiles[0].sub), 'waited time on the decision tile');
+  assert.ok(/배정 담당 C/.test(tiles[2].body) && /1219-28 착수 없음 4시간 46분/.test(tiles[2].body) && !/\[변경\]/.test(tiles[2].body), 'stall drawer explains the rule in plain words');
+  const unseen = f.cmdTiles({ dec: { ok: false, why: 'x' }, work: { ok: false, why: 'y' }, agents: [], svc: {}, deadlines: [] });
+  assert.strictEqual(unseen.map((t) => t.value).join(','), '–,–,0,–,0,0,–,–', 'unseen stays a dash, never a guessed number');
+  // 지난번 본 뒤: 처음 연 것이면 null, 아니면 그 뒤 시각의 줄만
+  assert.strictEqual(f.cmdSince(['[완료] 꼬망 · 1219-58 · 12-19 23:55 · x'], 0, now, 540), null);
+  assert.strictEqual(f.cmdSince(['[완료] 꼬망 · 1219-58 · 12-19 22:55 · x', '[완료] 꼬망 · 1219-57 · 12-19 20:00 · y'], Date.UTC(2026, 11, 19, 12, 0), now, 540).length, 1);
+  // 사람이 읽는 줄: 꺾쇠 태그 · 링크 · 역슬래시 · '/ 금지' 꼬리 없음
+  const hm = f.cmdLine(f.cmdHuman('\\[배정→여왕2\\] 쪼꼬 · 12-19 18:14 · 1219-28 · 허브 확인 / 금지: 새 기능'));
+  assert.strictEqual(hm, '12-19 18:14 쪼꼬 여왕2에게 배정 1219-28 — 허브 확인');
+  // 화면: 맨 위(폰은 현황 탭 첫 칸 · 넓은 화면은 3단 위 한 줄), 읽기 전용 서랍, 44px 이상
+  assert.ok(/id="cmdPane"[\s\S]*?id="cmdState"[\s\S]*?id="cmdTiles"[\s\S]*?id="sigList"[\s\S]*?id="agentsPane"/.test(html), 'markup before the three panes');
+  assert.ok(/\.p-cmd\{order:-2\}/.test(css) && /html\[data-pane="board"\] \.p-cmd,html\[data-pane="chat"\] \.p-cmd\{display:none\}/.test(css), 'phones: first on 현황, hidden on other tabs');
+  assert.ok(/\.ctile\{[^}]*min-height:92px/.test(css) && /\.sig\{[^}]*min-height:60px/.test(css) && /\.cmd-state\{[^}]*min-height:56px/.test(css), 'tap targets');
+  assert.ok(/\.cmd-state \.cs-t\{font-size:16px/.test(css) && /\.sig \.sn\{font-size:16px/.test(css), '16px headline text');
+  assert.ok(/var v = \{ id: id, src: "cmd", ro: true/.test(js), 'drawers are read-only (copy only)');
+  assert.ok(/cmdStalls\(jobs, now, off\)/.test(js) && /live && live\.status/.test(js) && /live && live\.generated_at/.test(js), 'reads live.status, live.generated_at and the ledger');
+  assert.ok(/if \(j\.stage !== prev \|\| j\.to !== prevTo\) j\.since = e\.when;/.test(js), 'ledger remembers when the stage began');
+  assert.ok(/"milestones": \[/.test(profileText), 'profile carries the dated milestones');
+  assert.ok(!/상태를 아직 받지 못했어요/.test(html), 'no failure-sounding placeholder in the static HTML (1219-70)');
+  // 아이디어 뱅크: 점수 높은 순(없으면 뒤), 출처 떼기, 가정 표시, 링크는 id 로만
+  const iv = f.ideasView({ ok: true, rows: [
+    { id: '437e8ab3-314b-818f-8920-e6a57ccaa795', title: '학습만화 제작기', state: '후보', prio: 'P1', score: 54, basis: '돈 20 · 가정: 페이지 비어 있음' },
+    { id: 'x', title: '\\[브리핑 12-17\\] WebGPU 체커', state: '후보', score: 64, basis: '돈 20 · 품 16' },
+    { id: 'y', title: '[대표님] 루브릭 채점', state: '보류', prio: 'P1', score: 49, basis: '' },
+    { id: 'z', title: '니치 15선', state: '후보', prio: 'P1', score: null, basis: '채점 안 함' },
+    { id: 'w', title: '마음 노동 영수증 팩', state: '기획 중', prio: 'P0', score: 67 }] });
+  assert.strictEqual(iv.wait.map((r) => r.title + ':' + r.score).join(' / '), 'WebGPU 체커:64 / 학습만화 제작기:54 / 루브릭 채점:49 / 니치 15선:null');
+  assert.strictEqual(iv.wait[0].src + '|' + iv.wait[2].src + '|' + iv.doing.length, '브리핑에서|대표님 제안|1');
+  assert.ok(iv.wait[1].guess && !iv.wait[0].guess, '가정 flag from the basis text');
+  assert.strictEqual(f.ideaLink('437e8ab3-314b-818f-8920-e6a57ccaa795'), 'https://www.notion.so/437e8ab3314b818f8920e6a57ccaa795');
+  assert.strictEqual(f.ideaLink('https://evil.example/x'), '', 'no link from anything but an id');
+  assert.ok(!f.ideasView({ ok: false, why: '아이디어 뱅크를 못 읽음(통합 연결 확인 필요)' }).ok);
+  assert.ok(/id="idRule"[^>]*data-view="idea:rule"/.test(html) && /id="ideaList"/.test(html), 'panel with a 점수 기준 button');
+  assert.ok(/"ideaRubric": \[/.test(profileText) && /"ideasDbId": "[0-9a-f-]{36}"/.test(profileText), 'profile names the idea bank and carries the rubric');
 });
 
 if (failed) { console.log(`\n${failed} test(s) FAILED`); process.exit(1); }

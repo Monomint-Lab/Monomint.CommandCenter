@@ -15,6 +15,10 @@ board.json 한 파일({ load, live })로 씁니다. 화면(index.html)은 서버
 - 결정할 일 · 파트 카드 · 향후 일정: notion.statusPageId(「일 현황표」의 「대표님이 할 것」 표 + 확인 시각)와
   notion.planPageId(「파트별 현황·계획」의 파트 표 + 「날짜별 큰 일정」·「매일 반복」 목록)를 live.decisions · live.plan 에 넣습니다.
   노션 일 현황표가 기준이고 화면은 거울입니다. 못 읽으면 ok=False 와 이유 1줄 — 화면은 '못 봄'(짐작한 숫자 없음).
+- 관리 한눈에(v4.5): 같은 「일 현황표」의 '오늘 한눈에' 3줄 · 「담당별 상태」 · 「지금 하는 일」 표를 live.status 에 넣습니다.
+  판이 멈췄는지 화면이 알 수 있게 live.generated_at 도 싣습니다. 「💡 아이디어 뱅크」 데이터베이스(notion.ideasDbId)는 live.ideas.
+- 서비스 찾기: 루트 허브의 공개 목록 파일(directory.catalogUrl) + 노션 「📦 서비스 현황」(notion.servicesDbId) + 프로필 liveApps 를
+  주소로 합쳐 live.directory 에 넣고, 주소마다 응답을 확인합니다(서비스 점검과 같은 방식, 최대 80개).
 - 쓰기 명령은 없습니다(머지·푸시·노션 수정 없음).
 
 실행: python3 scripts/build_board.py --out _site/board.json
@@ -30,6 +34,7 @@ import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -173,7 +178,7 @@ def _page_check(page_id: str, token: str):
     return ""
 
 
-def pick_table(tables, cols: dict, optional=None, stamp: bool = False):
+def pick_table(tables, cols: dict, optional=None, stamp: bool = False, limit: int = TABLE_ROWS):
     """머리줄에 cols 이름이 모두 있는 첫 표 → 줄 목록(dict). optional 칸은 있으면 읽는다. 없으면 None."""
     optional = optional or {}
     for t in tables or []:
@@ -185,7 +190,7 @@ def pick_table(tables, cols: dict, optional=None, stamp: bool = False):
         at = {k: head.index(v) for k, v in cols.items()}
         at.update({k: head.index(v) for k, v in optional.items() if v in head})
         rows = []
-        for cells, edited in t[1:TABLE_ROWS + 1]:
+        for cells, edited in t[1:limit + 1]:
             rec = {k: (cells[i] if i < len(cells) else "") for k, i in at.items()}
             if any(rec.values()):
                 if stamp:
@@ -215,25 +220,66 @@ DECIDE_COLS = {"order": "순서", "what": "할 것", "why": "왜 필요한지"}
 _CHECKED = re.compile(r"확인\s*시각\s*[:：]\s*(.{1,40})")
 
 
-def read_decisions(page_id: str, token: str, opener=None) -> dict:
-    """「일 현황표」 → { ok, rows:[{order, what, why}], why, checked }. 못 읽으면 ok=False(화면은 '못 봄')."""
+# v4.5 관리 한눈에: 같은 「일 현황표」에서 '오늘 한눈에' 3줄 · 「담당별 상태」 표 · 「지금 하는 일」 표도 읽는다(같은 페이지 1번 읽기).
+# 현황표를 쪼꼬가 매시 50분에 고치므로 화면은 그 거울 — 담당 신호등(🟢🟡🔴⚪) · 막힌 일 · 대표님 차례인 일을 그대로 보여 준다.
+AGENT_COLS = {"who": "담당", "state": "상태", "now": "지금 하는 일", "last": "마지막 기록"}
+WORK_COLS = {"no": "번호", "what": "일", "who": "담당", "state": "상태", "next": "다음 할 사람", "at": "바뀐 시각"}
+WORK_ROWS = 60
+_GLANCE_KEYS = (("overall", "전체 상태"), ("mine", "대표님이 할 것"), ("blocked", "막힌 일"))
+
+
+def status_glance(blocks) -> dict:
+    """'오늘 한눈에' 목록 3줄(전체 상태 · 대표님이 할 것 · 막힌 일) → { overall, mine, blocked }. 없는 줄은 빈 문자열."""
+    out = {k: "" for k, _ in _GLANCE_KEYS}
+    for b in blocks or []:
+        if not isinstance(b, dict) or (b.get("type") or "") not in _LIST_TYPES:
+            continue
+        text = redact(block_text(b)).strip()
+        for key, word in _GLANCE_KEYS:
+            m = re.match(r"^%s\s*[:：]\s*(.+)$" % word, text)
+            if m and not out[key]:
+                out[key] = m.group(1).strip()[:CELL_MAX * 2]
+    return out
+
+
+def read_status_page(page_id: str, token: str, opener=None):
+    """「일 현황표」 한 번 읽기 → (decisions, status).
+    decisions = { ok, rows:[{order, what, why}], why, checked }
+    status = { ok, why, checked, glance:{overall, mine, blocked}, agents:[{who, state, now, last}], work:[{no, what, who, state, next, at}] }
+    못 읽으면 ok=False 와 이유 1줄(화면은 '못 봄' — 짐작한 숫자 없음)."""
+    empty = {"checked": "", "glance": {k: "" for k, _ in _GLANCE_KEYS}, "agents": [], "work": []}
     why = _page_check(page_id, token)
     if why:
-        return _unseen(why, checked="")
+        return _unseen(why, checked=""), dict(_unseen(why), **empty)
     blocks = notion_blocks(page_id, token, 100, opener)
     tables = None if blocks is None else tables_in(blocks, token, opener)
     if tables is None:
-        return _unseen("노션 현황표를 못 읽음(통합 연결 확인 필요)", checked="")
-    rows = pick_table(tables, DECIDE_COLS)
-    if rows is None:
-        return _unseen("「대표님이 할 것」 표 머리줄이 달라 못 읽음", checked="")
+        why = "노션 현황표를 못 읽음(통합 연결 확인 필요)"
+        return _unseen(why, checked=""), dict(_unseen(why), **empty)
     checked = ""
     for b in blocks:
         m = _CHECKED.search(redact(block_text(b)))
         if m:
             checked = m.group(1).strip()
             break
-    return {"ok": True, "rows": rows, "why": "", "checked": checked}
+    rows = pick_table(tables, DECIDE_COLS)
+    decisions = (_unseen("「대표님이 할 것」 표 머리줄이 달라 못 읽음", checked="") if rows is None
+                 else {"ok": True, "rows": rows, "why": "", "checked": checked})
+    agents = pick_table(tables, AGENT_COLS)
+    work = pick_table(tables, WORK_COLS, limit=WORK_ROWS)
+    if agents is None and work is None:
+        status = dict(_unseen("「담당별 상태」·「지금 하는 일」 표 머리줄이 달라 못 읽음"), **empty)
+        status["checked"] = checked
+    else:
+        status = {"ok": True, "rows": [], "why": "" if agents is not None and work is not None else
+                  ("「담당별 상태」 표를 못 읽음" if agents is None else "「지금 하는 일」 표를 못 읽음"),
+                  "checked": checked, "glance": status_glance(blocks), "agents": agents or [], "work": work or []}
+    return decisions, status
+
+
+def read_decisions(page_id: str, token: str, opener=None) -> dict:
+    """「일 현황표」 → { ok, rows:[{order, what, why}], why, checked }. 못 읽으면 ok=False(화면은 '못 봄')."""
+    return read_status_page(page_id, token, opener)[0]
 
 
 # 파트 카드 · 향후 일정: 노션 「파트별 현황·계획」 페이지의 파트 표(파트 · 지금 단계 · 다음 큰 단계 · 담당 · 대표 결정, 단계 칸은 있으면)와
@@ -283,6 +329,230 @@ def read_plan(page_id: str, token: str, opener=None) -> dict:
     stamps = [str(b.get("last_edited_time") or "") for b in blocks if isinstance(b, dict)]
     return {"ok": True, "rows": [], "why": "", "parts": parts, "schedule": schedule, "daily": daily,
             "at": max(stamps) if stamps else ""}
+
+
+# 아이디어 뱅크(v4.5): 노션 데이터베이스 「💡 아이디어 뱅크」를 공개 API(POST /databases/{id}/query)로 읽는다.
+# 칸: 아이디어(제목) · 상태(후보/기획 중/개발 중/라이브/보류) · 우선순위(P0~P2) · 수익성 점수(0~100, 점수 기준 v1) · 점수 근거.
+# 못 읽으면 ok=False 와 이유 1줄.
+IDEA_MAX = 60
+
+
+def notion_query(db_id: str, token: str, opener=None):
+    """데이터베이스 줄들(최대 100개). 실패하면 None."""
+    opener = opener or urllib.request.urlopen
+    req = urllib.request.Request("%s/databases/%s/query" % (NOTION_API, db_id), data=json.dumps({"page_size": 100}).encode("utf-8"),
+                                 method="POST", headers={"Authorization": "Bearer " + token, "Notion-Version": NOTION_VERSION,
+                                                         "Accept": "application/json", "Content-Type": "application/json"})
+    try:
+        with opener(req, timeout=NOTION_TIMEOUT) as res:
+            body = json.loads(res.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        hint = {401: "토큰 무효", 403: "권한 없음", 404: "통합이 데이터베이스에 연결되지 않음"}.get(e.code, "")
+        print("노션 API 실패: HTTP %d %s" % (e.code, hint), file=sys.stderr)
+        return None
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        print("노션 API 실패: %s" % type(e).__name__, file=sys.stderr)
+        return None
+    results = body.get("results") if isinstance(body, dict) else None
+    return results if isinstance(results, list) else None
+
+
+def _prop(page: dict, name: str):
+    p = (page.get("properties") or {}).get(name) or {}
+    kind = p.get("type") or ""
+    if kind == "title":
+        return "".join(str(r.get("plain_text") or "") for r in p.get("title") or [] if isinstance(r, dict))
+    if kind == "select":
+        return str((p.get("select") or {}).get("name") or "")
+    if kind == "number":
+        return p.get("number") if isinstance(p.get("number"), (int, float)) else None
+    if kind == "rich_text":
+        return "".join(str(r.get("plain_text") or "") for r in p.get("rich_text") or [] if isinstance(r, dict))
+    return None
+
+
+def read_ideas(db_id: str, token: str, opener=None) -> dict:
+    """「아이디어 뱅크」 → { ok, why, rows:[{ id, title, state, prio, score, basis, at }] }. 휴지통·보관 줄은 뺀다."""
+    why = _page_check(db_id, token)
+    if why:
+        return _unseen(why)
+    pages = notion_query(db_id, token, opener)
+    if pages is None:
+        return _unseen("아이디어 뱅크를 못 읽음(통합 연결 확인 필요)")
+    rows = []
+    for pg in pages:
+        if not isinstance(pg, dict) or pg.get("archived") or pg.get("in_trash") or not _NOTION_ID.match(str(pg.get("id") or "")):
+            continue
+        title = redact(str(_prop(pg, "아이디어") or "")).strip()[:CELL_MAX * 2]
+        if not title:
+            continue
+        rows.append({"id": str(pg["id"]), "title": title, "state": _prop(pg, "상태") or "", "prio": _prop(pg, "우선순위") or "",
+                     "score": _prop(pg, "수익성 점수"), "basis": redact(str(_prop(pg, "점수 근거") or "")).strip()[:CELL_MAX * 3],
+                     "at": str(pg.get("last_edited_time") or "")})
+    return {"ok": True, "why": "", "rows": rows[:IDEA_MAX]}
+
+
+SVC_DB_MAX = 100
+DIR_MAX = 80
+CATALOG_TIMEOUT = 10.0
+CATALOG_READ = 512 * 1024
+_URL_KEYS = ("url", "href", "link", "play", "playUrl", "path")
+_NAME_KEYS = ("name", "title", "ko", "name_ko", "title_ko", "label")
+_TYPE_KEYS = ("group", "type", "category", "kind", "cat")
+_GUIDE_KEYS = ("guide", "guideUrl", "guide_url", "docs", "help")
+_VER_KEYS = ("version", "ver", "v")
+
+
+def read_services_db(db_id: str, token: str, opener=None) -> dict:
+    """「📦 서비스 현황」 → { ok, why, rows:[{ name, url, state, model, owner }] }."""
+    why = _page_check(db_id, token)
+    if why:
+        return _unseen(why)
+    pages = notion_query(db_id, token, opener)
+    if pages is None:
+        return _unseen("서비스 현황을 못 읽음(통합 연결 확인 필요)")
+    rows = []
+    for pg in pages[:SVC_DB_MAX]:
+        if not isinstance(pg, dict) or pg.get("archived") or pg.get("in_trash"):
+            continue
+        name = redact(str(_prop(pg, "서비스") or "")).strip()[:CELL_MAX]
+        if not name:
+            continue
+        u = ((pg.get("properties") or {}).get("URL") or {}).get("url") or ""
+        rows.append({"name": name, "url": u if _HTTPS.match(str(u)) else "", "state": _prop(pg, "상태") or "",
+                     "model": _prop(pg, "수익모델") or "", "owner": _prop(pg, "담당") or ""})
+    return {"ok": True, "why": "", "rows": rows}
+
+
+def _first(item: dict, keys):
+    for k in keys:
+        v = item.get(k)
+        if isinstance(v, dict):  # { ko, en } 같은 말 묶음
+            v = v.get("ko") or next((x for x in v.values() if isinstance(x, str) and x.strip()), "")
+        if isinstance(v, (str, int, float)) and str(v).strip():
+            return str(v).strip()
+    return ""
+
+
+def _catalog_items(data):
+    """허브 목록 파일의 모양을 가리지 않고 항목 목록을 찾는다(맨 위 배열, 또는 apps·items·services·cards·list 칸)."""
+    if isinstance(data, list):
+        return data
+    if isinstance(data, dict):
+        for k in ("apps", "items", "services", "cards", "list", "data"):
+            if isinstance(data.get(k), list):
+                return data[k]
+        for v in data.values():
+            if isinstance(v, list) and v and isinstance(v[0], dict):
+                return v
+    return []
+
+
+def read_catalog(url: str, opener=None) -> dict:
+    """루트 허브의 공개 목록 파일 → { ok, why, rows:[{ name, type, url, guide, version }] }. 상대 주소는 목록 주소 기준으로 푼다."""
+    if not _HTTPS.match(str(url or "")):
+        return _unseen("프로필에 허브 목록 주소가 없음")
+    opener = opener or urllib.request.urlopen
+    req = urllib.request.Request(url, headers={"User-Agent": "command-center-board/1", "Accept": "application/json"})
+    try:
+        with opener(req, timeout=CATALOG_TIMEOUT) as res:
+            data = json.loads(res.read(CATALOG_READ).decode("utf-8"))
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        print("허브 목록 실패: %s" % type(e).__name__, file=sys.stderr)
+        return _unseen("허브 목록 파일을 못 읽음")
+    rows = []
+    for it in _catalog_items(data):
+        if not isinstance(it, dict):
+            continue
+        name = redact(_first(it, _NAME_KEYS))[:CELL_MAX]
+        href = _first(it, _URL_KEYS)
+        full = urllib.parse.urljoin(url, href) if href else ""
+        if not name or not _HTTPS.match(full):
+            continue
+        guide = _first(it, _GUIDE_KEYS)
+        guide = urllib.parse.urljoin(url, guide) if guide else ""
+        rows.append({"name": name, "type": _first(it, _TYPE_KEYS)[:20], "url": full,
+                     "guide": guide if _HTTPS.match(guide) else "", "version": _first(it, _VER_KEYS)[:20]})
+    if not rows:
+        return _unseen("허브 목록 파일에서 서비스를 못 찾음")
+    return {"ok": True, "why": "", "rows": rows}
+
+
+def _url_key(u: str) -> str:
+    u = re.sub(r"(index\.html?)$", "", str(u or "").strip().split("#")[0].split("?")[0])
+    return u.rstrip("/").lower()
+
+
+def repo_of(url: str) -> str:
+    """주소에서 저장소 이름: monomint-lab.github.io/Monomint.X/… → Monomint.X, 루트 → 루트 허브, 그 밖은 호스트."""
+    m = re.match(r"^https://([^/]+)(/[^/?#]*)?", str(url or ""))
+    if not m:
+        return ""
+    host, seg = m.group(1).lower(), (m.group(2) or "/").strip("/")
+    if host.endswith(".github.io"):
+        return seg if seg.lower().startswith("monomint.") else "루트 허브"
+    return host
+
+
+def type_of(group: str, url: str) -> str:
+    """종류: 게임 · 도구 · 앱 · 블로그 · 허브 · 기타. 목록에 적힌 말이 먼저, 없으면 저장소로 짐작."""
+    g = str(group or "").lower()
+    if "게임" in g or "game" in g:
+        return "게임"
+    if any(w in g for w in ("도구", "툴", "tool", "계산", "유틸")):
+        return "도구"
+    if "블로그" in g or "blog" in g:
+        return "블로그"
+    if "앱" in g or "app" in g:
+        return "앱"
+    repo = repo_of(url).lower()
+    if any(w in repo for w in ("web-arcade", "mintdungeon")):
+        return "게임"
+    if any(w in repo for w in ("clipbrief", "reviewreply", "studyquest")):
+        return "앱"
+    if "tistory" in repo:
+        return "블로그"
+    if repo == "루트 허브":
+        return "허브"
+    if repo:
+        return "도구"
+    return "기타"
+
+
+def build_directory(catalog: dict, svc_db: dict, live_apps, checks) -> dict:
+    """허브 목록 + 노션 「서비스 현황」 + 프로필 liveApps 를 주소로 합친다. 응답은 점검 결과(checks: url→기록)."""
+    by, order = {}, []
+
+    def add(name, url, src, **kw):
+        key = _url_key(url) if url else "name:" + name
+        rec = by.get(key)
+        if rec is None:
+            rec = by[key] = {"name": name, "type": "", "group": "", "repo": repo_of(url), "url": url, "version": "",
+                             "guide": "", "state": "", "model": "", "owner": "", "src": []}
+            order.append(key)
+        if src not in rec["src"]:
+            rec["src"].append(src)
+        for k, v in kw.items():
+            if v and not rec.get(k):
+                rec[k] = v
+
+    for r in (catalog or {}).get("rows") or []:
+        add(r["name"], r["url"], "허브", group=r.get("type"), guide=r.get("guide"), version=r.get("version"))
+    for r in (svc_db or {}).get("rows") or []:
+        add(r["name"], r["url"], "노션", state=r.get("state"), model=r.get("model"), owner=r.get("owner"))
+    for a in live_apps or []:
+        if isinstance(a, dict) and _HTTPS.match(str(a.get("url") or "")) and a.get("name"):
+            add(str(a["name"])[:CELL_MAX], a["url"], "프로필", group=str(a.get("group") or ""))
+    rows = []
+    for key in order[:DIR_MAX]:
+        rec = by[key]
+        rec["type"] = type_of(rec.pop("group"), rec["url"])
+        c = (checks or {}).get(rec["url"])
+        rec["live"] = {"ok": bool(c["ok"]), "status": int(c.get("status") or 0), "ms": int(c.get("ms") or 0)} if c else None
+        rows.append(rec)
+    parts = {"catalog": {"ok": bool((catalog or {}).get("ok")), "why": (catalog or {}).get("why") or "", "n": len((catalog or {}).get("rows") or [])},
+             "notion": {"ok": bool((svc_db or {}).get("ok")), "why": (svc_db or {}).get("why") or "", "n": len((svc_db or {}).get("rows") or [])}}
+    return {"ok": bool(rows), "why": "" if rows else "서비스 목록을 하나도 못 읽음", "rows": rows, "sources": parts}
 
 
 def tolerate_graphql_errors(app_mod):
@@ -383,15 +653,31 @@ def build(token: str = "", opener=None, app_mod=None, svc_opener=None) -> dict:
     notion = app_mod._p()["notion"]
     live["usage"] = read_sheet(str(notion.get("usagePageId") or ""), token, USAGE_COLS, opener)
     live["promo"] = read_sheet(str(notion.get("promoPageId") or ""), token, PROMO_COLS, opener)
-    live["decisions"] = read_decisions(str(notion.get("statusPageId") or ""), token, opener)
+    live["decisions"], live["status"] = read_status_page(str(notion.get("statusPageId") or ""), token, opener)
     live["plan"] = read_plan(str(notion.get("planPageId") or ""), token, opener)
+    live["ideas"] = read_ideas(str(notion.get("ideasDbId") or ""), token, opener)
+    catalog = read_catalog(str((app_mod._p().get("directory") or {}).get("catalogUrl") or ""), svc_opener) if svc_opener is not None \
+        else _unseen("허브 목록은 판을 만들 때만 읽음")
+    svc_db = read_services_db(str(notion.get("servicesDbId") or ""), token, opener)
+    checks = {}
     if svc_opener is not None:
         live["services"] = check_services(load.get("live_apps") or [], svc_opener)
         live["services_checked_at"] = datetime.now(KST).replace(microsecond=0).isoformat()
+        checks = {r["url"]: r for r in live["services"]}
+    directory = build_directory(catalog, svc_db, load.get("live_apps") or [], checks)
+    if svc_opener is not None:
+        more = [{"url": r["url"]} for r in directory["rows"] if r["url"] and r["url"] not in checks]
+        for rec in check_services(more, svc_opener):
+            checks[rec["url"]] = rec
+        directory = build_directory(catalog, svc_db, load.get("live_apps") or [], checks)
+        directory["checked_at"] = live.get("services_checked_at") or ""
+    live["directory"] = directory
+    stamp = datetime.now(KST).replace(microsecond=0).isoformat()
+    live["generated_at"] = stamp  # 화면이 '판이 멈췄는지'(1시간 넘게 그대로) 알 수 있게 live 칸에도 싣는다
     return {
         "ok": True,
         "version": 1,
-        "generated_at": datetime.now(KST).replace(microsecond=0).isoformat(),
+        "generated_at": stamp,
         "load": load,
         "live": live,
     }
@@ -412,14 +698,17 @@ def main(argv=None) -> int:
     repos = live.get("repos") or []
     seen = sum(1 for r in repos if not r.get("stale"))
     svc = live.get("services") or []
-    print("board.json: 저장소 %d/%d 관측 · 노션 %s %d줄 · 경고 %d건 · 서비스 %d/%d 응답 · 토큰표 %s · 홍보표 %s · 결정할 일 %s · 파트 %s" % (
+    st = live["status"]
+    print("board.json: 저장소 %d/%d 관측 · 노션 %s %d줄 · 경고 %d건 · 서비스 %d/%d 응답 · 토큰표 %s · 홍보표 %s · 결정할 일 %s · 파트 %s · 담당 %s · 아이디어 %s" % (
         seen, len(repos), live.get("notion_source"), len(live.get("notion") or []),
         len(live.get("alerts") or []), sum(1 for x in svc if x.get("ok")), len(svc),
         "%d줄" % len(live["usage"]["rows"]) if live["usage"]["ok"] else "못 봄",
         "%d줄" % len(live["promo"]["rows"]) if live["promo"]["ok"] else "못 봄",
         "%d건" % len(live["decisions"]["rows"]) if live["decisions"]["ok"] else "못 봄(%s)" % live["decisions"]["why"],
         "%d개 · 일정 %d줄" % (len(live["plan"]["parts"]), len(live["plan"]["schedule"])) if live["plan"]["ok"]
-        else "못 봄(%s)" % live["plan"]["why"]))
+        else "못 봄(%s)" % live["plan"]["why"],
+        "%d명 · 지금 하는 일 %d줄" % (len(st["agents"]), len(st["work"])) if st["ok"] else "못 봄(%s)" % st["why"],
+        "%d개" % len(live["ideas"]["rows"]) if live["ideas"]["ok"] else "못 봄(%s)" % live["ideas"]["why"]))
     return 0
 
 

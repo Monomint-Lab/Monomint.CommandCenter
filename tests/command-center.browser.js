@@ -229,34 +229,32 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
     check('390 all services up: 12/12 style number and no red badge', /^(\d+)\/\1$/.test(L.svc) && L.svcBad, JSON.stringify(L));
     await context.close();
   }
-  // v4.3 운영 한눈에: 토큰 사용량 · 홍보 숫자 · PR 검토·알림 · 대표님 결정 · 서비스 점검 5줄이 현황 한 화면에. 못 읽은 값은 '못 봄'.
+  // v4.3 → v4.5: 토큰 · PR · 결정 · 서비스는 맨 위 「관리 한눈에」 칸으로 올라가고, 아래 칸에는 홍보 숫자만 남는다(같은 숫자를 두 번 보이지 않게). 못 읽은 값은 '못 봄'.
   for (const width of [390, 1280]) {
     const { context, page, errors } = await open({ width });
     const G = await page.evaluate(() => {
       const box = document.querySelector('#glanceList'), r = box.getBoundingClientRect();
-      const line = (k) => ((document.querySelector('#glanceList [data-glance="' + k + '"] .tm') || {}).textContent || '');
-      const chip = (k) => ((document.querySelector('#glanceList [data-glance="' + k + '"] .st') || {}).textContent || '');
-      return { keys: [...box.querySelectorAll('.trow')].map((b) => b.getAttribute('data-glance')), shown: r.width > 0 && r.height > 0 && r.top < window.innerHeight * 2,
-        usage: line('usage'), usageChip: chip('usage'), promo: line('promo'), pr: line('pr'), prChip: chip('pr'), gate: chip('gate'), svc: chip('svc'),
-        sw: document.documentElement.scrollWidth <= document.documentElement.clientWidth };
+      const tile = (k) => { const b = document.querySelector('#cmdTiles [data-cmd="' + k + '"]'); return b ? b.querySelector('.cv').textContent + '|' + b.querySelector('.cs').textContent : ''; };
+      return { keys: [...box.querySelectorAll('.trow')].map((b) => b.getAttribute('data-glance')), shown: r.width > 0 && r.height > 0,
+        promo: ((document.querySelector('#glanceList [data-glance="promo"] .tm') || {}).textContent || ''),
+        token: tile('token'), pr: tile('pr'), svc: tile('svc'), sw: document.documentElement.scrollWidth <= document.documentElement.clientWidth };
     });
-    check(`${width}: 운영 한눈에 shows token use, promo numbers, PR review, decisions and service checks on the 현황 screen`,
-      G.keys.join() === 'usage,promo,pr,gate,svc' && G.shown && G.sw, JSON.stringify(G));
-    check(`${width}: token use counts 아끼기 / 더 쓰기 and marks unseen or day-old numbers as 못 봄`,
-      /아끼기 1/.test(G.usage) && /더 쓰기 1/.test(G.usage) && /못 봄 2/.test(G.usage) && G.usageChip === '아끼기 1', JSON.stringify(G));
-    check(`${width}: promo shows the latest recorded numbers, PR row flags the failing alert`,
-      /Orbit Merge · 좋아요 3 · 댓글 1/.test(G.promo) && G.prChip === '이상' && /열린 PR \d+/.test(G.pr) && /^\d+건$/.test(G.gate) && /^이상/.test(G.svc), JSON.stringify(G));
-    await page.click('#glanceList [data-glance="usage"]');
+    check(`${width}: 홍보 숫자 stays below; token use, PR and services sit in 관리 한눈에 (no duplicate rows)`, G.keys.join() === 'promo' && G.shown && G.sw, JSON.stringify(G));
+    check(`${width}: token tile counts 더 쓰기 and marks unseen or day-old numbers as 못 봄`,
+      /^1\|/.test(G.token) && /아끼기 1/.test(G.token) && /더 쓰기 1/.test(G.token) && /못 봄 2/.test(G.token), JSON.stringify(G));
+    check(`${width}: promo shows the latest recorded numbers; PR and service tiles flag trouble`,
+      /Orbit Merge · 좋아요 3 · 댓글 1/.test(G.promo) && /^\d+\|/.test(G.pr) && /열리지 않는 곳 1곳/.test(G.svc), JSON.stringify(G));
+    await page.click('#cmdTiles [data-cmd="token"]');
     await page.waitForSelector('#viewer:not([hidden])');
     const V = await page.evaluate(() => document.querySelector('#vwBody').textContent);
-    check(`${width}: tapping token use opens the drawer with reset times and the day-old rule`, /초기화 일요일 19:00/.test(V) && /하루 넘음, 마지막 오늘 54%/.test(V), V.slice(0, 300));
-    check(`${width}: 운영 한눈에 adds no console errors`, errors.length === 0, errors.join(' | '));
+    check(`${width}: tapping the token tile opens the drawer with reset times and the day-old rule`, /초기화 일요일 19:00/.test(V) && /하루 넘음, 마지막 오늘 54%/.test(V), V.slice(0, 300));
+    check(`${width}: token / promo views add no console errors`, errors.length === 0, errors.join(' | '));
     await context.close();
   }
   {
     const { context, page } = await open({ width: 390, calm: true });
-    const U = await page.evaluate(() => ['usage', 'promo'].map((k) => (document.querySelector('#glanceList [data-glance="' + k + '"] .st') || {}).textContent));
-    check('390 no tables read: token use and promo show 못 봄, never a guessed number', U.join() === '못 봄,못 봄', JSON.stringify(U));
+    const U = await page.evaluate(() => [(document.querySelector('#cmdTiles [data-cmd="token"] .cs') || {}).textContent, (document.querySelector('#glanceList [data-glance="promo"] .st') || {}).textContent]);
+    check('390 no tables read: token tile and promo show 못 봄, never a guessed number', U.join() === '못 봄,못 봄', JSON.stringify(U));
     await context.close();
   }
   for (const width of [320, 390]) {
@@ -317,7 +315,7 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
     let ring = true;
     await page.click('.mchip[data-target="소피2"]');
     await page.focus('#refreshBtn');
-    for (let i = 0; i < 140; i++) {
+    for (let i = 0; i < 180; i++) {
       await page.keyboard.press('Tab');
       const f = await page.evaluate(() => {
         const el = document.activeElement;
@@ -327,9 +325,9 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
       });
       if (!f) continue;
       seen.add(f.id || f.cls.split(' ')[0]);
-      if (/(^|\s)(mchip|agent|kpi|btab|trow|btn-ghost)(\s|$)/.test(f.cls) && !f.outline) ring = false;
+      if (/(^|\s)(mchip|agent|kpi|ctile|sig|cmd-state|btab|trow|btn-ghost)(\s|$)/.test(f.cls) && !f.outline) ring = false;
     }
-    const need = ['agent', 'kpiMine', 'bt-mine', 'trow', 'mchip', 'talkIn', 'copyBtn', 'refreshBtn'];
+    const need = ['cmdState', 'ctile', 'sig', 'agent', 'kpiMine', 'bt-mine', 'trow', 'mchip', 'talkIn', 'copyBtn', 'refreshBtn'];
     const miss = need.filter((k) => !seen.has(k));
     check('keyboard reaches agents, KPI, board tabs, rows, chips, input and copy', miss.length === 0, 'missing ' + miss.join(', '));
     check('keyboard focus ring is visible', ring);
@@ -692,7 +690,7 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
       const r = (q) => { const e = document.querySelector(q); return e ? e.getBoundingClientRect() : null; };
       return { kpi: document.querySelector('#kpiMineN').textContent, label: document.querySelector('#kpiMineL').textContent,
         rows: document.querySelectorAll('#decideList .trow').length, dc: document.querySelector('#dcCount').textContent,
-        gate: (document.querySelector('[data-glance="gate"] .st') || {}).textContent,
+        gate: (document.querySelector('#cmdTiles [data-cmd="decide"] .cv') || {}).textContent,
         parts: document.querySelectorAll('#partList .part').length, needs: document.querySelectorAll('#partList .pd').length,
         stages: [...document.querySelectorAll('#partList .st')].map((s) => s.textContent).join(','),
         sched: [...document.querySelectorAll('#schedList .sched-l li')].map((li) => li.textContent), daily: (document.querySelector('#schedList summary') || {}).textContent,
@@ -700,12 +698,15 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
         over: document.documentElement.scrollWidth - window.innerWidth, links: document.querySelectorAll('#screen-home a[href^="http"]').length,
         decTop: (r('#decideList') || {}).top, partsBottom: (r('#partList') || {}).bottom, kpisTop: (r('.kpis') || {}).top, vh: window.innerHeight };
     });
-    check(`${width}: 결정할 일 = 일 현황표 3건 on the list, the KPI and 운영 한눈에`, Q.kpi === '3' && Q.label === '결정할 일' && Q.rows === 3 && /^현황표 3건/.test(Q.dc) && Q.gate === '3건', JSON.stringify(Q));
+    check(`${width}: 결정할 일 = 일 현황표 3건 on the list, the KPI and the 관리 한눈에 tile`, Q.kpi === '3' && Q.label === '결정할 일' && Q.rows === 3 && /^현황표 3건/.test(Q.dc) && Q.gate === '3', JSON.stringify(Q));
     check(`${width}: 7 part cards, 대표 결정 on 5, stages read from the table`, Q.parts === 7 && Q.needs === 5 && Q.stages === '대기,준비,진행,진행,진행,단계 미정,준비', JSON.stringify(Q));
     check(`${width}: 향후 일정 hides past days, dated first, 매일 반복 folded`, Q.sched.length === 3 && !Q.sched.some((t) => /지난 일/.test(t)) && /사업자등록 완료 시/.test(Q.sched[2]) && /매일 반복 3개/.test(Q.daily), JSON.stringify(Q.sched));
     check(`${width}: no overflow, no outside links, tap targets ≥ 44px`, Q.over <= 0 && Q.links === 0 && Q.small === 0, JSON.stringify(Q));
     check(`${width}: 결정할 일 and parts sit above the KPI cards`, Q.decTop < Q.partsBottom && Q.partsBottom <= Q.kpisTop + 1, JSON.stringify(Q));
-    if (narrow && width === 390) check('390: first screen shows 결정할 일 and the 7 part cards start', Q.decTop < Q.vh && Q.decTop >= 0, JSON.stringify(Q));
+    if (narrow && width === 390) {
+      const F = await page.evaluate(() => { const r = document.querySelector('#cmdTiles [data-cmd="decide"]').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, vh: window.innerHeight, v: r.width > 0 }; });
+      check('390: first screen shows 결정할 일 (관리 한눈에 tile) above the fold', F.v && F.top >= 0 && F.bottom < F.vh, JSON.stringify(F));
+    }
     await page.click('#partList .part');
     const V = await page.evaluate(() => ({ open: !document.querySelector('#viewer').hidden, ok: document.querySelector('#vwOk').hidden, hold: document.querySelector('#vwHold').hidden,
       copy: document.querySelector('#vwCopy').hidden, body: document.querySelector('#vwBody').textContent }));
@@ -723,6 +724,130 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
     await context.close();
   }
 
+  // 9) v4.5 관리 한눈에 — 전체 상태 · 관리 숫자 6칸 · 담당 신호등(노션 일 현황표 「오늘 한눈에」·「담당별 상태」·「지금 하는 일」의 거울)
+  {
+    const kstAgo = (msAgo) => { const d = new Date(Date.now() + 9 * 3600e3 - msAgo); const p = (n) => String(n).padStart(2, '0'); return p(d.getUTCMonth() + 1) + '-' + p(d.getUTCDate()) + ' ' + p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()); };
+    const H = 3600e3;
+    const ag = (who, state, now, ago) => ({ who, state, now, last: kstAgo(ago) });
+    const cmdLive = Object.assign({}, planLive, {
+      generated_at: new Date(Date.now() - 5 * 60e3).toISOString(),
+      notion: [
+        { kind: '', who: '쪼꼬', when: '', text: '[배정→여왕2] 쪼꼬 · ' + kstAgo(5 * H) + ' · 1219-28 · 루트 허브 라이브·390px 확인 / 금지: 새 기능' },
+        { kind: '', who: '쪼꼬', when: '', text: '[배정→올라마] 쪼꼬 · ' + kstAgo(13 * H) + ' · 1219-13 · 소재 후보 분류만' },
+        { kind: '', who: '쪼꼬', when: '', text: '[배정→꼬망] 쪼꼬 · ' + kstAgo(30 * 60e3) + ' · 1219-36 · 홍보 반응 숫자 모으기' },
+      ].concat(data.live.notion),
+      status: { ok: true, why: '', checked: kstAgo(15 * 60e3),
+        glance: { overall: '🟡 확인 필요 · 여왕2 1219-28·올라마 1219-13 착수 기록 없음, 열린 PR 0개', mine: '3개 · 가장 급한 것: 약관 머지', blocked: '1개(1219-34)' },
+        agents: [ag('쪼꼬', '🟢', '배정 관리 회차', 15 * 60e3), ag('여왕1', '🟡', '1219-31 배정, 착수 기록 없음', 3 * H), ag('여왕2', '🔴', '1219-28 허브 확인·착수 없음', 5 * H),
+          ag('꼬망', '🟢', '1219-36~40 숫자·정리 5건', 20 * 60e3), ag('수박이', '🟢', '점검 정상, 고장 2개', H), ag('올라마', '🔴', '1219-13 배정, 착수 기록 없음', 9 * H),
+          ag('햄찌', '🟢', '1219-27 Orbit Merge 착수', 25 * 60e3), ag('소피', '⚪', '부를 때만', 5 * H)],
+        work: [{ no: '1219-34', what: 'Tools 외부 링크 확인 막힘', who: '햄찌', state: '막힘', next: '대표님 확인', at: kstAgo(H) },
+          { no: '1218-34', what: '시그널 경매전 계획서 확정', who: '여왕1', state: '기다림', next: '대표님 확인', at: kstAgo(17 * H) },
+          { no: '1219-36', what: '홍보 반응 숫자 모으기', who: '꼬망', state: '하는 중', next: '꼬망', at: kstAgo(20 * 60e3) },
+          { no: '1219-33', what: 'PR 57 검토 취소', who: '여왕1', state: '끝', next: '여왕1', at: kstAgo(15 * 60e3) }] },
+      ideas: { ok: true, why: '', rows: [
+        { id: '437e8ab3-314b-818f-8920-e6a57ccaa795', title: '학습만화 제작기', state: '후보', prio: 'P1', score: 54, basis: '돈 20 · 찾는 사람 10 · 가정', at: '' },
+        { id: '438e8ab3-314b-8188-800f-e504b4ac699f', title: 'WebGPU 체커', state: '후보', prio: '', score: 64, basis: '돈 10 · 품 20 · 가정', at: '' },
+        { id: '438e8ab3-314b-8188-800f-e504b4ac6990', title: '니치 15선', state: '후보', prio: '', score: null, basis: '', at: '' },
+        { id: '438e8ab3-314b-8188-800f-e504b4ac6991', title: '마음 노동 영수증 팩', state: '기획 중', prio: '', score: 67, basis: '', at: '' },
+        { id: '438e8ab3-314b-8188-800f-e504b4ac6992', title: '허브 카드 문구 갱신', state: '보류', prio: '', score: 70, basis: '', at: '' }] },
+      directory: { ok: true, why: '', checked_at: new Date(Date.now() - 10 * 60e3).toISOString(),
+        sources: { catalog: { ok: true, why: '', n: 3 }, notion: { ok: true, why: '', n: 3 } },
+        rows: [
+          { name: 'Orbit Merge', type: '게임', repo: 'Monomint.Web-Arcade', url: 'https://monomint-lab.github.io/Monomint.Web-Arcade/apps/01-orbit-merge/', version: '1.10.2', guide: 'https://monomint-lab.github.io/Monomint.Web-Arcade/guide/orbit.html', state: '라이브', model: '유입', owner: '소피3', src: ['허브', '노션'], live: { ok: true, status: 200, ms: 140 } },
+          { name: '시험지 메이커', type: '도구', repo: 'Monomint.Services', url: 'https://monomint-lab.github.io/Monomint.Services/apps/06-exam-maker/', version: '', guide: '', state: '라이브', model: '유입', owner: '소피1', src: ['허브', '노션'], live: { ok: false, status: 404, ms: 80 } },
+          { name: '계약서 독소조항 체커', type: '도구', repo: '', url: '', version: '', guide: '', state: '라이브', model: '유료팩', owner: '소피1', src: ['노션'], live: null },
+          { name: '닷지 러시', type: '게임', repo: 'Monomint.Web-Arcade', url: 'https://monomint-lab.github.io/Monomint.Web-Arcade/apps/08-dodge-rush/', version: '', guide: '', state: '', model: '', owner: '', src: ['허브'], live: { ok: true, status: 200, ms: 200 } }] },
+    });
+    for (const width of [320, 390, 1024, 1280]) {
+      const narrow = width < 900;
+      const { context, page, errors } = await open({ width, height: narrow ? 844 : 800, live: cmdLive });
+      await page.waitForFunction(() => document.querySelectorAll('#cmdTiles .ctile').length === 8 && document.querySelectorAll('#sigList .sig').length === 8);
+      const C = await page.evaluate(() => {
+        const r = (e) => e.getBoundingClientRect();
+        const tiles = [...document.querySelectorAll('#cmdTiles .ctile')];
+        return { state: document.querySelector('#cmdState').getAttribute('data-s'), text: document.querySelector('#cmdStateT').textContent,
+          tiles: tiles.map((b) => b.getAttribute('data-cmd') + '=' + b.querySelector('.cv').textContent).join(' '),
+          sigs: [...document.querySelectorAll('#sigList .sig')].map((b) => b.getAttribute('data-s') + ':' + b.querySelector('.sn').textContent.replace(/^\S+\s/, '')).join(','),
+          stall: (document.querySelector('#sigList .sig .sw b') || {}).textContent || '',
+          small: [...document.querySelectorAll('#cmdState, #cmdTiles .ctile, #sigList .sig')].filter((e) => r(e).height < 44 || r(e).width < 44).length,
+          over: document.documentElement.scrollWidth - window.innerWidth,
+          clipped: tiles.filter((b) => b.scrollWidth > b.clientWidth + 1).length,
+          tilesBottom: Math.max(...tiles.map((b) => r(b).bottom)), stateTop: r(document.querySelector('#cmdState')).top, vh: window.innerHeight,
+          cmdTop: r(document.querySelector('#cmdPane')).top, agTop: r(document.querySelector('#agentsPane')).top, kpiTop: r(document.querySelector('#kpiPane')).top,
+          rowTops: [...new Set(tiles.map((b) => Math.round(r(b).top)))].length };
+      });
+      check(`${width}: 전체 상태 mirrors 「오늘 한눈에」`, C.state === 'review' && /여왕2 1219-28/.test(C.text), JSON.stringify(C));
+      check(`${width}: 관리 숫자 8칸 come from the data (결정 3 · 막힘 1 · 멈춤·지연 3 · 마감 D-day)`,
+        /^decide=3 blocked=1 stall=3 svc=\d+\/\d+ done=\d+ pr=\d+ token=(\d+|–) due=(오늘|D-\d+)$/.test(C.tiles), C.tiles);
+      check(`${width}: 담당 신호등 red first, the longest stall first, stall time in bold`, /^bad:올라마,bad:여왕2,review:여왕1,/.test(C.sigs) && /wait:소피$/.test(C.sigs) && /^착수 없음 1\d시간$/.test(C.stall), C.sigs + ' / ' + C.stall);
+      check(`${width}: 관리 한눈에 no overflow, tap targets ≥ 44px`, C.over <= 0 && C.small === 0, JSON.stringify(C));
+      check(`${width}: 관리 한눈에 sits above the three panes`, C.cmdTop < C.agTop && C.cmdTop < C.kpiTop, JSON.stringify(C));
+      if (narrow) check(`${width}: phone first screen shows 전체 상태 and all 8 numbers`, C.stateTop >= 0 && C.tilesBottom <= C.vh - 60, JSON.stringify(C));
+      if (width === 1280) check('1280: eight numbers in one row', C.rowTops === 1, JSON.stringify(C));
+      await page.click('#sigList .sig');
+      const V = await page.evaluate(() => ({ open: !document.querySelector('#viewer').hidden, ok: document.querySelector('#vwOk').hidden, copy: document.querySelector('#vwCopy').hidden,
+        title: document.querySelector('#vwTitle').textContent, body: document.querySelector('#vwBody').textContent }));
+      check(`${width}: a signal opens a read-only drawer with the stalled number`, V.open && V.ok && !V.copy && /올라마/.test(V.title) && /1219-13 착수 없음/.test(V.body), JSON.stringify(V));
+      await page.keyboard.press('Escape');
+      if (width === 390 || width === 1280) {
+        const I = await page.evaluate(() => ({ rows: [...document.querySelectorAll('#ideaList .trow .tt')].map((e) => e.textContent).join(','), count: document.querySelector('#idCount').textContent,
+          links: document.querySelectorAll('#screen-home a[href^="http"]').length, small: [...document.querySelectorAll('#ideaList .trow, #idRule')].filter((e) => e.getBoundingClientRect().height < 44).length }));
+        check(`${width}: 아이디어 뱅크 waits (후보·보류) by score, high first, unscored last, no outside link on the page`,
+          I.rows === '허브 카드 문구 갱신,WebGPU 체커,학습만화 제작기,니치 15선' && /기다리는 4개 · 진행 1/.test(I.count) && I.links === 0 && I.small === 0, JSON.stringify(I));
+        await page.click('#idRule');
+        const R = await page.evaluate(() => ({ open: !document.querySelector('#viewer').hidden, ok: document.querySelector('#vwOk').hidden, body: document.querySelector('#vwBody').textContent,
+          link: document.querySelector('#vwLink').getAttribute('href'), shown: !document.querySelector('#vwLink').hidden }));
+        check(`${width}: 점수 기준 opens a read-only drawer with the rubric and its Notion page`, R.open && R.ok && /돈이 되나/.test(R.body) && /가정/.test(R.body) && R.shown && /^https:\/\/www\.notion\.so\/[0-9a-f]{32}$/.test(R.link || ''), JSON.stringify(R));
+        await page.keyboard.press('Escape');
+        await page.click('#ideaList .trow');
+        const L = await page.evaluate(() => ({ title: document.querySelector('#vwTitle').textContent, link: document.querySelector('#vwLink').getAttribute('href') }));
+        check(`${width}: an idea row opens its 근거 with a link only to its own Notion page`, /허브 카드 문구 갱신/.test(L.title) && L.link === 'https://www.notion.so/438e8ab3314b8188800fe504b4ac6992', JSON.stringify(L));
+        await page.keyboard.press('Escape');
+      }
+      if (width === 390 || width === 1280) {
+        await page.click('#svcBtn');
+        await page.waitForSelector('#screen-svc:not([hidden])');
+        const S = await page.evaluate(() => { const r = (e) => e.getBoundingClientRect();
+          return { names: [...document.querySelectorAll('#svcList .svc-n')].map((e) => e.textContent).join(','), count: document.querySelector('#svcCount').textContent,
+            src: document.querySelector('#svcSrc').textContent, st: [...document.querySelectorAll('#svcList .svc-st')].map((e) => e.textContent).join(','),
+            links: [...document.querySelectorAll('#svcList a')].map((a) => a.getAttribute('href') + '|' + a.target + '|' + a.rel).join(' ; '),
+            small: [...document.querySelectorAll('#svcList a, #svcType .mchip, #svcState .mchip, #svcQ, #svcClose')].filter((e) => r(e).height < 44).length,
+            over: document.documentElement.scrollWidth - window.innerWidth, wide: [...document.querySelectorAll('#svcList .svc-row')].filter((e) => e.scrollWidth > e.clientWidth + 1).length,
+            focus: document.activeElement && document.activeElement.id }; });
+        check(`${width}: 서비스 찾기 lists every service, games first, with live state`, S.names === '닷지 러시,Orbit Merge,계약서 독소조항 체커,시험지 메이커' && /모두 4개/.test(S.count) && /허브 목록 3개/.test(S.src) && /노션 서비스 현황 3줄/.test(S.src) && /안 열림\(404\)/.test(S.st) && /주소 없음/.test(S.st) && S.focus === 'svcQ', JSON.stringify(S));
+        check(`${width}: 서비스 찾기 opens services in a new tab only (https, noopener), no overflow, 44px targets`,
+          /^https:\/\/monomint-lab\.github\.io\//.test(S.links) && !/undefined|null\|/.test(S.links) && S.links.split(' ; ').every((x) => /\|_blank\|noopener noreferrer$/.test(x)) && S.over <= 0 && S.wide === 0 && S.small === 0, JSON.stringify(S));
+        await page.fill('#svcQ', 'web-arcade');
+        const Q1 = await page.evaluate(() => [...document.querySelectorAll('#svcList .svc-n')].map((e) => e.textContent).join(','));
+        await page.fill('#svcQ', '');
+        await page.click('#svcType .mchip:has-text("도구")');
+        const Q2 = await page.evaluate(() => [...document.querySelectorAll('#svcList .svc-n')].map((e) => e.textContent).join(','));
+        await page.click('#svcType .mchip:has-text("전체")');
+        await page.click('#svcState .mchip:has-text("안 열림")');
+        const Q3 = await page.evaluate(() => [...document.querySelectorAll('#svcList .svc-n')].map((e) => e.textContent).join(','));
+        check(`${width}: 서비스 찾기 search, type and state filters`, Q1 === '닷지 러시,Orbit Merge' && Q2 === '계약서 독소조항 체커,시험지 메이커' && Q3 === '시험지 메이커', [Q1, Q2, Q3].join(' / '));
+        if (width === 390) await page.screenshot({ path: path.join(SHOTS, 'cc-390-services.png') });
+        await page.keyboard.press('Escape');
+        check(`${width}: Escape closes 서비스 찾기 and returns focus`, await page.evaluate(() => document.querySelector('#screen-svc').hidden && document.activeElement && document.activeElement.id === 'svcBtn'));
+      }
+      check(`${width}: 관리 한눈에 has 0 console errors`, errors.length === 0, errors.join(' | '));
+      if (width === 390 || width === 1280) {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.screenshot({ path: path.join(SHOTS, `cc-${width}-cmd.png`) });
+        if (width === 390) await page.screenshot({ path: path.join(SHOTS, 'cc-390-cmd-full.png'), fullPage: true });
+      }
+      await context.close();
+    }
+    // 현황표를 못 읽으면 작업 기록으로만, 숫자는 '–'(짐작 없음)
+    const { context, page } = await open({ width: 390, live: Object.assign({}, cmdLive, { status: { ok: false, why: '노션 시크릿이 없어 못 읽음', agents: [], work: [] }, decisions: { ok: false, why: 'x', rows: [] } }) });
+    await page.waitForFunction(() => document.querySelectorAll('#cmdTiles .ctile').length === 8);
+    const U = await page.evaluate(() => ({ tiles: [...document.querySelectorAll('#cmdTiles .ctile .cv')].map((e) => e.textContent).join(','),
+      cnt: document.querySelector('#sigCount').textContent, fresh: document.querySelector('#cmdFresh').textContent }));
+    check('390 status table unseen: decide / blocked show –, signals fall back to the work log', /^–,–,/.test(U.tiles) && /작업 기록 기준/.test(U.cnt), JSON.stringify(U));
+    await context.close();
+  }
+
   // 7) static mode (GitHub Pages): no server API, the page boots from board.json { load, live } and refreshes from it
   for (const width of [390, 1280]) {
     const context = await browser.newContext({ viewport: { width, height: 800 }, hasTouch: width < 600, isMobile: width < 600 });
@@ -737,7 +862,7 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
     await page.goto(base, { waitUntil: 'load' });
     await page.waitForFunction(READY, null, { timeout: 15000 });
     const S = await page.evaluate(() => ({ note: (document.querySelector('#infoNote') || {}).textContent || '', cards: document.querySelectorAll('#agentList .agent').length, mine: document.querySelector('#kpiMineN').textContent }));
-    check(`${width}: static mode boots from board.json and reads live data from it`, boardHits >= 2 && !/불러오지 못했어요/.test(S.note), JSON.stringify({ boardHits, S }));
+    check(`${width}: static mode boots from board.json and uses its live part at once (one fetch, 1219-70)`, boardHits === 1 && S.cards > 0 && !/불러오지 못했어요/.test(S.note), JSON.stringify({ boardHits, S }));
     check(`${width}: static mode has 0 console errors (besides the expected api 404)`, errors.length === 0, errors.join(' | '));
     if (width === 390) await page.screenshot({ path: path.join(SHOTS, `cc-${width}-static.png`), fullPage: true });
     await context.close();

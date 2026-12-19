@@ -521,6 +521,47 @@
   .decide .empty-note{padding:12px}
   .vw-btns[data-ro]{grid-template-columns:minmax(0,1fr)}
 
+  /* v4.5 관리 한눈에 — 전체 상태 1줄 · 관리 숫자 6칸 · 담당 신호등(노션 일 현황표의 거울, 누르면 서랍에서 자세히) */
+  .cmd-state{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;align-items:center;width:100%;min-height:56px;padding:12px 14px;margin:0 0 12px;
+    border-radius:12px;border:1px solid var(--line);background:var(--card);box-shadow:inset 4px 0 0 #9CA3AF,var(--shadow);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+  .cmd-state:hover{background:#F7F7F8}
+  .cmd-state .cs-l{padding:2px 10px;border-radius:999px;font-size:13px;font-weight:700;line-height:20px;white-space:nowrap;background:rgba(107,114,128,.1);color:#4B5563}
+  .cmd-state .cs-t{font-size:16px;font-weight:600;line-height:1.45;min-width:0;overflow-wrap:anywhere;word-break:keep-all}
+  .cmd-state[data-s="done"]{box-shadow:inset 4px 0 0 var(--green),var(--shadow)}
+  .cmd-state[data-s="done"] .cs-l{background:var(--green-soft);color:var(--green)}
+  .cmd-state[data-s="review"]{box-shadow:inset 4px 0 0 var(--amber),var(--shadow)}
+  .cmd-state[data-s="review"] .cs-l{background:var(--amber-soft);color:var(--amber)}
+  .cmd-state[data-s="bad"]{box-shadow:inset 4px 0 0 var(--red),var(--shadow)}
+  .cmd-state[data-s="bad"] .cs-l{background:var(--red-soft);color:var(--red)}
+  .ctiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
+  .ctile{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;min-height:92px;padding:12px 14px;border-radius:12px;
+    border:1px solid var(--line);background:var(--card);box-shadow:var(--shadow);color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:background .12s ease}
+  .ctile:hover{background:#F7F7F8}
+  .ctile .cl{font-size:13px;font-weight:600;color:var(--dim)}
+  .ctile .cv{font-size:28px;font-weight:700;line-height:1.15;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  .ctile .cs{max-width:100%;min-width:0;font-size:13px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ctile[data-tone="warn"] .cv{color:var(--amber)}
+  .ctile[data-tone="bad"]{border-color:rgba(220,38,38,.35)}
+  .ctile[data-tone="bad"] .cv{color:var(--red)}
+  .ctile[data-tone="ok"] .cv{color:var(--green)}
+  .ctile[data-tone="unseen"] .cv{color:#9CA3AF}
+  .sigs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
+  .sig{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 8px;align-items:center;width:100%;min-height:60px;padding:10px 12px;border-radius:12px;
+    border:1px solid var(--line);background:var(--card);box-shadow:var(--shadow);color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:background .12s ease;min-width:0}
+  .sig:hover{background:#F7F7F8}
+  .sig .sn{font-size:16px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sig .sa{grid-column:1 / -1;font-size:12px;color:var(--dim);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .sig .sw{grid-column:1 / -1;font-size:13px;color:var(--dim);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sig .sw b{font-weight:700;color:var(--red)}
+  .sig[data-s="bad"]{border-color:rgba(220,38,38,.35);background:#FFFBFB}
+  .sig[data-s="review"]{border-color:rgba(217,119,6,.35)}
+  .sigs .empty-note{grid-column:1 / -1;padding:12px}
+  @media (max-width:359px){ .sigs{grid-template-columns:minmax(0,1fr)} }
+
+  .vw-link{display:flex;align-items:center;justify-content:center;margin:12px 0 0;text-decoration:none}
+  .ideas .trow .st{min-width:44px;justify-content:center}
+  .ideas .empty-note{padding:12px}
+
   /* 할 일 보드 */
   .btabs{display:flex;gap:4px;margin:0 0 12px;padding:4px;border-radius:10px;background:#F1F1F3}
   .btab{flex:1 1 0;min-width:0;min-height:44px;padding:0 8px;border:0;border-radius:8px;background:transparent;color:var(--dim);font:inherit;font-size:13px;font-weight:600;
@@ -578,6 +619,20 @@
   .set-top{display:flex;align-items:center;gap:8px;margin:0 0 12px}
   .set-top h2{margin:0;font-size:15px;font-weight:600}
   .set-top .icon-btn{margin-left:auto}
+  .set-top .cnt{font-size:12px;color:var(--dim)}
+  .svc-q{margin-top:4px}
+  .svc-f{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .svc-list{display:grid;gap:8px;margin-top:12px;min-width:0}
+  .svc-row{display:grid;gap:4px;min-width:0;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card)}
+  .svc-row[data-s="bad"]{border-color:var(--red);border-width:2px}
+  .svc-h{display:flex;align-items:baseline;gap:8px;min-width:0}
+  .svc-n{font-size:16px;font-weight:600;min-width:0;overflow-wrap:anywhere;word-break:keep-all}
+  .svc-st{margin-left:auto;flex:0 0 auto;font-size:12px;font-weight:700;color:var(--dim)}
+  .svc-row[data-s="ok"] .svc-st{color:var(--mint-ink)}
+  .svc-row[data-s="bad"] .svc-st{color:var(--red)}
+  .svc-m{font-size:13px;color:var(--dim);overflow-wrap:anywhere}
+  .svc-a{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+  .svc-a a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:72px;padding:0 14px;text-decoration:none}
   .ops-sw.on{border-color:var(--mint);background:var(--mint-soft)}
   .ops-sw.on .ops-sw-v{color:var(--mint-ink)}
   .ops-sw:not(.on) .ops-sw-v{color:#9CA3AF}
@@ -595,6 +650,8 @@
     html[data-pane="agents"] .p-board,html[data-pane="agents"] .p-chat{display:none}
     html[data-pane="board"] .p-agents,html[data-pane="board"] .p-kpi,html[data-pane="board"] .p-chat{display:none}
     html[data-pane="chat"] .p-agents,html[data-pane="chat"] .p-kpi,html[data-pane="chat"] .p-board{display:none}
+    html[data-pane="board"] .p-cmd,html[data-pane="chat"] .p-cmd{display:none}
+    .p-cmd{order:-2}
     .p-agents > .ph:first-child{margin-top:12px}
   }
   @media (min-width:900px){
@@ -606,14 +663,23 @@
     .foot{display:none}
     main{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
     #screen-home{flex:1 1 auto;min-height:0;padding:0 0 16px}
-    .dash{height:100%;grid-template-columns:minmax(0,22fr) minmax(0,45fr) minmax(0,33fr);grid-template-rows:auto minmax(0,1fr);
-      grid-template-areas:"ag kpi chat" "ag board chat";align-items:stretch}
+    .dash{height:100%;grid-template-columns:minmax(0,22fr) minmax(0,45fr) minmax(0,33fr);grid-template-rows:auto auto minmax(0,1fr);
+      grid-template-areas:"cmd cmd cmd" "ag kpi chat" "ag board chat";align-items:stretch}
+    .p-cmd{grid-area:cmd;max-height:32vh;overflow-y:auto;overscroll-behavior:contain;padding:2px 4px 4px 2px}
+    .p-cmd .ph{margin:8px 0 6px}
+    .p-cmd > .ph:first-child{margin-top:2px}
+    .p-cmd .cmd-state{min-height:48px;padding:8px 14px;margin-bottom:8px}
+    .ctile{min-height:76px;padding:10px 12px}
+    .ctile .cv{font-size:24px}
+    .sig{min-height:56px;padding:8px 12px}
+    .ctiles{grid-template-columns:repeat(4,minmax(0,1fr))}
+    .sigs{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
     .p-agents{grid-area:ag}
     .p-kpi{grid-area:kpi}
     .p-board{grid-area:board}
     .p-chat{grid-area:chat}
     .p-agents,.p-board,.p-chat{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:2px 4px 8px 2px}
-    .p-kpi{padding:2px 4px 0 2px;max-height:58vh;overflow-y:auto;overscroll-behavior:contain}
+    .p-kpi{padding:2px 4px 0 2px;max-height:24vh;overflow-y:auto;overscroll-behavior:contain}
     .p-board > .ph:first-child{margin-top:12px}
     .p-chat{border-left:1px solid var(--line);padding-left:12px}
     .viewer{left:auto;right:0;top:0;bottom:0;width:min(440px,40vw);max-height:none;border-radius:0;border-width:0 0 0 1px}
@@ -626,6 +692,7 @@
   }
   @media (min-width:1280px){
     .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+    .ctiles{grid-template-columns:repeat(8,minmax(0,1fr))}
   }
 </style>
 </head>
@@ -640,6 +707,7 @@
       <span class="mono" id="brandTag">Command Deck</span>
     </div>
     <button class="icon-btn" id="refreshBtn" type="button" aria-label="새로고침"><span id="refreshIcon">⟳</span></button>
+    <button class="icon-btn" id="svcBtn" type="button" aria-label="서비스 찾기" aria-haspopup="dialog" aria-controls="screen-svc">🔎</button>
     <button class="icon-btn" id="setBtn" type="button" aria-label="설정 열기" aria-haspopup="dialog" aria-controls="screen-crew">⚙</button>
   </header>
 
@@ -650,6 +718,14 @@
     <!-- ══════════════ 1. 대시보드 (v4.1 · 에이전트 현황 · KPI + 할 일 보드 · 통합 채팅) ══════════════ -->
     <section class="screen" id="screen-home" aria-label="대시보드">
       <div class="dash" id="dash">
+
+        <section class="pane p-cmd" id="cmdPane" aria-labelledby="cmdTitle">
+          <div class="ph"><h2 id="cmdTitle">관리 한눈에</h2><span class="cnt" id="cmdFresh"></span></div>
+          <button class="cmd-state" id="cmdState" type="button" data-s="wait" aria-haspopup="dialog"><span class="cs-l" id="cmdStateL">확인 중</span><span class="cs-t" id="cmdStateT">현황을 불러오는 중이에요</span></button>
+          <div class="ctiles" id="cmdTiles"></div>
+          <div class="ph"><h2 id="sigTitle">담당 신호등</h2><span class="cnt" id="sigCount"></span></div>
+          <div class="sigs" id="sigList" aria-labelledby="sigTitle"></div>
+        </section>
 
         <section class="pane p-agents" id="agentsPane" aria-labelledby="agTitle">
           <div class="ph"><h2 id="agTitle">에이전트 현황</h2><span class="cnt" id="agCount"></span>
@@ -663,6 +739,10 @@
         <section class="pane p-kpi" id="kpiPane" aria-label="오늘 현황 숫자">
           <div class="ph"><h2 id="dcTitle">결정할 일</h2><span class="cnt" id="dcCount"></span></div>
           <div class="tlist decide" id="decideList" aria-labelledby="dcTitle" tabindex="-1"></div>
+          <div class="ph"><h2 id="idTitle">아이디어 뱅크</h2><span class="cnt" id="idCount"></span>
+            <button class="btn-ghost ph-x" id="idRule" type="button" aria-haspopup="dialog" data-view="idea:rule">점수 기준</button></div>
+          <div class="tlist ideas" id="ideaList" aria-labelledby="idTitle"></div>
+          <button class="btn-ghost tmore" id="ideaMore" type="button" hidden>더 보기</button>
           <div class="ph"><h2 id="ptTitle">파트별 현황</h2><span class="cnt" id="ptCount"></span></div>
           <div class="parts" id="partList" aria-labelledby="ptTitle"></div>
           <div class="ph"><h2 id="scTitle">향후 일정</h2><span class="cnt" id="scCount"></span></div>
@@ -673,7 +753,7 @@
             <button class="kpi" id="kpiDone" type="button" data-col="done"><span class="kl">오늘 완료</span><span class="kv" id="kpiDoneN">–</span><span class="ks" id="kpiDoneS">완료 보고와 머지</span></button>
             <div class="kpi" id="kpiSvc"><span class="kl">라이브 서비스</span><span class="kv" id="kpiSvcN">–</span><span class="ks" id="kpiSvcS">접속 상태</span><span class="st" data-s="bad" id="kpiSvcBad" hidden>이상</span></div>
           </div>
-          <div class="ph"><h2 id="glTitle">운영 한눈에</h2><span class="cnt" id="glCount"></span></div>
+          <div class="ph"><h2 id="glTitle">홍보 숫자</h2><span class="cnt" id="glCount"></span></div>
           <div class="tlist glance" id="glanceList" aria-labelledby="glTitle"></div>
         </section>
 
@@ -718,7 +798,7 @@
       <div class="card" id="alertsCard" tabindex="-1">
         <div class="card-h"><h2>확인 필요</h2><span class="chip mono" id="alertCnt">0</span></div>
         <p class="note">읽기 전용 — 스스로 고치지 않습니다. <b>지시문 복사</b> 후 챗에 붙여 넣으면 담당이 처리합니다.</p>
-        <div id="alertList"><p class="empty-note skel">상태를 아직 받지 못했어요 — 받는 대로 보여요</p></div>
+        <div id="alertList"><p class="empty-note skel">확인 필요 목록을 불러오는 중이에요</p></div>
         <button class="btn-ghost al-more" id="alertRestore" type="button" hidden>숨긴 항목 다시 보기</button>
       </div>
 
@@ -822,11 +902,24 @@
             <span id="infoSrc">source —</span>
             <span id="infoSync">마지막 확인 —</span>
             <span>읽기 전용</span>
-            <span id="ccVersion">v4.4.0</span>
+            <span id="ccVersion">v4.5.0</span>
           </div>
           <p class="note" id="infoNote"></p>
         </div>
       </div>
+     </div>
+    </section>
+
+    <!-- ══════════════ 3. 서비스 찾기(v4.5) — 허브 목록 + 노션 「서비스 현황」 + 점검 응답, 검색·종류·상태로 거르기 ══════════════ -->
+    <section class="settings svc-screen" id="screen-svc" role="dialog" aria-modal="true" aria-labelledby="svcTitle" hidden>
+     <div class="set-panel">
+      <div class="set-top"><h2 id="svcTitle">서비스 찾기</h2><span class="cnt" id="svcCount"></span>
+        <button class="icon-btn" id="svcClose" type="button" aria-label="서비스 찾기 닫기">✕</button></div>
+      <p class="note" id="svcSrc"></p>
+      <input class="line svc-q" id="svcQ" type="search" placeholder="이름·저장소·담당으로 찾기" aria-label="서비스 이름·저장소·담당으로 찾기" autocomplete="off" enterkeyhint="search">
+      <div class="svc-f" id="svcType" role="group" aria-label="종류로 거르기"></div>
+      <div class="svc-f" id="svcState" role="group" aria-label="상태로 거르기"></div>
+      <div class="svc-list" id="svcList" aria-live="polite"></div>
      </div>
     </section>
 
@@ -874,6 +967,7 @@
     </div>
     <p class="vw-meta" id="vwMeta"></p>
     <div class="vw-body" id="vwBody"></div>
+    <a class="btn-ghost vw-link" id="vwLink" hidden target="_blank" rel="noopener noreferrer">노션에서 열기</a>
   </div>
   <div class="vw-btns">
     <button class="btn-primary" id="vwOk" type="button">승인</button>
@@ -2182,6 +2276,7 @@
     if (n.fit) parts.push("알맞음 " + n.fit);
     if (n.more) parts.push("더 쓰기 " + n.more);
     if (n.unseen) parts.push("못 봄 " + n.unseen);
+    out.n = n;
     out.state = n.unseen === lines.length ? "unseen" : n.save ? "warn" : "ok";
     out.chip = out.state === "unseen" ? "못 봄" : n.save ? "아끼기 " + n.save : "정상";
     out.line = parts.join(" · ");
@@ -2317,6 +2412,259 @@
     return { items: dated.concat(undated), dated: dated.length, past: past, today: p2(cm) + "-" + p2(t.getUTCDate()) };
   }
   /* plan:end */
+  /* cmd:start — v4.5 관리 한눈에(순수 함수 · 화면·네트워크 없음 · 정적 테스트가 이 구간만 떼어 돌린다).
+     원본은 노션 「일 현황표」(오늘 한눈에 · 담당별 상태 · 지금 하는 일)와 작업 기록 번호 장부(배정·착수 시각).
+     현황표가 기준이고 화면은 거울 — 어긋나면 고치지 않고 '확인 필요'만 붙인다. 못 읽은 값은 '못 봄'(짐작한 숫자 없음). */
+  var CMD_TONE = [[/🔴|멈춤|멈춰/, "bad", "멈춤"], [/🟡|확인\s*필요/, "review", "확인 필요"], [/🟢|잘\s*돌아|정상/, "done", "잘 돌아감"], [/⚪|쉬는|쉼/, "wait", "쉬는 중"]];
+  var CMD_RANK = { bad: 0, review: 1, done: 2, wait: 3 };
+  var CMD_HOUR = 3600000;
+  var CMD_STALL = 2 * CMD_HOUR, CMD_STOP = 4 * CMD_HOUR;  // 지시문 원본: 배정·착수 뒤 2시간 결과 없음 → 넘김, 현황표: 2시간 🟡 · 4시간 🔴
+  function cmdTone(s) {
+    s = String(s || "");
+    for (var i = 0; i < CMD_TONE.length; i++) if (CMD_TONE[i][0].test(s)) return { s: CMD_TONE[i][1], label: CMD_TONE[i][2] };
+    return { s: "wait", label: "미확인" };
+  }
+  // "12-19 22:50" → 그 시각(ms, off = 현지 시차 분). 시각이 없으면 0(날짜만으로는 나이를 재지 않는다).
+  function cmdAt(s, nowMs, off) {
+    var m = /(\d{1,2})-(\d{1,2})\s+(\d{1,2}):(\d\d)/.exec(String(s || ""));
+    if (!m) return 0;
+    var o = (off == null ? 540 : off) * 60000, now = new Date(nowMs + o), y = now.getUTCFullYear(), mo = +m[1];
+    if (mo < 1 || mo > 12) return 0;
+    if (mo > now.getUTCMonth() + 2) y--;
+    return Date.UTC(y, mo - 1, +m[2], +m[3], +m[4]) - o;
+  }
+  function cmdSpan(ms) {
+    if (!(ms >= 0)) return "";
+    var m = Math.floor(ms / 60000), h = Math.floor(m / 60);
+    if (m < 1) return "1분 안";
+    if (h < 1) return m + "분";
+    if (h < 48) return h + "시간" + (m % 60 && h < 10 ? " " + (m % 60) + "분" : "");
+    return Math.floor(h / 24) + "일";
+  }
+  function cmdAge(ms) { return !(ms >= 0) ? "" : ms < 60000 ? "방금" : cmdSpan(ms) + " 전"; }
+  // 배정 뒤 착수 없음 · 착수 뒤 결과 없음이 2시간 넘은 번호 → { 받는이: [{ no, what, kind, ms }] }(오래된 것 먼저).
+  // jobs = ledgerJobs(...) — j.since 는 지금 단계가 된 줄의 'MM-DD HH:MM'. 대기([대기→])는 순서를 기다리는 것이라 넣지 않는다.
+  function cmdStalls(jobs, nowMs, off) {
+    var out = {};
+    (jobs || []).forEach(function (j) {
+      if (!j || !j.to || (j.stage !== "assigned" && j.stage !== "started")) return;
+      var at = cmdAt(j.since, nowMs, off), ms = at ? nowMs - at : -1;
+      if (ms < CMD_STALL) return;
+      (out[j.to] = out[j.to] || []).push({ no: j.no, what: j.what || "", kind: j.stage === "assigned" ? "착수 없음" : "결과 없음", ms: ms });
+    });
+    Object.keys(out).forEach(function (k) { out[k].sort(function (a, b) { return b.ms - a.ms; }); });
+    return out;
+  }
+  // 현황표 이름 '이름'은 프로필 '이름1·이름2…'를 함께 본다(숫자만 다른 이름).
+  function cmdSame(a, b) {
+    a = String(a || "").trim(); b = String(b || "").trim();
+    if (!a || !b) return false;
+    if (a === b) return true;
+    var s = a.length < b.length ? a : b, l = a.length < b.length ? b : a;
+    return l.indexOf(s) === 0 && /^\d+$/.test(l.slice(s.length));
+  }
+  function cmdStallFor(stalls, name) {
+    var hit = [];
+    Object.keys(stalls || {}).forEach(function (k) { if (cmdSame(k, name)) hit = hit.concat(stalls[k]); });
+    return hit.sort(function (a, b) { return b.ms - a.ms; });
+  }
+  // 담당 신호등: 현황표 「담당별 상태」가 있으면 그 줄이 기준(상태 · 지금 하는 일 · 마지막 기록), 없으면 프로필 이름 + 작업 기록만.
+  // 기록이 현황표보다 나쁘면(현황표 🟢인데 2시간 넘게 착수 없음) 상태는 그대로 두고 '확인 필요' 표시만 붙인다.
+  function cmdAgents(status, names, stalls, nowMs, off) {
+    var rows = status && status.ok && Array.isArray(status.agents) ? status.agents.filter(function (r) { return r && String(r.who || "").trim(); }) : [];
+    var list = rows.length ? rows.map(function (r) {
+      var tone = cmdTone(r.state), at = cmdAt(r.last, nowMs, off);
+      return { name: String(r.who).trim(), s: tone.s, label: tone.label, now: String(r.now || "").trim(), last: String(r.last || "").trim(),
+        age: at ? cmdAge(nowMs - at) : "", src: "table" };
+    }) : (names || []).map(function (n) { return { name: n, s: "wait", label: "기록 기준", now: "", last: "", age: "", src: "log" }; });
+    list.forEach(function (a) {
+      a.stalls = cmdStallFor(stalls, a.name);
+      a.stall = a.stalls[0] || null;
+      a.mismatch = false;
+      if (!a.stall) return;
+      if (a.src === "log") {
+        a.s = a.stall.ms >= CMD_STOP ? "bad" : "review";
+        a.label = a.s === "bad" ? "멈춤" : "확인 필요";
+        a.now = a.stall.no + " " + a.stall.kind;
+      } else if (CMD_RANK[a.s] > 1) a.mismatch = true;
+    });
+    return list.sort(function (a, b) {
+      return (CMD_RANK[a.s] - CMD_RANK[b.s]) || ((b.stall ? b.stall.ms : -1) - (a.stall ? a.stall.ms : -1));
+    });
+  }
+  // 「지금 하는 일」 표 → 상태별 수 · 막힌 일 · {대표님} 차례인 일. 상태 여섯 가지(현황표 적는 법): 기다림/하는 중/검토 기다림/머지 기다림/막힘/끝.
+  function cmdWorkState(s) {
+    s = String(s || "");
+    return /막힘|막혀/.test(s) ? "blocked" : /머지/.test(s) ? "merge" : /검토/.test(s) ? "review" : /하는\s*중|진행/.test(s) ? "doing" :
+      /^\s*(끝|완료|취소)/.test(s) ? "done" : "wait";
+  }
+  function cmdWork(status, who) {
+    who = String(who || "대표님");
+    var n = { doing: 0, wait: 0, review: 0, merge: 0, blocked: 0, done: 0 };
+    if (!status || !status.ok) return { ok: false, why: (status && status.why) || "노션 일 현황표를 아직 못 읽었어요", n: n, open: 0, blocked: [], mine: [], rows: [] };
+    var base = who.replace(/님$/, ""), rows = (status.work || []).filter(function (r) { return r && String(r.what || r.no || "").trim(); }).map(function (r) {
+      var k = cmdWorkState(r.state), next = String(r.next || "").trim();
+      return { no: String(r.no || "").trim(), what: String(r.what || "").trim(), who: String(r.who || "").trim(), state: String(r.state || "").trim(), k: k,
+        next: next, at: String(r.at || "").trim(), mine: k !== "done" && !!base && next.indexOf(base) >= 0 };
+    });
+    rows.forEach(function (r) { n[r.k]++; });
+    var open = rows.filter(function (r) { return r.k !== "done"; });
+    return { ok: true, why: "", n: n, open: open.length, rows: open,
+      blocked: open.filter(function (r) { return r.k === "blocked"; }), mine: open.filter(function (r) { return r.mine; }) };
+  }
+  // 운영 마감(프로필 milestones: [{ date: "2027-01-08", label }]) → 오늘 이후만, 가까운 순. d = 남은 날(0 = 오늘).
+  function cmdDeadlines(list, nowMs, off) {
+    var t = new Date(nowMs + (off == null ? 540 : off) * 60000), today = Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate());
+    return (Array.isArray(list) ? list : []).map(function (m) {
+      var x = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(String((m && m.date) || "").trim());
+      if (!x || !String(m.label || "").trim()) return null;
+      var key = Date.UTC(+x[1], +x[2] - 1, +x[3]), d = Math.round((key - today) / 86400000);
+      return d < 0 ? null : { date: (x[2].length < 2 ? "0" : "") + x[2] + "-" + (x[3].length < 2 ? "0" : "") + x[3], label: String(m.label).trim(), d: d,
+        dday: d === 0 ? "오늘" : "D-" + d };
+    }).filter(Boolean).sort(function (a, b) { return a.d - b.d; });
+  }
+  // 신선도: 판(board.json)이 1시간 넘게 그대로면 멈춤(Pages 실행 확인), 현황표 확인 시각이 80분 넘으면 컨트롤 타워의 매시 회차가 늦은 것.
+  function cmdFresh(checked, generated, nowMs, off) {
+    var g = Date.parse(generated || "") || 0, c = cmdAt(checked, nowMs, off);
+    return { board: { ms: g ? nowMs - g : -1, age: g ? cmdAge(nowMs - g) : "", stale: !!g && nowMs - g > CMD_HOUR },
+      table: { ms: c ? nowMs - c : -1, age: c ? cmdAge(nowMs - c) : "", stale: !!c && nowMs - c > 80 * 60000, at: String(checked || "") } };
+  }
+  // 맨 위 한 줄: 현황표 「오늘 한눈에」 전체 상태가 기준. 없으면 받은 숫자로만 고른다. 판이 멈췄으면 그 사실이 먼저.
+  function cmdOverall(status, fresh, agents, work, dec) {
+    var g = status && status.ok && status.glance ? status.glance : {}, text = String(g.overall || "").trim(), o;
+    if (text) { o = cmdTone(text); o.text = text.replace(/^[\s🟢🟡🔴⚪]+/, "").replace(/^(정상|확인\s*필요|멈춤)\s*[·:]\s*/, "").trim() || o.label; o.src = "table"; }
+    else {
+      var bad = (agents || []).filter(function (a) { return a.s === "bad"; }).length, warn = (agents || []).filter(function (a) { return a.s === "review" || a.mismatch; }).length;
+      var blocked = work && work.ok ? work.blocked.length : 0, reasons = [];
+      if (bad) reasons.push("멈춘 담당 " + bad);
+      if (warn) reasons.push("확인할 담당 " + warn);
+      if (blocked) reasons.push("막힌 일 " + blocked);
+      if (dec && dec.ok && dec.n) reasons.push("결정할 일 " + dec.n);
+      o = bad ? { s: "bad", label: "멈춤" } : (warn || blocked) ? { s: "review", label: "확인 필요" } : { s: "done", label: "정상" };
+      o.text = reasons.join(" · ") || (status && status.ok ? "멈춘 담당·막힌 일이 없어요" : "현황표를 못 읽어 작업 기록으로만 봤어요");
+      o.src = "count";
+    }
+    if (fresh && fresh.board.stale) { o = { s: "bad", label: "판 멈춤", text: "현황판이 " + fresh.board.age.replace(/ 전$/, "") + "째 그대로예요 — Pages 실행을 확인해 주세요 · " + o.text, src: o.src }; }
+    return o;
+  }
+  // 노션 작업 기록 한 줄 → 사람이 읽는 한 줄. 「[완료] 이름 · 1219-58 · 12-19 23:55 · 할 일 / 금지…」 → { when, who, act, no, text }.
+  // 꺾쇠 태그·링크 문법·역슬래시·'/ 금지·완료 조건' 꼬리를 걷어 내고, 지어낸 말은 넣지 않는다.
+  var CMD_ACT = [[/^배정→(.+)$/, "$1에게 배정"], [/^대기→(.+)$/, "$1 대기 걸어 둠"], [/^보류→?(.*)$/, "보류"], [/^지시→(.+)$/, "대표님 지시"], [/^확인→(.+)$/, "확인 요청"],
+    [/^착수$/, "착수"], [/^완료$/, "완료"], [/^막힘$/, "막힘"], [/^머지$/, "머지"], [/^검토$/, "검토"], [/^변경$/, "담당 변경"], [/^취소$/, "취소"], [/^넘김$/, "넘김"],
+    [/^메모$/, "메모"], [/^개선점$/, "개선점"], [/^긴급/, "긴급"], [/^.*확인필요$/, "확인 필요"], [/^계획$/, "계획"], [/^대기$/, "대기"]];
+  function cmdHuman(text) {
+    var s = String(text || "").replace(/\[([^\]]+)\]\((?:https?:)?[^)]*\)/g, "$1").replace(/\\([\[\]~*_<>$])/g, "$1").replace(/\s+/g, " ").trim();
+    var m = /^\[([^\]]{1,40})\]\s*(.*)$/.exec(s), tag = m ? m[1].replace(/\s+/g, "") : "", rest = m ? m[2] : s, act = "";
+    for (var i = 0; tag && i < CMD_ACT.length; i++) if (CMD_ACT[i][0].test(tag)) { act = tag.replace(CMD_ACT[i][0], CMD_ACT[i][1]); break; }
+    if (tag && !act) act = tag;
+    var segs = rest.split(" · "), who = "", no = "", when = "", body = [];
+    segs.forEach(function (x, k) {
+      var t = x.trim();
+      if (!when && /^(?:20\d\d-)?\d{1,2}-\d{1,2} \d{1,2}:\d\d$/.test(t)) { when = t.replace(/^20\d\d-/, ""); return; }
+      if (!no && /^\d{4}-\d{1,3}$/.test(t)) { no = t; return; }
+      if (k === 0 && t.length <= 8 && !/\s/.test(t.replace(/^\S+\s/, ""))) { who = t.replace(/^[^\w가-힣]+\s*/, ""); return; }
+      body.push(t);
+    });
+    var out = body.join(" · ").split(" / ")[0].replace(/\s*\((?:main\s+)?[0-9a-f]{7,40}\)/g, "").replace(/\bsquash\s+/g, "").trim();
+    return { when: when, who: who, act: act, no: no, text: out.length > 90 ? out.slice(0, 89) + "…" : out };
+  }
+  function cmdLine(h) { return [h.when, h.who, h.act, h.no].filter(Boolean).join(" ") + (h.text ? " — " + h.text : ""); }
+  // 오늘(현지 날짜) 쓴 [완료]·[머지] 줄 → 사람이 읽는 목록(최근 먼저). texts = 노션 줄 문자열들.
+  function cmdDoneToday(texts, nowMs, off) {
+    var t = new Date(nowMs + (off == null ? 540 : off) * 60000), md = (t.getUTCMonth() + 1) + "-" + t.getUTCDate();
+    return (texts || []).map(cmdHuman).filter(function (h) {
+      if (h.act !== "완료" && h.act !== "머지") return false;
+      var m = /^(\d{1,2})-(\d{1,2})/.exec(h.when);
+      return !!m && (+m[1]) + "-" + (+m[2]) === md;
+    }).sort(function (a, b) { return b.when.localeCompare(a.when); });
+  }
+  // 결정할 일이 얼마나 기다렸나: 줄 안의 번호(1218-34)를 「지금 하는 일」 표에서 찾아 그 줄의 바뀐 시각부터 잰다. 번호가 없으면 비워 둔다.
+  function cmdWaits(dec, status, nowMs, off) {
+    var work = status && status.ok && Array.isArray(status.work) ? status.work : [];
+    return ((dec && dec.rows) || []).map(function (r) {
+      var nos = (String(r.what || "") + " " + String(r.why || "")).match(/\d{4}-\d{1,3}/g) || [], best = 0;
+      nos.forEach(function (no) {
+        work.forEach(function (w) { if (w && String(w.no || "").indexOf(no) >= 0) { var at = cmdAt(w.at, nowMs, off); if (at && (!best || at < best)) best = at; } });
+      });
+      return best && nowMs >= best ? cmdSpan(nowMs - best) + "째 기다림" : "";
+    });
+  }
+  // 지난번 본 뒤 새로 쓴 기록(시각이 prev 보다 늦은 줄) → 사람이 읽는 목록(최근 먼저). prev = 0 이면 처음 연 것.
+  function cmdSince(texts, prevMs, nowMs, off) {
+    if (!prevMs) return null;
+    return (texts || []).map(cmdHuman).filter(function (h) { var at = cmdAt(h.when, nowMs, off); return at && at > prevMs; })
+      .sort(function (a, b) { return b.when.localeCompare(a.when); });
+  }
+  // 관리 숫자 8칸 — 받은 데이터에서만 센다. 대표님이 화면을 열며 묻는 순서: 내가 정할 것 → 막힌 것 → 멈춘 사람 → 고장 → 오늘 끝난 것 → PR → 토큰 → 마감.
+  // x = { dec, waits, work, agents, pr:{open,bad,review,lines}, svc:{total,ok,fail,unknown}, svcLines, done:[cmdHuman], usage:glanceUsage(), deadlines, who, ctrl }
+  function cmdTiles(x) {
+    var who = x.who || "대표님", dec = x.dec || { ok: false }, work = x.work || { ok: false, blocked: [], mine: [] }, ag = x.agents || [];
+    var pr = x.pr || { open: 0, bad: 0, review: 0, lines: [] }, svc = x.svc || {}, dl = x.deadlines || [];
+    var stop = ag.filter(function (a) { return a.s === "bad" || a.s === "review" || a.mismatch; });
+    var tiles = [];
+    var waits = x.waits || [];
+    tiles.push(dec.ok ? { key: "decide", label: "결정할 일", value: String(dec.n), tone: dec.n ? "warn" : "ok",
+      sub: dec.n ? "1순위 " + dec.rows[0].what + (waits[0] ? " · " + waits[0] : "") : "지금 결정할 일 없음",
+      body: dec.n ? dec.rows.map(function (r, i) { return r.rank + ". " + r.what + (r.why ? "\n   " + r.why : "") + (waits[i] ? "\n   " + waits[i] : ""); }).join("\n") +
+        "\n\n정하신 것은 지시 창구로 \"1번 확정\"처럼 보내면 돼요." : "일 현황표에 결정할 일이 없어요" } :
+      { key: "decide", label: "결정할 일", value: "–", tone: "unseen", sub: "못 봄", body: "못 봄 · " + (dec.why || "일 현황표를 못 읽었어요") });
+    var bl = work.ok ? work.blocked : [], mine = work.ok ? work.mine.filter(function (r) { return r.k !== "blocked"; }) : [];
+    tiles.push(work.ok ? { key: "blocked", label: "막힌 일", value: String(bl.length), tone: bl.length ? "bad" : "ok",
+      sub: bl.length ? bl[0].no + " " + bl[0].what : mine.length ? who + " 차례 " + mine.length + "건" : "막힌 일 없음",
+      body: (bl.length ? bl.map(function (r) { return "· " + r.no + " " + r.what + " — " + r.who + (r.next ? " · 다음: " + r.next : "") + (r.at ? " · " + r.at : ""); }).join("\n") : "막힌 일 없음") +
+        (mine.length ? "\n\n" + who + " 차례인 일\n" + mine.map(function (r) { return "· " + r.no + " " + r.what + " — " + r.state; }).join("\n") : "") } :
+      { key: "blocked", label: "막힌 일", value: "–", tone: "unseen", sub: "못 봄", body: "못 봄 · " + (work.why || "") });
+    tiles.push({ key: "stall", label: "멈춤·지연 담당", value: String(stop.length), tone: ag.some(function (a) { return a.s === "bad"; }) ? "bad" : stop.length ? "warn" : "ok",
+      sub: stop.length ? stop.map(function (a) { return a.name; }).slice(0, 3).join("·") + (stop[0].stall ? " · " + stop[0].stall.kind + " " + cmdSpan(stop[0].stall.ms) : "") : "모두 움직이는 중",
+      body: stop.length ? stop.map(function (a) {
+        return "· " + a.name + " " + a.label + (a.now ? " — " + a.now : "") + a.stalls.map(function (z) { return "\n   " + z.no + " " + z.kind + " " + cmdSpan(z.ms) + (z.what ? " · " + z.what : ""); }).join("");
+      }).join("\n") + "\n\n규칙: 맡은 일이 2시간 넘게 그대로면 다른 담당에게 1번 넘겨요(배정 담당 " + (x.ctrl || "컨트롤 타워") + ")." : "2시간 넘게 멈춘 배정이 없어요" });
+    tiles.push(!svc.total ? { key: "svc", label: "서비스", value: "–", tone: "unseen", sub: "등록된 서비스 없음", body: "등록된 서비스가 없어요" } :
+      svc.unknown === svc.total ? { key: "svc", label: "서비스", value: "–/" + svc.total, tone: "unseen", sub: "상태 확인 전", body: "아직 응답을 확인하지 않았어요" } :
+      { key: "svc", label: "서비스", value: svc.ok + "/" + svc.total, tone: svc.fail ? "bad" : "ok", sub: svc.fail ? "열리지 않는 곳 " + svc.fail + "곳" : "모두 열림", body: (x.svcLines || []).join("\n") || "" });
+    var dn = x.done || [], dN = Math.max(typeof x.doneN === "number" ? x.doneN : 0, dn.length);
+    tiles.push({ key: "done", label: "오늘 끝남", value: String(dN), tone: dN ? "ok" : "unseen",
+      sub: dn.length ? (dn[0].who ? dn[0].who + " · " : "") + (dn[0].text || dn[0].no) : dN ? "완료 보고·머지 " + dN + "건" : "오늘 끝난 일 아직 없음",
+      body: dn.length ? dn.map(function (h) { return "· " + cmdLine(h); }).join("\n") : "오늘 날짜로 적힌 완료·머지 기록이 아직 없어요" });
+    tiles.push({ key: "pr", label: "열린 PR", value: String(pr.open), tone: pr.bad ? "bad" : pr.open ? "warn" : "ok",
+      sub: pr.open ? (pr.bad ? "충돌·실패 " + pr.bad + " · " : "") + "검토 기다림 " + (pr.review || 0) : "열린 PR 없음",
+      body: (pr.lines && pr.lines.length ? pr.lines.join("\n") : "열린 PR이 없어요") + "\n\n규칙: 머지 기다리는 PR이 8개 이상이면 새 개발을 주지 않습니다." });
+    var us = x.usage || null, un = us && us.n;
+    tiles.push(!us || us.state === "unseen" ? { key: "token", label: "토큰 여유", value: "–", tone: "unseen", sub: "못 봄", body: (us && us.body) || "토큰 점검표를 못 읽었어요" } :
+      { key: "token", label: "토큰 여유", value: String(un.more), tone: un.save ? "warn" : "ok", sub: us.line, body: us.body + "\n\n더 쓰기 = 일을 더 줄 수 있는 담당, 아끼기 = 긴급만 주는 담당이에요." });
+    var d0 = dl[0];
+    tiles.push(d0 ? { key: "due", label: "다음 마감", value: d0.dday, tone: d0.d <= 3 ? "warn" : "ok", sub: d0.date + " " + d0.label,
+      body: dl.map(function (d) { return d.dday + " · " + d.date + " · " + d.label; }).join("\n") } :
+      { key: "due", label: "다음 마감", value: "–", tone: "unseen", sub: "남은 마감 없음", body: "프로필 milestones 에 남은 마감이 없어요" });
+    return tiles;
+  }
+  // 아이디어 뱅크(v4.5): 노션 「💡 아이디어 뱅크」 → 기다리는 아이디어(후보·보류)를 점수 기준 v1 점수 높은 순으로. 점수 없는 줄은 뒤에.
+  // 제목 앞 「[브리핑 12-17]」·「[대표님]」은 출처로 떼어 내고, 점수 근거에 '가정'이 있으면 표시한다. 지어낸 점수는 없다.
+  var IDEA_PRIO = { P0: 0, P1: 1, P2: 2 };
+  function ideaTitle(t) {
+    var s = String(t || "").replace(/\\([\[\]])/g, "$1").trim(), src = "", m;
+    while ((m = /^\[([^\]]{1,20})\]\s*/.exec(s))) { src = src || m[1].replace(/\s*\d{1,2}-\d{1,2}$/, ""); s = s.slice(m[0].length); }
+    return { title: s, src: src === "대표님" ? "대표님 제안" : src ? src + "에서" : "" };
+  }
+  function ideasView(ideas) {
+    if (!ideas || !ideas.ok) return { ok: false, why: (ideas && ideas.why) || "노션 아이디어 뱅크를 아직 못 읽었어요", wait: [], doing: [], n: 0 };
+    var rows = (ideas.rows || []).filter(function (r) { return r && String(r.title || "").trim(); }).map(function (r) {
+      var t = ideaTitle(r.title), sc = typeof r.score === "number" ? Math.round(r.score) : null, basis = String(r.basis || "").trim();
+      return { id: String(r.id || ""), title: t.title, src: t.src, state: String(r.state || "").trim() || "상태 없음", prio: String(r.prio || "").trim(),
+        score: sc, basis: basis, guess: /가정/.test(basis) };
+    });
+    var key = function (a, b) {
+      return ((b.score == null ? -1 : b.score) - (a.score == null ? -1 : a.score)) ||
+        ((a.prio in IDEA_PRIO ? IDEA_PRIO[a.prio] : 9) - (b.prio in IDEA_PRIO ? IDEA_PRIO[b.prio] : 9)) || ((a.state === "보류") - (b.state === "보류"));
+    };
+    var wait = rows.filter(function (r) { return r.state === "후보" || r.state === "보류"; }).sort(key);
+    var doing = rows.filter(function (r) { return r.state === "기획 중" || r.state === "개발 중"; }).sort(key);
+    return { ok: true, why: "", wait: wait, doing: doing, n: rows.length };
+  }
+  function ideaTone(sc) { return sc == null ? "wait" : sc >= 65 ? "done" : sc >= 50 ? "review" : "wait"; }
+  // 노션 페이지 주소는 받은 id(32자리 16진수)로만 만든다 — 다른 주소는 서랍에 싣지 않는다.
+  function ideaLink(id) { var h = String(id || "").replace(/-/g, "").toLowerCase(); return /^[0-9a-f]{32}$/.test(h) ? "https://www.notion.so/" + h : ""; }
+  /* cmd:end */
   /* home:start — v4.1 대시보드 계산(순수 함수 · 화면·네트워크 없음 · 정적 테스트가 이 구간만 떼어 돌린다).
      KPI 4칸 · 할 일 보드 3단계(내 확인 대기 / 진행 중 / 완료) · 에이전트 현황 · 피드 대체 — 숫자는 받은 데이터에서만 센다. */
   var HOME_STATUS = { doing: "작업중", wait: "대기중", review: "확인필요", done: "완료" };
@@ -2467,6 +2815,7 @@
       if (!j.what && e.what) j.what = e.what;
       if (e.pr) j.pr = e.pr;
       if (j.stage === "merged" || j.stage === "cancel") return;
+      var prev = j.stage, prevTo = j.to;
       var settled = j.stage === "done" || (j.stage === "review" && j.verdict !== "FAIL");
       if (e.kind === "assigned" || e.kind === "wait") {
         if (!j.to || !j.stage || j.stage === "wait" || j.stage === "assigned") { j.to = e.to; if (j.stage !== "assigned" || e.kind === "assigned") j.stage = e.kind; }
@@ -2489,6 +2838,7 @@
         j.stage = "merged";
         if (e.sha) j.sha = e.sha;
       } else if (e.kind === "cancel") j.stage = "cancel";
+      if (j.stage !== prev || j.to !== prevTo) j.since = e.when;  // 지금 단계가 시작된 줄의 'MM-DD HH:MM'(멈춤 계산용)
     });
     return list;
   }
@@ -2512,7 +2862,7 @@
     return { s: "wait", label: LEDGER_LABEL[j.stage] || "" };
   }
   function ledgerSub(j) {
-    return [j.to ? "담당 " + j.to : "", j.by ? "검토 " + j.by : "", j.pr, j.sha ? "커밋 " + j.sha : "", j.when].filter(Boolean).join(" · ");
+    return [j.to ? "담당 " + j.to : "", j.by ? "검토 " + j.by : "", j.pr, j.when].filter(Boolean).join(" · ");
   }
   function ledgerTally(jobs) {
     var o = { open: 0, blocked: 0, review: 0, gate: 0 };
@@ -2728,6 +3078,7 @@
       clear(box);
       box.appendChild(el(p[0] === "#talkList" ? "li" : "p", "empty-note", p[1]));
     });
+    if (!live) txt($("#cmdStateT"), "아직 받는 중이에요 — 늦으면 위 ⟳ 버튼으로 다시 받아요");
   }
   function statusChip(x) {
     if (x && x.ls) { var ls = el("span", "st", x.ls.label); ls.setAttribute("data-s", x.ls.s); return ls; }
@@ -2757,6 +3108,14 @@
       var pre = j.stage === "blocked" ? "막힘 · " : j.stage === "assigned" ? "착수 전 · " : "";
       return { name: a.name, state: j.stage === "blocked" ? "review" : j.stage === "assigned" ? "wait" : "doing", job: pre + j.no + " · " + (j.what || j.pr || ledgerSub(j)), item: null };
     }), box = clear($("#agentList"));
+    // 현황표 「담당별 상태」를 읽었으면 카드도 그 상태·지금 하는 일을 따른다(위 신호등과 같은 말 · 1219-32).
+    var stRows = live && live.status && live.status.ok && Array.isArray(live.status.agents) ? live.status.agents : [];
+    if (stRows.length) ag = ag.map(function (a) {
+      var r = stRows.filter(function (x) { return x && cmdSame(x.who, a.name); })[0];
+      if (!r) return a;
+      var tone = cmdTone(r.state).s;
+      return { name: a.name, state: tone === "done" ? "doing" : tone === "wait" ? "wait" : "review", job: String(r.now || "").trim() || a.job, item: null };
+    });
     txt($("#agCount"), ag.length ? "작업중 " + ag.filter(function (a) { return a.state === "doing"; }).length + " · " + ag.length + "명" : "");
     if (box) {
       if (!ag.length) box.appendChild(el("p", "empty-note", "등록된 에이전트가 없어요 — 설정에서 추가할 수 있어요"));
@@ -2784,7 +3143,10 @@
     if (kb) { if (dec.ok) kb.setAttribute("data-jump", "decideList"); else kb.removeAttribute("data-jump"); }
     if (dec.ok) setKpi("kpiMine", String(dec.n), "일 현황표 기준" + (dec.checked ? " · " + dec.checked + " 확인" : ""), dec.n ? "warn" : "");
     else setKpi("kpiMine", String(k.mine), k.mine ? "대표님 승인·결정이 필요한 일" : "확인 대기 중인 항목이 없어요", k.mine ? "warn" : "");
+    dec.waits = cmdWaits(dec, live && live.status, Date.now(), tzOffsetMin(new Date()));
     renderPlan(dec);
+    renderIdeas();
+    var sv = $("#screen-svc"); if (sv && !sv.hidden) renderDir();
     setKpi("kpiDoing", String(k.doing), k.doingItems ? "작업 " + k.doingItems + "건이 움직이는 중" : "지금 진행 중인 작업이 없어요", "");
     setKpi("kpiDone", String(k.done), k.done ? "완료 보고 " + k.reports + " · 머지 " + k.merged : "오늘 끝난 작업은 아직 없어요", "");
     setKpi("kpiSvc", !k.svcTotal ? "–" : k.svcUnknown === k.svcTotal ? "–/" + k.svcTotal : k.svcOk + "/" + k.svcTotal,
@@ -2792,8 +3154,268 @@
     var bad = $("#kpiSvcBad"); if (bad) { bad.hidden = !k.svcFail; bad.textContent = "이상 " + k.svcFail; }
     var mb = $("#mineBadge"); if (mb) { mb.hidden = !k.mine; mb.textContent = String(k.mine); }
     renderGlance(items, jobs, svc);
+    renderCmd(jobs, svc, dec, names, k);
     renderBoard(items);
   }
+  // ⓪ 관리 한눈에(v4.5) — 전체 상태 1줄 · 관리 숫자 6칸 · 담당 신호등. 원본은 노션 「일 현황표」와 작업 기록, 화면은 거울(누르면 서랍에서 읽기·지시 복사만).
+  function cmdView(id, title, chip, body, extra) {
+    var v = { id: id, src: "cmd", ro: true, ls: chip, title: title, state: chip.label, when: "", body: body };
+    if (extra) Object.keys(extra).forEach(function (k) { v[k] = extra[k]; });
+    VIEW[id] = v;
+    return v;
+  }
+  var CMD_CHIP = { ok: "done", warn: "review", bad: "bad", unseen: "wait" };
+  // 「지난번 본 뒤」: 이 브라우저에만(localStorage) 마지막으로 본 시각을 둔다. 페이지를 연 뒤 처음 그릴 때의 이전 값이 기준.
+  var SEEN_KEY = "monomint.command.seen.v1", SEEN_PREV = null, SEEN_SAVED = false;
+  function cmdSeenPrev() {
+    if (SEEN_PREV === null) { SEEN_PREV = 0; try { var v = JSON.parse(localStorage.getItem(SEEN_KEY) || "null"); if (v && typeof v.at === "number") SEEN_PREV = v.at; } catch (e) {} }
+    return SEEN_PREV;
+  }
+  function cmdSeenSave(now) { try { localStorage.setItem(SEEN_KEY, JSON.stringify({ at: now })); } catch (e) {} }
+  function cmdSeenMark(now) {
+    if (SEEN_SAVED || !live) return;
+    SEEN_SAVED = true;
+    cmdSeenSave(now);
+    // 화면을 떠날 때(탭 숨김) 그 시각을 '마지막으로 본 때'로 남긴다.
+    document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") cmdSeenSave(Date.now()); });
+  }
+  function renderCmd(jobs, svc, dec, names, k) {
+    var now = Date.now(), off = tzOffsetMin(new Date(now)), st = live && live.status, who = ((P && P.notion) || {}).decisionLabel || "대표님";
+    var fresh = cmdFresh(st && st.checked, live && live.generated_at, now, off);
+    var agentsList = cmdAgents(st, names, cmdStalls(jobs, now, off), now, off), work = cmdWork(st, who);
+    var ov = cmdOverall(st, fresh, agentsList, work, dec);
+    // 신선도 한 줄: 현황표가 언제 고쳐졌나(컨트롤 타워 매시 회차) · 화면 데이터가 언제 만들어졌나(30분마다) · 지난번 본 뒤 새 기록
+    var ctrl = (agents().filter(function (a) { return /^컨트롤\s*타워/.test(String(a.role || "")); })[0] || controller() || {}).name || "컨트롤 타워";
+    var texts = notionItems().map(function (it) { return it && it.text; }).filter(Boolean), since = cmdSince(texts, cmdSeenPrev(), now, off);
+    var fr = [];
+    if (fresh.table.age) fr.push("현황표 " + fresh.table.age + " 갱신" + (fresh.table.stale ? "(늦음)" : ""));
+    if (fresh.board.age) fr.push("데이터 " + fresh.board.age + (fresh.board.stale ? "(멈춤)" : ""));
+    if (since) fr.push(since.length ? "지난번 본 뒤 새 기록 " + since.length + "줄" : "지난번 본 뒤 새 기록 없음");
+    txt($("#cmdFresh"), fr.join(" · ") || (st && !st.ok ? "현황표 못 봄" : ""));
+    var sb = $("#cmdState");
+    if (sb) {
+      sb.setAttribute("data-s", ov.s);
+      sb.setAttribute("data-view", "cmd:state");
+      txt($("#cmdStateL"), ov.label);
+      txt($("#cmdStateT"), ov.text);
+      var g = st && st.ok && st.glance ? st.glance : {}, parts = [ov.text];
+      if (g.mine) parts.push(who + "이 할 것: " + g.mine);
+      if (g.blocked) parts.push("막힌 일: " + g.blocked);
+      if (since && since.length) parts.push("지난번 본 뒤 새 기록 " + since.length + "줄\n" + since.slice(0, 8).map(function (h) { return "· " + cmdLine(h); }).join("\n") + (since.length > 8 ? "\n· 그 밖 " + (since.length - 8) + "줄" : ""));
+      if (fresh.table.at) parts.push("현황표 " + fresh.table.at + " 갱신" + (fresh.table.stale ? " — 80분 넘게 그대로예요. " + ctrl + " 회차를 확인해 주세요." : ""));
+      if (fresh.board.stale) parts.push("화면 데이터가 1시간 넘게 그대로예요 — GitHub Actions 「Pages (board.json)」 실행을 확인해 주세요.");
+      if (st && !st.ok) parts.push("현황표 못 봄 · " + st.why);
+      parts.push("원본은 노션 「일 현황표」예요. 이 화면은 보여 주기만 해요.");
+      cmdView("cmd:state", "전체 상태 · " + ov.label, { s: ov.s, label: ov.label }, parts.join("\n\n"));
+    }
+    // 관리 숫자 8칸
+    var open = 0, bad = 0, lines = [];
+    mergedRepos().forEach(function (r) {
+      (r && Array.isArray(r.prs) ? r.prs : []).forEach(function (p) {
+        if (!p) return;
+        open++;
+        var why = p.mergeable === "CONFLICTING" ? "충돌" : p.ci === "failure" ? "CI 실패" : p.ci === "pending" ? "CI 도는 중" : p.draft ? "초안" : p.ci === "success" ? "CI 통과" : "CI 미확인";
+        if (why === "충돌" || why === "CI 실패") bad++;
+        lines.push("· " + (r.short || r.name || r.key || "") + " #" + p.number + " · " + why + (p.title ? " · " + p.title : ""));
+      });
+    });
+    var idx = svcIndex(live && live.services), svcLines = ((P && P.liveApps) || []).filter(function (a) { return a && typeof a === "object"; }).map(function (a) {
+      var r = idx[a.url], k = svcState(r); return (k === "fail" ? "✗ " : k === "ok" ? "✓ " : "· ") + (a.name || a.url || "") + " · " + (k === "ok" ? "열림" : k === "fail" ? "안 열림" : "확인 전");
+    });
+    var base = (BASE && BASE.profile) || {}, ms = Array.isArray(P && P.milestones) ? P.milestones : (Array.isArray(base.milestones) ? base.milestones : []);
+    var tiles = cmdTiles({ dec: dec, waits: cmdWaits(dec, st, now, off), work: work, agents: agentsList, who: who, ctrl: ctrl, svc: svc, svcLines: svcLines,
+      deadlines: cmdDeadlines(ms, now, off), done: cmdDoneToday(texts, now, off), doneN: k ? k.done : undefined, usage: glanceUsage(live && live.usage, now, off),
+      pr: { open: open, bad: bad, review: ledgerTally(jobs).review, lines: lines } });
+    cmdSeenMark(now);
+    var tb = clear($("#cmdTiles"));
+    if (tb) tiles.forEach(function (t) {
+      var id = "cmd:" + t.key, b = el("button", "ctile");
+      cmdView(id, t.label + " " + t.value, { s: CMD_CHIP[t.tone] || "wait", label: t.value }, t.body);
+      b.type = "button";
+      b.setAttribute("data-view", id);
+      b.setAttribute("data-cmd", t.key);
+      b.setAttribute("data-tone", t.tone);
+      b.setAttribute("aria-haspopup", "dialog");
+      b.appendChild(el("span", "cl", t.label));
+      b.appendChild(el("span", "cv", t.value));
+      b.appendChild(el("span", "cs", t.sub));
+      b.title = t.label + " " + t.value + " · " + t.sub;
+      tb.appendChild(b);
+    });
+    // 담당 신호등 — 멈춤 → 확인 필요 → 잘 돌아감 → 쉬는 중. 누르면 서랍에서 자세히, 「지시 복사」는 그 담당에게 보낼 재촉 1줄.
+    var box = clear($("#sigList"));
+    var cnt = { bad: 0, review: 0, done: 0, wait: 0 };
+    agentsList.forEach(function (a) { cnt[a.s] = (cnt[a.s] || 0) + 1; });
+    txt($("#sigCount"), agentsList.length ? [cnt.bad ? "멈춤 " + cnt.bad : "", cnt.review ? "확인 필요 " + cnt.review : "", cnt.done ? "잘 돌아감 " + cnt.done : "", cnt.wait ? "쉬는 중·미확인 " + cnt.wait : ""].filter(Boolean).join(" · ") +
+      (agentsList[0] && agentsList[0].src === "log" ? " · 현황표 못 봄(작업 기록 기준)" : "") : "");
+    if (!box) return;
+    if (!agentsList.length) { box.appendChild(el("p", "empty-note", "담당 정보를 아직 못 받았어요")); return; }
+    agentsList.forEach(function (a, i) {
+      var id = "cmd:agent:" + i, em = (agentByName(a.name) || agents().filter(function (x) { return cmdSame(x.name, a.name); })[0] || {}).emoji || "";
+      var nudge = a.stall ? a.stall.no + " " + a.stall.kind + " " + cmdSpan(a.stall.ms) + "째예요. [착수] 1줄을 남기거나 막힌 이유 1줄을 작업 기록에 적어 주세요" :
+        a.s === "bad" || a.s === "review" ? "현황표에 " + a.label + "로 보여요 — 지금 상황 1줄을 작업 기록에 적어 주세요" : "";
+      var v = cmdView(id, (em ? em + " " : "") + a.name + " · " + a.label, { s: a.s, label: a.label + (a.mismatch ? " · 확인 필요" : "") },
+        ["지금 하는 일: " + (a.now || "—"), "마지막 기록: " + (a.last || "—") + (a.age ? " (" + a.age + ")" : ""),
+          a.stalls.length ? "\n작업 기록상 멈춘 번호\n" + a.stalls.map(function (z) { return "· " + z.no + " " + z.kind + " " + cmdSpan(z.ms) + (z.what ? " · " + z.what : ""); }).join("\n") : "",
+          a.mismatch ? "\n현황표는 " + a.label + "인데 작업 기록상 2시간 넘게 멈춘 번호가 있어요 — " + ctrl + " 확인이 필요해요." : "",
+          "\n" + (a.src === "log" ? "현황표를 못 읽어 작업 기록으로만 봤어요." : "원본은 노션 「일 현황표」예요.") + " 「지시 복사」를 누르면 이 담당에게 보낼 재촉 1줄이 복사돼요."].filter(Boolean).join("\n"),
+        { who: a.name, what: nudge || "지금 상황 1줄을 작업 기록에 적어 주세요" });
+      var b = el("button", "sig"), s = el("span", "st", a.label);
+      s.setAttribute("data-s", a.s);
+      b.type = "button";
+      b.setAttribute("data-view", id);
+      b.setAttribute("data-s", a.s);
+      b.setAttribute("aria-haspopup", "dialog");
+      b.appendChild(s);
+      b.appendChild(el("span", "sn", (em ? em + " " : "") + a.name));
+      var w = el("span", "sw");
+      if (a.stall) { w.appendChild(el("b", "", a.stall.kind + " " + cmdSpan(a.stall.ms))); w.appendChild(document.createTextNode(" · ")); }
+      w.appendChild(document.createTextNode(a.now || (a.mismatch ? "기록 확인 필요" : "—")));
+      b.appendChild(w);
+      b.appendChild(el("span", "sa", (a.age ? "마지막 기록 " + a.age : a.last ? "마지막 기록 " + a.last : "기록 시각 없음") + (a.mismatch ? " · 기록 확인 필요" : "")));
+      b.title = v.title + " · " + (a.now || "");
+      box.appendChild(b);
+    });
+  }
+  // ②-1 아이디어 뱅크 — 기다리는 아이디어를 점수 높은 순으로. 「점수 기준」 단추는 기준을 서랍에서 보여 준다.
+  var ideaAll = false;
+  function renderIdeas() {
+    var v = ideasView(live && live.ideas), box = clear($("#ideaList")), nt = (P && P.notion) || {}, base = ((BASE && BASE.profile) || {}).notion || {};
+    var rubric = Array.isArray(nt.ideaRubric) ? nt.ideaRubric : Array.isArray(base.ideaRubric) ? base.ideaRubric : [];
+    VIEW["idea:rule"] = { id: "idea:rule", src: "idea", ro: true, ls: { s: "wait", label: "점수 기준" }, title: rubric[0] || "아이디어 점수 기준", state: "점수 기준", when: "",
+      body: (rubric.length ? rubric.slice(1).join("\n\n") : "점수 기준이 프로필에 없어요") + "\n\n원본: 노션 「운영 규칙」 아래 기준 페이지", link: ideaLink(nt.ideaRubricPageId || base.ideaRubricPageId) };
+    txt($("#idCount"), v.ok ? "기다리는 " + v.wait.length + "개" + (v.doing.length ? " · 진행 " + v.doing.length : "") + " · 점수 높은 순" : "못 봄");
+    var more = $("#ideaMore");
+    if (!box) return;
+    if (!v.ok) { box.appendChild(el("p", "empty-note", "못 봄 · " + v.why)); if (more) more.hidden = true; return; }
+    if (!v.wait.length) box.appendChild(el("p", "empty-note", "기다리는 아이디어가 없어요"));
+    (ideaAll ? v.wait : v.wait.slice(0, 5)).forEach(function (r, i) {
+      var id = "idea:" + i, b = el("button", "trow"), label = r.score == null ? "점수 없음" : r.score + "점";
+      VIEW[id] = { id: id, src: "idea", ro: true, ls: { s: ideaTone(r.score), label: label }, title: r.title, state: r.state + (r.prio ? " · " + r.prio : ""), when: "",
+        body: [r.basis ? r.basis.split(" · ").join("\n") : "점수 근거가 아직 없어요", r.src ? "출처: " + r.src.replace(/에서$/, "") : "",
+          r.guess ? "짐작이 들어간 점수(가정)예요. 검색량·판매 수를 재면 다시 매겨요." : ""].filter(Boolean).join("\n\n"), link: ideaLink(r.id) };
+      b.type = "button";
+      b.setAttribute("data-view", id);
+      b.setAttribute("data-idea", String(i));
+      b.setAttribute("aria-haspopup", "dialog");
+      b.appendChild(statusChip(VIEW[id]));
+      b.appendChild(el("span", "tt", r.title));
+      b.appendChild(el("span", "tm", [r.state, r.prio, r.src, r.guess ? "가정" : ""].filter(Boolean).join(" · ")));
+      b.title = r.title;
+      box.appendChild(b);
+    });
+    if (more) { more.hidden = v.wait.length <= 5; more.textContent = ideaAll ? "접기" : "더 보기 (" + (v.wait.length - 5) + "개)"; }
+  }
+  (function () {
+    var m = $("#ideaMore"); if (m) m.addEventListener("click", function () { ideaAll = !ideaAll; renderIdeas(); });
+  })();
+  /* dir:start — 서비스 찾기: live.directory(허브 목록 + 노션 「서비스 현황」 + 점검 응답)를 검색·종류·상태로 거른다(순수 함수) */
+  var DIR_TYPES = ["게임", "도구", "앱", "블로그", "허브", "기타"];
+  function dirLink(u) {
+    u = String(u == null ? "" : u).trim();
+    return /^https:\/\/[a-z0-9.-]+(:\d+)?(\/[^\s"'<>\\]*)?$/i.test(u) && !/\.\./.test(u) ? u : "";
+  }
+  function dirState(r) {
+    if (!r || !dirLink(r.url)) return "nourl";
+    if (!r.live) return "none";
+    return r.live.ok ? "ok" : "bad";
+  }
+  function dirStateText(r) {
+    var s = dirState(r);
+    if (s === "nourl") return "주소 없음";
+    if (s === "none") return "확인 안 함";
+    if (s === "ok") return "열림" + (r.live.ms ? " · " + (r.live.ms / 1000).toFixed(1) + "초" : "");
+    return "안 열림" + (r.live.status ? "(" + r.live.status + ")" : "(연결 실패)");
+  }
+  function dirView(d, q, type, state) {
+    if (!d || !d.ok || !Array.isArray(d.rows)) return { ok: false, why: (d && d.why) || "서비스 목록을 아직 받지 못했어요", rows: [], total: 0, types: [], counts: {} };
+    var all = d.rows.filter(function (r) { return r && r.name; });
+    var counts = { all: all.length, ok: 0, bad: 0, none: 0 };
+    all.forEach(function (r) { var s = dirState(r); counts[s === "nourl" ? "none" : s]++; });
+    var types = DIR_TYPES.map(function (k) { return { t: k, n: all.filter(function (r) { return (r.type || "기타") === k; }).length }; })
+      .filter(function (x) { return x.n > 0; });
+    var words = String(q || "").toLowerCase().split(/\s+/).filter(Boolean);
+    var rows = all.filter(function (r) {
+      if (type && type !== "all" && (r.type || "기타") !== type) return false;
+      var s = dirState(r); if (s === "nourl") s = "none";
+      if (state && state !== "all" && s !== state) return false;
+      var hay = [r.name, r.repo, r.type, r.owner, r.model, r.state].join(" ").toLowerCase();
+      return words.every(function (w) { return hay.indexOf(w) >= 0; });
+    }).sort(function (a, b) {
+      var ta = DIR_TYPES.indexOf(a.type || "기타"), tb = DIR_TYPES.indexOf(b.type || "기타");
+      return ta - tb || String(a.name).localeCompare(String(b.name), "ko");
+    });
+    return { ok: true, why: "", rows: rows, total: all.length, types: types, counts: counts };
+  }
+  function dirMeta(r) {
+    return [r.type, r.repo, r.version ? (/^v/i.test(r.version) ? r.version : "v" + r.version) : "", r.state && r.state !== "라이브" ? r.state : "",
+      r.owner ? "담당 " + r.owner : "", r.model].filter(Boolean).join(" · ");
+  }
+  /* dir:end */
+  var dirQ = "", dirType = "all", dirSt = "all";
+  function renderDir() {
+    var box = clear($("#svcList"));
+    if (!box) return;
+    var d = live && live.directory, v = dirView(d, dirQ, dirType, dirSt);
+    txt($("#svcCount"), v.ok ? (v.rows.length === v.total ? "모두 " + v.total + "개" : v.rows.length + " / " + v.total + "개") : "");
+    var src = d && d.sources, bits = [];
+    if (src && src.catalog) bits.push(src.catalog.ok ? "허브 목록 " + src.catalog.n + "개" : "허브 목록 못 봄");
+    if (src && src.notion) bits.push(src.notion.ok ? "노션 서비스 현황 " + src.notion.n + "줄" : "노션 서비스 현황 못 봄");
+    var at = d && d.checked_at ? Date.parse(d.checked_at) : NaN;
+    txt($("#svcSrc"), bits.length ? bits.join(" · ") + (at > 0 ? " · 응답 확인 " + cmdAge(Date.now() - at) : "") + " · 30분마다 새로" : "");
+    var tf = clear($("#svcType")), sf = clear($("#svcState"));
+    function chip(holder, label, on, fn) {
+      var b = el("button", "mchip", label); b.type = "button"; b.setAttribute("aria-pressed", on ? "true" : "false");
+      b.addEventListener("click", fn); holder.appendChild(b);
+    }
+    if (tf && v.ok) {
+      chip(tf, "전체 " + v.total, dirType === "all", function () { dirType = "all"; renderDir(); });
+      v.types.forEach(function (x) { chip(tf, x.t + " " + x.n, dirType === x.t, function () { dirType = x.t; renderDir(); }); });
+    }
+    if (sf && v.ok) {
+      [["all", "모든 상태"], ["ok", "열림 " + v.counts.ok], ["bad", "안 열림 " + v.counts.bad], ["none", "확인 안 함 " + v.counts.none]].forEach(function (p) {
+        if (p[0] === "bad" && !v.counts.bad && dirSt !== "bad") return;
+        if (p[0] === "none" && !v.counts.none && dirSt !== "none") return;
+        chip(sf, p[1], dirSt === p[0], function () { dirSt = p[0]; renderDir(); });
+      });
+    }
+    if (!v.ok) { box.appendChild(el("p", "empty-note", v.why)); return; }
+    if (!v.rows.length) { box.appendChild(el("p", "empty-note", "맞는 서비스가 없어요")); return; }
+    v.rows.forEach(function (r) {
+      var row = el("div", "svc-row"), h = el("div", "svc-h"), s = dirState(r);
+      row.setAttribute("data-s", s === "nourl" ? "none" : s);
+      h.appendChild(el("b", "svc-n", r.name));
+      h.appendChild(el("span", "svc-st", dirStateText(r)));
+      row.appendChild(h);
+      row.appendChild(el("div", "svc-m", dirMeta(r)));
+      var a = el("div", "svc-a"), u = dirLink(r.url), g = dirLink(r.guide);
+      [[u, "열기", r.name + " 열기"], [g, "가이드", r.name + " 가이드"]].forEach(function (p) {
+        if (!p[0]) return;
+        var l = el("a", "btn-ghost", p[1]); l.href = p[0]; l.target = "_blank"; l.rel = "noopener noreferrer"; l.setAttribute("aria-label", p[2] + " (새 창)");
+        a.appendChild(l);
+      });
+      if (a.children.length) row.appendChild(a);
+      box.appendChild(row);
+    });
+  }
+  var svcFrom = null;
+  function openSvc(from) {
+    var s = $("#screen-svc"); if (!s) return;
+    svcFrom = from || null; s.hidden = false; renderDir();
+    var q = $("#svcQ"); if (q) q.focus({ preventScroll: true });
+  }
+  function closeSvc(refocus) {
+    var s = $("#screen-svc"); if (!s || s.hidden) return false;
+    s.hidden = true;
+    if (refocus && svcFrom && document.body.contains(svcFrom)) svcFrom.focus({ preventScroll: true });
+    return true;
+  }
+  (function () {
+    var b = $("#svcBtn"); if (b) b.addEventListener("click", function () { openSvc(b); });
+    var c = $("#svcClose"); if (c) c.addEventListener("click", function () { closeSvc(true); });
+    var s = $("#screen-svc"); if (s) s.addEventListener("click", function (ev) { if (ev.target === s) closeSvc(true); });
+    var q = $("#svcQ"); if (q) q.addEventListener("input", function () { dirQ = q.value; renderDir(); });
+  })();
   // ②-0 결정할 일 · 파트 카드 · 향후 일정 — 노션 「일 현황표」 · 「파트별 현황·계획」의 거울(누르면 서랍에서 읽기만).
   var PLAN_SRC = "원본: 노션 「파트별 현황·계획」 · 결정·배정은 노션 원본에서 합니다";
   function planStamp(ms) { var iso = new Date(ms).toISOString(); return md(iso) + " " + hm(iso); }
@@ -2812,7 +3434,9 @@
         b.setAttribute("aria-haspopup", "dialog");
         b.appendChild(statusChip(VIEW[id]));
         b.appendChild(el("span", "tt", r.what));
-        if (r.why) b.appendChild(el("span", "tm", r.why));
+        var wt = dec.waits && dec.waits[i];
+        if (r.why || wt) b.appendChild(el("span", "tm", [r.why, wt].filter(Boolean).join(" · ")));
+        if (wt) VIEW[id].body = wt + "\n\n" + VIEW[id].body;
         b.title = r.what;
         box.appendChild(b);
       });
@@ -2869,17 +3493,9 @@
   function renderGlance(items, jobs, svc) {
     var box = clear($("#glanceList"));
     if (!box) return;
-    var now = Date.now(), off = tzOffsetMin(new Date(now)), idx = svcIndex(live && live.services);
-    var svcRows = ((P && P.liveApps) || []).filter(function (a) { return a && typeof a === "object"; }).map(function (a) {
-      var r = idx[a.url]; return { name: a.name || a.url || "", state: svcState(r), status: r ? r.status : 0, ms: r ? r.ms : 0 };
-    });
-    var at = live && live.services_checked_at, gate = ledgerOpen(jobs).filter(function (j) { return j.gate; });
+    // v4.5: 토큰 · PR · 결정 · 서비스는 맨 위 「관리 한눈에」 칸으로 올라가서 여기에는 홍보 숫자만 남긴다(같은 숫자를 두 번 보이지 않게).
     var rows = [
-      glanceUsage(live && live.usage, now, off),
-      glancePromo(live && live.promo),
-      glancePr(mergedRepos(), alertsVisible(), ledgerTally(jobs).review),
-      glanceGate(homeMine(items).map(function (x) { return x.title; }), gate.map(function (j) { return j.no + " · " + (j.what || j.pr || "머지 결정"); }), ((P && P.notion) || {}).decisionLabel, planDecide(live && live.decisions)),
-      glanceSvc(svc, svcRows, at ? md(at) + " " + hm(at) : "")
+      glancePromo(live && live.promo)
     ];
     var need = rows.filter(function (g) { return g.state === "bad" || g.state === "warn"; }).length, unseen = rows.filter(function (g) { return g.state === "unseen"; }).length;
     txt($("#glCount"), (need ? "볼 것 " + need : "모두 괜찮음") + (unseen ? " · 못 봄 " + unseen : ""));
@@ -2907,8 +3523,9 @@
     if (!open.length) box.appendChild(el("p", "empty-note", agentSel ? agentSel + " — 번호가 붙은 열린 일이 없어요" : "번호가 붙은 열린 일이 없어요"));
     (ledgerAll ? open : open.slice(0, 8)).forEach(function (j) {
       var st = ledgerState(j), id = "ledger:" + j.no;
-      VIEW[id] = { id: id, src: "ledger", ls: st, who: j.to, title: j.no + " · " + (j.what || j.pr || "할 일 줄을 못 읽었어요(위 100줄 밖)"), what: j.no + " " + (j.what || ""),
-        state: st.label, when: "", body: [ledgerSub(j)].concat(j.lines.slice().reverse()).join("\n") };
+      var hum = j.lines.slice().reverse().map(cmdHuman), gist = j.what || j.pr || ((hum.filter(function (h) { return h.text; })[0] || {}).text) || "할 일 설명은 작업 기록에 있어요";
+      VIEW[id] = { id: id, src: "ledger", ls: st, who: j.to, title: j.no + " · " + gist, what: j.no + " " + (j.what || ""),
+        state: st.label, when: "", body: [ledgerSub(j) + (j.sha ? " · 본 커밋 " + j.sha : ""), ""].concat(hum.map(cmdLine)).join("\n") };
       var b = el("button", "trow");
       b.type = "button";
       b.setAttribute("data-view", id);
@@ -3010,6 +3627,9 @@
     var ro = !!x.ro, bt = vw.querySelector(".vw-btns");
     if (bt) { if (ro) bt.setAttribute("data-ro", ""); else bt.removeAttribute("data-ro"); }
     $$("#vwOk, #vwHold").forEach(function (b) { b.hidden = ro; });
+    // 아이디어 뱅크 줄만 노션 원본 페이지로 가는 단추를 단다(주소는 id 로 만든 notion.so 주소만).
+    var lk = $("#vwLink"), href = /^https:\/\/www\.notion\.so\/[0-9a-f]{32}$/.test(String(x.link || "")) ? x.link : "";
+    if (lk) { if (href) { lk.setAttribute("href", href); lk.hidden = false; } else { lk.removeAttribute("href"); lk.hidden = true; } }
     vw.hidden = false;
     var cl = $("#vwClose"); if (cl) cl.focus({ preventScroll: true });
   }
@@ -3042,6 +3662,7 @@
       if (vw && !vw.hidden) { closeViewer(true); return; }
       var om = $("#opsModal");
       if (om && !om.hidden) return;
+      if (closeSvc(true)) return;
       closeSettings(true);
     });
     var x = $("#vwClose"); if (x) x.addEventListener("click", function () { closeViewer(true); });
@@ -3174,7 +3795,7 @@
     if (box) {
       box.innerHTML = "";
       if (!vis.length) {
-        box.appendChild(el("p", "empty-note", live ? "확인할 것 없음 — 1분마다 다시 봅니다." : "상태를 아직 받지 못했어요 — 받는 대로 보여요"));
+        box.appendChild(el("p", "empty-note", live ? "확인할 것 없음 — 1분마다 다시 봅니다." : liveFailed ? "지금 상태를 못 받았어요 — 위 ⟳ 버튼으로 다시 받아요" : "확인 필요 목록을 불러오는 중이에요"));
       } else {
         vis.forEach(function (a) { box.appendChild(alertItem(a)); });
       }
@@ -3694,12 +4315,21 @@
     // 플랫폼이 initialData 를 넣지 않은 경우(로컬 실행) — api/load 로 프로필을 받는다.
     // 서버가 없으면(GitHub Pages 정적 배포) board.json 의 load 칸으로 시작하고, 이후 갱신도 board.json 을 읽는다.
     var jsonOpts = { headers: { "Accept": "application/json" }, cache: "no-store" };
+    // board.json 한 번 받은 것에 live 칸도 있으니 그대로 쓴다(예전엔 load 로 그린 뒤 같은 파일을 다시 받아 첫 화면이 '못 받음'으로 머물렀다 · 1219-70).
+    var bootBoard = function (d) {
+      if (!d || !d.load) return false;
+      var was = live;
+      STATIC = true;
+      if (d.live && d.live.ok) { live = d.live; lastFetch = lastTry = Date.now(); liveFailed = false; }
+      if (!bootWith(d.load)) { STATIC = false; live = was; return false; }
+      if (live === was) fetchLive(true);
+      return true;
+    };
     var bootStatic = function () {
       return fetch("board.json", jsonOpts)
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (d) {
-          if (d && d.load && bootWith(d.load)) { STATIC = true; fetchLive(true); }
-          else txt($("#infoNote"), t("loadFail"));
+          if (!bootBoard(d)) txt($("#infoNote"), t("loadFail"));
         })
         .catch(function () { txt($("#infoNote"), t("loadFail")); });
     };
@@ -3715,7 +4345,7 @@
       fetch("board.json", jsonOpts)
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (d) {
-          if (d && d.load && bootWith(d.load)) { STATIC = true; fetchLive(true); return; }
+          if (bootBoard(d)) return;
           return tryServer().then(function (ok) { if (!ok) txt($("#infoNote"), t("loadFail")); });
         })
         .catch(function () { return tryServer().then(function (ok) { if (!ok) txt($("#infoNote"), t("loadFail")); }); });

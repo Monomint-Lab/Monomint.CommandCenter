@@ -235,10 +235,84 @@ class Plan(unittest.TestCase):
         self.assertEqual(bad["parts"], [])
         self.assertIn("페이지", bb.read_plan("", TOKEN, failing_opener)["why"])
 
+    WORK = [["번호", "일", "담당", "상태", "다음 할 사람", "바뀐 시각"]] + [
+        ["1219-%d" % i, "일 %d" % i, "꼬망", "하는 중", "꼬망", "12-19 22:45"] for i in range(1, 31)] + [
+        ["1219-34", "Tools 외부 링크 확인 막힘", "햄찌", "막힘", "대표님 확인", "12-19 22:30"]]
+
+    def test_status_page_reads_glance_agents_and_work_once(self):
+        blocks = [block("paragraph", "확인 시각: 12-19 22:50"),
+                  block("bulleted_list_item", "전체 상태: 🟡 확인 필요 · 여왕2 착수 기록 없음"),
+                  block("bulleted_list_item", "대표님이 할 것: 5개 · 가장 급한 것: 링크 열어 보기"),
+                  block("bulleted_list_item", "막힌 일: 1개(1219-34) · 연락 010-1234-5678"),
+                  block("heading_2", "대표님이 할 것"), table_block("t-dec"),
+                  block("heading_2", "담당별 상태"), table_block("t-who"),
+                  block("heading_2", "지금 하는 일"), table_block("t-work"),
+                  block("bulleted_list_item", "전체 상태: 적는 법 예시(무시)")]
+        seen = []
+        opener = page_opener(blocks, {"t-who": self.WHO, "t-dec": self.DECIDE, "t-work": self.WORK})
+        dec, st = bb.read_status_page(self.STATUS, TOKEN, lambda req, timeout=None: (seen.append(req), opener(req, timeout))[1])
+        self.assertTrue(dec["ok"] and st["ok"])
+        self.assertEqual(len(dec["rows"]), 3)
+        self.assertEqual(st["checked"], "12-19 22:50")
+        self.assertEqual(st["glance"]["overall"], "🟡 확인 필요 · 여왕2 착수 기록 없음")
+        self.assertTrue(st["glance"]["mine"].startswith("5개"))
+        self.assertNotIn("1234-5678", st["glance"]["blocked"], "phone redacted")
+        self.assertEqual(st["agents"], [{"who": "쪼꼬", "state": "🟢", "now": "배정", "last": "12-18 17:50"}])
+        self.assertEqual(len(st["work"]), 31, "work table is not cut at 20 rows")
+        self.assertEqual(st["work"][-1]["state"], "막힘")
+        self.assertEqual(st["work"][-1]["next"], "대표님 확인")
+        self.assertEqual(len([r for r in seen if "/blocks/%s/" % self.STATUS in r.full_url]), 1, "page read once")
+
+    def test_status_unseen_and_partial(self):
+        dec, st = bb.read_status_page(self.STATUS, "", failing_opener)
+        self.assertFalse(st["ok"])
+        self.assertIn("시크릿", st["why"])
+        self.assertEqual(st["agents"], [])
+        dec, st = bb.read_status_page(self.STATUS, TOKEN, page_opener([table_block("t")], {"t": self.DECIDE}))
+        self.assertTrue(dec["ok"])
+        self.assertFalse(st["ok"])
+        self.assertIn("머리줄", st["why"])
+        dec, st = bb.read_status_page(self.STATUS, TOKEN, page_opener([table_block("t")], {"t": self.WHO}))
+        self.assertTrue(st["ok"])
+        self.assertIn("지금 하는 일", st["why"])
+
+    def test_ideas_from_the_database(self):
+        def page(pid, title, state, prio, score, basis, **extra):
+            d = {"object": "page", "id": pid, "last_edited_time": "2026-12-19T15:30:00.000Z", "properties": {
+                "아이디어": {"type": "title", "title": [{"plain_text": title}]},
+                "상태": {"type": "select", "select": {"name": state} if state else None},
+                "우선순위": {"type": "select", "select": {"name": prio} if prio else None},
+                "수익성 점수": {"type": "number", "number": score},
+                "점수 근거": {"type": "rich_text", "rich_text": [{"plain_text": basis}]}}}
+            d.update(extra)
+            return d
+        rows = [page("437e8ab3-314b-818f-8920-e6a57ccaa795", "학습만화 제작기 me@example.com", "후보", "P1", 54, "돈 20 · 가정"),
+                page("438e8ab3-314b-8188-800f-e504b4ac699f", "WebGPU 체커", "후보", "", None, ""),
+                page("438e8ab3-314b-8188-800f-e504b4ac6990", "지운 줄", "후보", "", 1, "", in_trash=True)]
+        seen = []
+
+        def opener(req, timeout=None):
+            seen.append(req)
+            return FakeRes(json.dumps({"results": rows}).encode("utf-8"))
+        out = bb.read_ideas("437e8ab3-314b-814d-9852-f38ddd59246c", TOKEN, opener)
+        self.assertTrue(out["ok"])
+        self.assertEqual([r["title"] for r in out["rows"]], ["학습만화 제작기 [가림]", "WebGPU 체커"])
+        self.assertEqual(out["rows"][0]["score"], 54)
+        self.assertEqual(out["rows"][0]["basis"], "돈 20 · 가정")
+        self.assertIsNone(out["rows"][1]["score"])
+        self.assertEqual(seen[0].get_method(), "POST")
+        self.assertIn("/databases/437e8ab3-314b-814d-9852-f38ddd59246c/query", seen[0].full_url)
+        self.assertIn("통합", bb.read_ideas("437e8ab3-314b-814d-9852-f38ddd59246c", TOKEN, failing_opener)["why"])
+        self.assertIn("시크릿", bb.read_ideas("437e8ab3-314b-814d-9852-f38ddd59246c", "", failing_opener)["why"])
+
     def test_build_puts_decisions_and_plan_in_live(self):
         board = bb.build("", opener_for([]), app_mod=APP)
         self.assertFalse(board["live"]["decisions"]["ok"])
         self.assertFalse(board["live"]["plan"]["ok"])
+        self.assertFalse(board["live"]["status"]["ok"])
+        self.assertFalse(board["live"]["ideas"]["ok"])
+        self.assertTrue(bb._NOTION_ID.match(APP._p()["notion"].get("ideasDbId") or ""), "profile names the idea bank")
+        self.assertEqual(board["live"]["generated_at"], board["generated_at"])
         profile = APP._p()["notion"]
         self.assertTrue(bb._NOTION_ID.match(profile.get("statusPageId") or ""), "profile names the 일 현황표 page")
         self.assertTrue(bb._NOTION_ID.match(profile.get("planPageId") or ""), "profile names the plan page")
@@ -304,6 +378,91 @@ class Services(unittest.TestCase):
         apps = board["load"].get("live_apps") or []
         self.assertEqual(len(board["live"]["services"]),
                          len({a["url"] for a in apps if str(a.get("url", "")).startswith("https://")}))
+
+
+class Directory(unittest.TestCase):
+    CAT = "https://hub.example/apps.json"
+
+    def cat_opener(self, body, extra=None):
+        pages = dict(extra or {})
+        pages[self.CAT] = (200, body)
+        return svc_opener(pages)
+
+    def test_catalog_shapes_and_relative_urls(self):
+        for body in (
+            [{"no": 1, "name": "Orbit Merge", "group": "게임", "url": "./Monomint.Web-Arcade/apps/01-orbit-merge/", "guide": "guide/orbit.html", "version": "1.10.2"}],
+            {"apps": [{"title": {"ko": "Orbit Merge", "en": "Orbit"}, "category": "game", "href": "https://hub.example/Monomint.Web-Arcade/apps/01-orbit-merge/"}]},
+            {"meta": {"n": 1}, "list": [{"label": "Orbit Merge", "type": "게임", "link": "/Monomint.Web-Arcade/apps/01-orbit-merge/"}]},
+        ):
+            out = bb.read_catalog(self.CAT, self.cat_opener(json.dumps(body)))
+            self.assertTrue(out["ok"], body)
+            self.assertEqual(out["rows"][0]["name"], "Orbit Merge")
+            self.assertEqual(out["rows"][0]["url"], "https://hub.example/Monomint.Web-Arcade/apps/01-orbit-merge/")
+        out = bb.read_catalog(self.CAT, self.cat_opener(json.dumps([{"name": "Orbit Merge", "url": "x/", "guide": "g.html", "version": "1.10.2"}])))
+        self.assertEqual((out["rows"][0]["guide"], out["rows"][0]["version"]), ("https://hub.example/g.html", "1.10.2"))
+        bad = [{"name": "js", "url": "javascript:alert(1)"}, {"name": "", "url": "https://hub.example/a/"}, "x"]
+        self.assertFalse(bb.read_catalog(self.CAT, self.cat_opener(json.dumps(bad)))["ok"])
+        self.assertFalse(bb.read_catalog(self.CAT, self.cat_opener("not json"))["ok"])
+        self.assertFalse(bb.read_catalog(self.CAT, svc_opener({}))["ok"])
+        self.assertIn("주소", bb.read_catalog("", svc_opener({}))["why"])
+
+    def test_services_db(self):
+        def page(name, url, state, model, owner):
+            return {"object": "page", "id": "437e8ab3-314b-818f-8920-e6a57ccaa795", "properties": {
+                "서비스": {"type": "title", "title": [{"plain_text": name}]}, "URL": {"type": "url", "url": url},
+                "상태": {"type": "select", "select": {"name": state}}, "수익모델": {"type": "select", "select": {"name": model}},
+                "담당": {"type": "select", "select": {"name": owner}}}}
+        rows = [page("시험지 메이커", "https://hub.example/Monomint.Services/apps/06-exam-maker/", "라이브", "유입", "소피1"),
+                page("계약서 독소조항 체커", None, "라이브", "유료팩", "소피1"), page("나쁜 주소", "javascript:x", "보류", "", "")]
+
+        def opener(req, timeout=None):
+            return FakeRes(json.dumps({"results": rows}).encode("utf-8"))
+        out = bb.read_services_db("437e8ab3-314b-81b6-87a0-e77d7493a550", TOKEN, opener)
+        self.assertTrue(out["ok"])
+        self.assertEqual([(r["name"], r["url"]) for r in out["rows"]],
+                         [("시험지 메이커", "https://hub.example/Monomint.Services/apps/06-exam-maker/"), ("계약서 독소조항 체커", ""), ("나쁜 주소", "")])
+        self.assertEqual(out["rows"][0]["owner"], "소피1")
+        self.assertIn("시크릿", bb.read_services_db("437e8ab3-314b-81b6-87a0-e77d7493a550", "", failing_opener)["why"])
+
+    def test_merge_by_address_type_repo_and_health(self):
+        cat = {"ok": True, "rows": [{"name": "Orbit Merge", "type": "게임", "url": "https://monomint-lab.github.io/Monomint.Web-Arcade/apps/01-orbit-merge/",
+                                     "guide": "", "version": "1.10.2"},
+                                    {"name": "루트 허브", "type": "", "url": "https://monomint-lab.github.io/", "guide": "", "version": ""}]}
+        db = {"ok": True, "rows": [{"name": "Orbit Merge", "url": "https://monomint-lab.github.io/Monomint.Web-Arcade/apps/01-orbit-merge/index.html",
+                                    "state": "라이브", "model": "유입", "owner": "소피3"},
+                                   {"name": "계약서 독소조항 체커", "url": "", "state": "라이브", "model": "유료팩", "owner": "소피1"},
+                                   {"name": "티스토리 블로그", "url": "https://kkarpe-diem.tistory.com", "state": "진행 중", "model": "애드센스", "owner": "쪼꼬"}]}
+        apps = [{"name": "시험지 메이커", "group": "도구", "url": "https://monomint-lab.github.io/Monomint.Services/apps/06-exam-maker/"}]
+        checks = {"https://monomint-lab.github.io/Monomint.Web-Arcade/apps/01-orbit-merge/": {"ok": True, "status": 200, "ms": 120}}
+        d = bb.build_directory(cat, db, apps, checks)
+        self.assertTrue(d["ok"])
+        names = [r["name"] for r in d["rows"]]
+        self.assertEqual(names, ["Orbit Merge", "루트 허브", "계약서 독소조항 체커", "티스토리 블로그", "시험지 메이커"], "one row per address")
+        o = d["rows"][0]
+        self.assertEqual((o["type"], o["repo"], o["version"], o["owner"], o["src"]), ("게임", "Monomint.Web-Arcade", "1.10.2", "소피3", ["허브", "노션"]))
+        self.assertEqual(o["live"], {"ok": True, "status": 200, "ms": 120})
+        by = {r["name"]: r for r in d["rows"]}
+        self.assertEqual((by["루트 허브"]["type"], by["루트 허브"]["repo"]), ("허브", "루트 허브"))
+        self.assertEqual((by["티스토리 블로그"]["type"], by["티스토리 블로그"]["repo"]), ("블로그", "kkarpe-diem.tistory.com"))
+        self.assertEqual((by["시험지 메이커"]["type"], by["시험지 메이커"]["live"]), ("도구", None))
+        self.assertEqual(by["계약서 독소조항 체커"]["url"], "")
+        self.assertEqual(d["sources"]["catalog"]["n"], 2)
+        self.assertFalse(bb.build_directory({}, {}, [], {})["ok"])
+        self.assertEqual(bb.type_of("", "https://monomint-lab.github.io/Monomint.ClipBrief/"), "앱")
+
+    def test_build_puts_directory_in_live(self):
+        board = bb.build("", opener_for([]), app_mod=APP)
+        d = board["live"]["directory"]
+        self.assertFalse(d["sources"]["notion"]["ok"])
+        self.assertFalse(d["sources"]["catalog"]["ok"])
+        self.assertTrue(d["rows"], "profile liveApps still fill the directory when Notion and the hub list are unseen")
+        self.assertTrue(all(r["live"] is None for r in d["rows"]))
+        self.assertTrue(bb._HTTPS.match(str((APP._p().get("directory") or {}).get("catalogUrl") or "")), "profile names the hub list")
+        self.assertTrue(bb._NOTION_ID.match(APP._p()["notion"].get("servicesDbId") or ""), "profile names 서비스 현황")
+        board = bb.build("", opener_for([]), app_mod=APP, svc_opener=svc_opener({}))
+        d = board["live"]["directory"]
+        self.assertTrue(all(r["live"] is not None for r in d["rows"] if r["url"]), "every address is checked")
+        self.assertIn("checked_at", d)
 
 
 class GraphQLPartial(unittest.TestCase):
