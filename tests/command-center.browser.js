@@ -20,8 +20,8 @@ const { chromium } = require('playwright');
 const ROOT = path.join(__dirname, '..');
 const URL_PATH = '/command-center/';
 const WIDTHS = [320, 390, 640, 768, 1024, 1280, 1600];
-const PANES = ['agents', 'board', 'chat', 'settings'];
-const TAB = { agents: '#tb-agents', board: '#tb-board', chat: '#tb-chat', settings: '#tb-crew' };
+const PANES = ['agents', 'board', 'svc', 'settings'];
+const TAB = { agents: '#tb-agents', board: '#tb-board', svc: '#tb-svc', settings: '#tb-crew' };
 const TAP = 44;
 const SHOTS = process.env.CC_SHOTS || fs.mkdtempSync(path.join(os.tmpdir(), 'cc-shots-'));
 const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json' };
@@ -88,10 +88,15 @@ function fixture() {
       evidence: '노션 조회 실패 — 캐시로 표시', detected_at: NOW, detected_kst: '2026-12-13 09:02 KST', count: 1, new: false, prompt: '', notion: '' },
   ];
   const summary = { actionable: 2, p0: 1, p1: 1, p2: 0, degraded: 1, refresh_sec: 60 };
+  // v4.6 서비스 바로가기: 메인 단이 키보드 테스트에서도 길게 보이도록 20줄(1곳 안 열림)
+  const directory = { ok: true, why: '', checked_at: NOW, sources: { catalog: { ok: true, why: '', n: 20 }, notion: { ok: true, why: '', n: 12 } },
+    rows: Array.from({ length: 20 }, (_, i) => ({ name: '서비스 ' + (i + 1), type: i % 3 ? '도구' : '게임', repo: 'Monomint.Services',
+      url: 'https://monomint-lab.github.io/Monomint.Services/apps/' + String(i + 1).padStart(2, '0') + '/', version: '', guide: '', state: '라이브', model: '', owner: '',
+      src: ['허브'], live: { ok: i !== 4, status: i === 4 ? 404 : 200, ms: 100 } })) };
   return {
     // v3.3: the page draws itself from the deployed profile.json (repos, agents, links), like the server's initialData.
     boot: { profile: PROFILE, profile_filled: [], snapshot: { repos: [], notion: [], captured_at: '', source: 'none' } },
-    live: { ok: true, captured_at: NOW, source: 'gh', notion_source: 'live', warnings: [], repos, notion, totals: null, alerts, alerts_summary: summary, services, services_checked_at: NOW, usage, promo },
+    live: { ok: true, captured_at: NOW, source: 'gh', notion_source: 'live', warnings: [], repos, notion, totals: null, alerts, alerts_summary: summary, services, services_checked_at: NOW, usage, promo, directory },
     calm: { ok: true, captured_at: NOW, source: 'gh', notion_source: 'live', warnings: [], repos, notion, totals: null, alerts: [], alerts_summary: { actionable: 0, p0: 0, p1: 0, p2: 0, degraded: 0, refresh_sec: 60 }, services: calmServices, services_checked_at: NOW },
   };
 }
@@ -131,7 +136,7 @@ function audit(tap) {
   return out;
 }
 
-const READY = () => document.querySelectorAll('#agentList .agent').length > 0 && !document.querySelector('#boardList .sk, #talkList .sk');
+const READY = () => document.querySelectorAll('#agentList .agent').length > 0 && !document.querySelector('#boardList .sk');
 
 (async () => {
   const server = await serve();
@@ -194,21 +199,21 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
     const { context, page } = await open({ width: 1280 });
     const L = await page.evaluate(() => {
       const r = (s) => document.querySelector(s).getBoundingClientRect();
-      const a = r('#agentsPane'), k = r('#kpiPane'), b = r('#boardPane'), c = r('#chat'), d = r('#dash');
+      const a = r('#agentsPane'), k = r('#kpiPane'), b = r('#boardPane'), c = r('#svcPane'), d = r('#dash');
       const y = (s) => getComputedStyle(document.querySelector(s)).overflowY;
       return { a: [a.left, a.width], k: [k.left, k.width], b: [b.left, b.top, k.bottom], c: [c.left, c.width], dw: d.width,
         tabbar: getComputedStyle(document.querySelector('.tabbar')).display, page: document.scrollingElement.scrollHeight - window.innerHeight,
-        bottom: Math.max(a.bottom, b.bottom, c.bottom), vh: window.innerHeight, ys: [y('#agentsPane'), y('#boardPane'), y('#chat')],
+        bottom: Math.max(a.bottom, b.bottom, c.bottom), vh: window.innerHeight, ys: [y('#agentsPane'), y('#boardPane'), y('#svcPane')],
         kpiRow: [...document.querySelectorAll('.kpi')].map((x) => Math.round(x.getBoundingClientRect().top)) };
     });
     const pct = (w) => Math.round((w / L.dw) * 100);
-    check('1280: agents | KPI + board | chat side by side', L.a[0] < L.k[0] && L.k[0] < L.c[0] && Math.abs(L.b[0] - L.k[0]) < 2 && L.b[1] >= L.b[2] - 1, JSON.stringify(L));
+    check('1280: agents | KPI + board | 서비스 바로가기 side by side', L.a[0] < L.k[0] && L.k[0] < L.c[0] && Math.abs(L.b[0] - L.k[0]) < 2 && L.b[1] >= L.b[2] - 1, JSON.stringify(L));
     check('1280: pane widths about 22 / 45 / 33', Math.abs(pct(L.a[1]) - 21) <= 3 && Math.abs(pct(L.k[1]) - 44) <= 4 && Math.abs(pct(L.c[1]) - 32) <= 4, [pct(L.a[1]), pct(L.k[1]), pct(L.c[1])].join(' / '));
-    check('1280: the page does not scroll; agents, board and chat scroll on their own', L.page <= 1 && L.bottom <= L.vh + 1 && L.ys.every((v) => v === 'auto'), JSON.stringify(L));
+    check('1280: the page does not scroll; agents, board and services scroll on their own', L.page <= 1 && L.bottom <= L.vh + 1 && L.ys.every((v) => v === 'auto'), JSON.stringify(L));
     check('1280: no bottom tabs on desktop, KPI in one row of four', L.tabbar === 'none' && new Set(L.kpiRow).size === 1, JSON.stringify(L));
-    const sc = await page.evaluate(() => { const c = document.querySelector('#chat'); c.scrollTop = 300; return { chat: c.scrollTop, can: c.scrollHeight > c.clientHeight, page: window.scrollY }; });
-    check('1280: the chat pane scrolls without moving the page', (!sc.can || sc.chat > 0) && sc.page === 0, JSON.stringify(sc));
-    const C = await page.evaluate(() => ({ links: document.querySelectorAll('#screen-home a[href^="http"]').length, colors: getComputedStyle(document.documentElement).getPropertyValue('--mint').trim(),
+    const sc = await page.evaluate(() => { const c = document.querySelector('#svcPane'); c.scrollTop = 300; return { svc: c.scrollTop, can: c.scrollHeight > c.clientHeight, page: window.scrollY }; });
+    check('1280: the services pane scrolls without moving the page', (!sc.can || sc.svc > 0) && sc.page === 0, JSON.stringify(sc));
+    const C = await page.evaluate(() => ({ links: document.querySelectorAll('#screen-home a[href^="http"]:not(#svcList a)').length, colors: getComputedStyle(document.documentElement).getPropertyValue('--mint').trim(),
       bg: getComputedStyle(document.body).backgroundColor }));
     check('1280: no outside links on the dashboard, indigo accent, #FAFAFA background', C.links === 0 && /^#4f46e5$/i.test(C.colors) && C.bg === 'rgb(250, 250, 250)', JSON.stringify(C));
     await page.screenshot({ path: path.join(SHOTS, 'cc-1280-dashboard.png') });
@@ -223,7 +228,7 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
   {
     const { context, page } = await open({ width: 390, calm: true });
     const L = await page.evaluate(() => ({ app: document.querySelector('.app').getBoundingClientRect().width,
-      badge: document.querySelector('#alertBadge').hidden, warn: document.querySelector('#warn').className,
+      badge: !document.querySelector('#alertBadge'), warn: document.querySelector('#warn').className,
       svc: document.querySelector('#kpiSvcN').textContent, svcBad: document.querySelector('#kpiSvcBad').hidden }));
     check('390 no alerts: no badge, no banner', L.app <= 390 && L.badge && !/\bon\b/.test(L.warn), JSON.stringify(L));
     check('390 all services up: 12/12 style number and no red badge', /^(\d+)\/\1$/.test(L.svc) && L.svcBad, JSON.stringify(L));
@@ -259,42 +264,18 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
   }
   for (const width of [320, 390]) {
     const { context, page, errors } = await open({ width });
-    const M = await page.evaluate(() => ({ badge: document.querySelector('#alertBadge').hidden ? '' : document.querySelector('#alertBadge').textContent,
-      label: document.querySelector('#tb-crew').getAttribute('aria-label'), warn: document.querySelector('#warn').className, go: !!document.querySelector('#warn .wgo'),
+    const M = await page.evaluate(() => ({ badge: !document.querySelector('#alertBadge'), list: !document.querySelector('#alertList'),
+      warn: document.querySelector('#warn').className, go: !!document.querySelector('#warn .wgo'),
       urgent: !!document.querySelector('#boardList .trow[data-view^="alert:"]'),
       svcBad: !document.querySelector('#kpiSvcBad').hidden, svcTone: document.querySelector('#kpiSvc').getAttribute('data-tone'),
       sw: document.documentElement.scrollWidth <= document.documentElement.clientWidth }));
-    check(`${width}: ⚙ badge = number of items in the list, red banner with a button`, M.badge === '3' && /확인 필요 3건/.test(M.label) && /\bon\b/.test(M.warn) && /\bp0\b/.test(M.warn) && M.go, JSON.stringify(M));
+    check(`${width}: v4.6 no 확인 필요 list or tab badge in 설정; the red banner stays with a button`, M.badge && M.list && /\bon\b/.test(M.warn) && /\bp0\b/.test(M.warn) && M.go, JSON.stringify(M));
     check(`${width}: an urgent alert shows up in 내 확인 대기`, M.urgent, JSON.stringify(M));
     check(`${width}: a service that is down shows a red badge on 라이브 서비스`, M.svcBad && M.svcTone === 'bad', JSON.stringify(M));
     check(`${width}: alerts add no horizontal scroll`, M.sw);
     await page.click('#warn .wgo');
-    await page.waitForSelector('#screen-crew:not([hidden])');
-    const items = await page.$$eval('#alertList .al', (els) => els.map((e) => ({ id: e.getAttribute('data-id'), cls: e.className,
-      prompt: (e.querySelector('.al-p') || {}).textContent || '', btns: [...e.querySelectorAll('button')].map((b) => b.getAttribute('data-act')),
-      h: Math.min(...[...e.querySelectorAll('button, a')].map((b) => b.getBoundingClientRect().height)) })));
-    check(`${width}: banner button opens the list with 3 items in 긴급 → 확인 필요 → 연결 끊김 order`, items.length === 3 && /p0/.test(items[0].cls) && /p1/.test(items[1].cls) && /p2/.test(items[2].cls), JSON.stringify(items.map((i) => i.cls)));
-    const lv = await page.$$eval('#alertList .al .lv', (e) => e.map((x) => x.textContent));
-    check(`${width}: levels read 긴급 / 확인 필요 / 연결 끊김`, lv.join() === '긴급,확인 필요,연결 끊김', lv.join());
-    check(`${width}: prompt lines start with prompt: and carry repo, SHA and run link`, /^prompt: @햄찌 \[Monomint\.Services\] .*1a2b3c4.*actions\/runs\/12345678/.test(items[0].prompt), items[0].prompt);
-    check(`${width}: copy / notion / snooze / ignore buttons are ≥ 44px`, items[0].btns.join() === 'prompt,notion,snooze,ignore' && items[2].btns.join() === 'snooze,ignore' && items.every((i) => i.h >= 43.5), JSON.stringify(items.map((i) => [i.btns, i.h])));
-    await page.click('#alertList .al.p0 button[data-act="prompt"]');
-    await page.waitForFunction(() => /복사/.test(document.querySelector('#toast').textContent));
-    await page.click('#alertList .al.p0 button[data-act="snooze"]');
-    const S = await page.evaluate(() => ({ n: document.querySelectorAll('#alertList .al').length, badge: document.querySelector('#alertBadge').textContent,
-      warn: document.querySelector('#warn').className, store: JSON.parse(localStorage.getItem('monomint.command.alerts.v1') || '{}'),
-      restore: !document.querySelector('#alertRestore').hidden }));
-    check(`${width}: snooze hides the item for 24h in localStorage, badge drops, banner turns amber`,
-      S.n === 2 && S.badge === '2' && /\bp1\b/.test(S.warn) && S.store.snoozed && S.store.snoozed['ci_fail|services|main'] > Date.now() + 23 * 3600e3 && S.restore, JSON.stringify(S));
-    await page.click('#alertList .al.p1 button[data-act="ignore"]');
-    const I = await page.evaluate(() => ({ n: document.querySelectorAll('#alertList .al').length, badge: document.querySelector('#alertBadge').hidden ? '' : document.querySelector('#alertBadge').textContent,
-      store: JSON.parse(localStorage.getItem('monomint.command.alerts.v1') || '{}') }));
-    check(`${width}: ignore keeps the count it saw; the badge still matches the list`, I.n === 1 && I.badge === '1' && I.store.ignored['pr_conflict|global|claude/x#7'] === 3, JSON.stringify(I));
-    await page.evaluate(() => document.querySelector('#refreshBtn').click());
-    await page.waitForTimeout(300);
-    check(`${width}: hidden items stay hidden after a refresh`, (await page.$$eval('#alertList .al', (e) => e.length)) === 1);
-    await page.click('#alertRestore');
-    check(`${width}: restore brings hidden items back`, (await page.$$eval('#alertList .al', (e) => e.length)) === 3 && (await page.textContent('#alertBadge')) === '3');
+    const G = await page.evaluate(() => ({ pane: document.documentElement.dataset.pane, tab: document.querySelector('#bt-mine').getAttribute('aria-selected'), set: document.querySelector('#screen-crew').hidden }));
+    check(`${width}: the banner button opens 내 확인 대기, not settings`, G.pane === 'board' && G.tab === 'true' && G.set, JSON.stringify(G));
     check(`${width}: alerts flow has 0 console errors`, errors.length === 0, errors.join(' | '));
     await context.close();
   }
@@ -313,7 +294,6 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
     const { context, page } = await open({ width: 1280 });
     const seen = new Set(['refreshBtn']);
     let ring = true;
-    await page.click('.mchip[data-target="소피2"]');
     await page.focus('#refreshBtn');
     for (let i = 0; i < 180; i++) {
       await page.keyboard.press('Tab');
@@ -327,9 +307,9 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
       seen.add(f.id || f.cls.split(' ')[0]);
       if (/(^|\s)(mchip|agent|kpi|ctile|sig|cmd-state|btab|trow|btn-ghost)(\s|$)/.test(f.cls) && !f.outline) ring = false;
     }
-    const need = ['cmdState', 'ctile', 'sig', 'agent', 'kpiMine', 'bt-mine', 'trow', 'mchip', 'talkIn', 'copyBtn', 'refreshBtn'];
+    const need = ['cmdState', 'ctile', 'sig', 'agent', 'kpiMine', 'bt-mine', 'trow', 'svcQ', 'refreshBtn'];
     const miss = need.filter((k) => !seen.has(k));
-    check('keyboard reaches agents, KPI, board tabs, rows, chips, input and copy', miss.length === 0, 'missing ' + miss.join(', '));
+    check('keyboard reaches agents, KPI, board tabs, rows and service search', miss.length === 0, 'missing ' + miss.join(', '));
     check('keyboard focus ring is visible', ring);
     await context.close();
   }
@@ -337,11 +317,11 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
   // 5) on-screen keyboard: the focused field stays in view on a short phone viewport
   {
     const { context, page } = await open({ width: 390, height: 360 });
-    await show(page, 'chat');
+    await show(page, 'svc');
     await page.evaluate(() => window.scrollTo(0, 0));
-    await page.click('#talkIn');
+    await page.click('#svcQ');
     await page.waitForTimeout(450);
-    const box = await page.evaluate(() => { const r = document.querySelector('#talkIn').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, h: window.innerHeight }; });
+    const box = await page.evaluate(() => { const r = document.querySelector('#svcQ').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, h: window.innerHeight }; });
     check('focused input stays inside the visible area', box.top >= 0 && box.bottom <= box.h, JSON.stringify(box));
     await context.close();
   }
@@ -366,11 +346,11 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
     await page.reload({ waitUntil: 'load' });
     await page.waitForFunction(READY);
     const A = await page.evaluate(() => ({ repos: document.querySelectorAll('#setRepos .set-row').length, studio: !!document.querySelector('#setRepos .set-row[data-repo="studio"]'),
-      chip: !!document.querySelector('.mchip[data-target="제미"]'), member: !!document.querySelector('#teamGrid .member[data-id="gemini"]'),
+      member: !!document.querySelector('#teamGrid .member[data-id="gemini"]'),
       card: !!document.querySelector('#agentList .agent[data-agent="제미"]'),
       flow: !!document.querySelector('#flowList .flow[data-agent="gemini"]') }));
-    check(`${width}: a repo and an agent added in settings survive a reload and extend chips, agent cards, team and flow`,
-      A.repos === before + 1 && A.studio && A.chip && A.member && A.card && A.flow, JSON.stringify(A));
+    check(`${width}: a repo and an agent added in settings survive a reload and extend agent cards, team and flow`,
+      A.repos === before + 1 && A.studio && A.member && A.card && A.flow, JSON.stringify(A));
     await show(page, 'settings');
     await page.click('[data-set="repo-edit"][data-key="studio"]');
     const E = await page.evaluate(() => ({ open: document.querySelector('#repoForm').open, sum: document.querySelector('#repoFormSum').textContent, name: document.querySelector('#nrName').value }));
@@ -408,13 +388,13 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
     await page.waitForSelector('#setPreview:not([hidden])');
     check(`${width}: import shows a preview first`, /Acme/.test(await page.textContent('#setPvText')));
     await page.click('#setPvApply');
-    const C = await page.evaluate(() => ({ title: document.title, mark: document.querySelector('#brandMark').textContent, repos: [...document.querySelectorAll('#setRepos .set-row b')].map((h) => h.textContent), chips: [...document.querySelectorAll('.mchip')].map((c) => c.getAttribute('data-target')),
+    const C = await page.evaluate(() => ({ title: document.title, mark: document.querySelector('#brandMark').textContent, repos: [...document.querySelectorAll('#setRepos .set-row b')].map((h) => h.textContent), 
       cards: [...document.querySelectorAll('#agentList .agent')].map((c) => c.getAttribute('data-agent')),
       team: document.querySelector('#teamCount').textContent, info: document.querySelector('#infoNote').textContent,
       // regions drawn from the profile (live GitHub/Notion data in this fixture is MonoMint's, so it is left out)
-      body: ['header.bar', '#agentList', '#mentions', '#talkSend', '#setRepos', '#teamGrid', '#flowList', '#flowNote', '#oneShot', '#notionLinks', '#webLinks', '#infoNote', '#setForm', '#mnTitle', '#smTitle']
+      body: ['header.bar', '#agentList', '#setRepos', '#teamGrid', '#flowList', '#flowNote', '#oneShot', '#notionLinks', '#webLinks', '#infoNote', '#setForm', '#mnTitle', '#smTitle']
         .map((s) => [...document.querySelectorAll(s)].map((e) => e.textContent + ' ' + [...e.querySelectorAll('a[href], input, select')].map((x) => x.getAttribute('href') || x.value).join(' ')).join(' ')).join(' ') }));
-    check(`${width}: Acme profile re-skins name, repos, team, chips and agent cards`, /Acme/.test(C.title) && C.mark === 'AC' && C.repos.join() === 'Web,API' && C.chips.join() === 'Ann,Bob' && C.cards.join() === 'Ann,Bob' && /2/.test(C.team) && /Ann/.test(C.info), JSON.stringify(Object.assign({}, C, { body: '' })));
+    check(`${width}: Acme profile re-skins name, repos, team and agent cards`, /Acme/.test(C.title) && C.mark === 'AC' && C.repos.join() === 'Web,API' && C.cards.join() === 'Ann,Bob' && /2/.test(C.team) && /Ann/.test(C.info), JSON.stringify(Object.assign({}, C, { body: '' })));
     check(`${width}: no MonoMint names leak into the Acme page`, !/MonoMint|Monomint|꼬망|소피|햄찌|Carpe/.test(C.body), (C.body.match(/.{0,30}(MonoMint|Monomint|꼬망|소피|햄찌|Carpe).{0,30}/) || [''])[0]);
     const Au = await page.evaluate(audit, TAP);
     check(`${width}: settings and Acme page keep tap targets ≥ 44px and no horizontal scroll`, Au.small.length === 0 && Au.overflow.length === 0 && Au.scrollWidth <= Au.vw, Au.small.concat(Au.overflow).slice(0, 6).join(' | '));
@@ -435,13 +415,13 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
       rows: document.querySelectorAll('#boardList .trow').length, pills: [...document.querySelectorAll('#boardList .trow .st')].map((s) => s.textContent),
       titles: [...document.querySelectorAll('#boardList .tt')].map((x) => x.textContent),
       cards: [...document.querySelectorAll('#agentList .agent')].map((a) => a.dataset.agent + ':' + a.querySelector('.st').textContent),
-      feed: document.querySelectorAll('#talkList > li.tb-msg, #talkList > li').length, sk: document.querySelectorAll('.sk').length,
+      sk: document.querySelectorAll('.sk').length,
       stuck: /불러오는/.test(document.querySelector('#screen-home').textContent) }));
     check(`${width}: 내 확인 대기 counts the owner's decisions, [확인] lines included`, H.mine >= 4 && H.tab === 'true' && H.rows === Math.min(20, H.mine) && H.pills.every((p) => p === '확인필요'), JSON.stringify(H));
     check(`${width}: ①② in one decision line become two plain rows, no raw tags`, H.titles.some((t) => /요금제를 3단 구성으로 갈지$/.test(t)) && H.titles.some((t) => /무료 체험을 7일로 할지$/.test(t)) &&
       !H.titles.some((t) => /^\[|→/.test(t)), JSON.stringify(H.titles));
     check(`${width}: one card per agent with a plain status badge`, H.cards.length === PROFILE.profile.agents.length && H.cards.every((c) => /:(작업중|대기중|확인필요)$/.test(c)) && H.cards.includes('쪼꼬:확인필요'), JSON.stringify(H.cards));
-    check(`${width}: feed is filled right away, no skeleton or loading text left`, H.feed >= 10 && H.sk === 0 && !H.stuck, JSON.stringify(H));
+    check(`${width}: no skeleton or loading text left`, H.sk === 0 && !H.stuck, JSON.stringify(H));
     // KPI → 보드 탭
     await page.click('#kpiDoing');
     const K = await page.evaluate(() => ({ tab: document.querySelector('#bt-doing').getAttribute('aria-selected'), pane: document.documentElement.dataset.pane,
@@ -489,20 +469,9 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
     await row.click();
     await page.waitForSelector('#viewer:not([hidden])');
     await page.click('#vwOk');
-    const R = await page.evaluate(() => ({ hidden: document.querySelector('#viewer').hidden, val: document.querySelector('#talkIn').value, pane: document.documentElement.dataset.pane }));
-    check(`${width}: 승인 closes the drawer and puts 「@담당 승인합니다 — 할 일」 into the chat box`, R.hidden && /^@소피2 승인합니다 — 도메인 연결 결정/.test(R.val) && (!narrow || R.pane === 'chat'), JSON.stringify(R));
-    // 통합 채팅: 칩 → 보내기 링크(대표 지시), 한 줄 쓰면 넘기기 문장으로 바뀐다
-    if (narrow) await show(page, 'chat');
-    await page.fill('#talkIn', '');
-    await page.click('.mchip[data-target="소피2"]');
-    const S1 = await page.evaluate(() => { const a = document.querySelector('#talkSend'); return { shown: !a.hidden, href: a.getAttribute('href'), kind: a.dataset.kind, go: document.querySelector('#talkGo').hidden, val: document.querySelector('#talkIn').value }; });
-    check(`${width}: a chip puts @소피2 in the box and shows its send link`, S1.shown && S1.kind === 'preset' && /^prompt:@소피2 /.test(S1.href) && S1.go && S1.val === '@소피2 ', JSON.stringify(S1));
-    await page.type('#talkIn', '모바일 화면 다시 봐줘');
-    const S2 = await page.evaluate(() => { const a = document.querySelector('#talkSend'); return { kind: a.dataset.kind, label: a.textContent, copy: document.querySelector('#copyBtn').disabled }; });
-    check(`${width}: typing a line turns it into a hand-off and enables 복사`, S2.kind === 'handoff' && /@소피2에게 보내기/.test(S2.label) && !S2.copy, JSON.stringify(S2));
-    await page.fill('#talkIn', '/btw 오늘 점심 뒤 다시 보기');
-    await page.click('#talkGo');
-    check(`${width}: /btw keeps a side note in this browser`, /옆길 메모/.test(await page.textContent('#talkMsg')) && (await page.evaluate(() => (localStorage.getItem('monomint.command.btw.v1') || '').includes('점심'))));
+    await page.waitForFunction(() => /승인 지시를 복사했어요|복사가 막혔어요/.test(document.querySelector('#toast').textContent));
+    const R = await page.evaluate(() => ({ hidden: document.querySelector('#viewer').hidden, toast: document.querySelector('#toast').textContent, chat: !!document.querySelector('#talkIn') }));
+    check(`${width}: 승인 closes the drawer and copies the order (no chat box any more)`, R.hidden && !R.chat, JSON.stringify(R));
     const Ah = await page.evaluate(audit, TAP);
     check(`${width}: dashboard keeps tap targets ≥ 44px and no horizontal scroll`, Ah.small.length === 0 && Ah.overflow.length === 0 && Ah.scrollWidth <= Ah.vw, Ah.small.concat(Ah.overflow).slice(0, 6).join(' | '));
     check(`${width}: dashboard flow has 0 console errors`, errors.length === 0, errors.join(' | '));
@@ -524,16 +493,16 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     };
     const T = await page.evaluate(() => [...document.querySelectorAll('.tb')].map((b) => { const r = b.getBoundingClientRect(); return { t: b.querySelector('.tl').textContent, top: Math.round(r.top), h: r.height, w: r.width }; }));
-    check('390×844: four bottom tabs 현황 / 할 일 / 채팅 / 설정, each ≥ 44px', T.map((t) => t.t).join() === '현황,할 일,채팅,설정' && T.every((t) => t.h >= 44 && t.w >= 44 && t.top > 844 - 120), JSON.stringify(T));
+    check('390×844: four bottom tabs 현황 / 할 일 / 서비스 / 설정, each ≥ 44px', T.map((t) => t.t).join() === '현황,할 일,서비스,설정' && T.every((t) => t.h >= 44 && t.w >= 44 && t.top > 844 - 120), JSON.stringify(T));
     const K = await page.evaluate(() => [...document.querySelectorAll('.kpi')].map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width)]; }));
     check('390×844: KPI cards in a 2×2 grid on 현황', K.length === 4 && new Set(K.map((p) => p[0])).size === 2 && new Set(K.map((p) => p[1])).size === 2 && K.every((p) => p[2] >= 140), JSON.stringify(K));
-    for (const pane of ['agents', 'board', 'chat']) {
+    for (const pane of ['agents', 'board', 'svc']) {
       await show(page, pane);
-      const vis = await page.evaluate(() => ['.p-agents', '.p-kpi', '.p-board', '.p-chat'].map((s) => getComputedStyle(document.querySelector(s)).display !== 'none'));
-      const want = { agents: [true, true, false, false], board: [false, false, true, false], chat: [false, false, false, true] }[pane];
+      const vis = await page.evaluate(() => ['.p-agents', '.p-kpi', '.p-board', '.p-svc'].map((s) => getComputedStyle(document.querySelector(s)).display !== 'none'));
+      const want = { agents: [true, true, false, false], board: [false, false, true, false], svc: [false, false, false, true] }[pane];
       check(`390×844 ${pane}: only that pane is on screen`, vis.join() === want.join(), JSON.stringify(vis));
     }
-    for (const screen of ['agents', 'board', 'chat']) {
+    for (const screen of ['agents', 'board', 'svc']) {
       await show(page, screen);
       await page.evaluate(() => window.scrollTo(0, 0));
       const pre = await page.evaluate(() => { const b = getComputedStyle(document.body), h = getComputedStyle(document.documentElement);
@@ -564,11 +533,11 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
     check('390×844 settings: full screen above the bottom tabs, scrolls inside itself', SET.y === 'auto' && SET.bottom <= SET.tabTop + 1 && SET.html === 'visible', JSON.stringify(SET));
     await page.screenshot({ path: path.join(SHOTS, 'cc-390x844-settings.png') });
     // 주소창이 접히고 펴질 때(visualViewport resize) 입력칸으로 되돌아가던 문제
-    await show(page, 'chat');
-    await page.focus('#talkIn');
+    await show(page, 'svc');
+    await page.focus('#svcQ');
     await page.waitForTimeout(450);
     const R = await page.evaluate(async () => {
-      const el = document.querySelector('#talkIn');
+      const el = document.querySelector('#svcQ');
       const off = () => { const r = el.getBoundingClientRect(); return r.bottom < 0 || r.top > window.innerHeight; };
       window.scrollTo(0, 0);
       if (!off()) window.scrollTo(0, document.scrollingElement.scrollHeight);
@@ -579,7 +548,7 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
       await new Promise((r) => setTimeout(r, 350));
       return { y0, away, y1: window.scrollY, focused: document.activeElement && document.activeElement.id };
     });
-    check('390×844: a URL-bar resize does not yank the page back to the focused field', R.away && R.y1 === R.y0 && R.focused === 'talkIn', JSON.stringify(R));
+    check('390×844: a URL-bar resize does not yank the page back to the focused field', R.away && R.y1 === R.y0 && R.focused === 'svcQ', JSON.stringify(R));
     await page.evaluate(() => document.activeElement && document.activeElement.blur());
     // 서랍이 열린 상태에서도 페이지 스크롤은 살아 있어야 한다(모달 잠금 없음)
     await show(page, 'board');
@@ -671,6 +640,7 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
       { order: '1', what: 'Services PR 35 약관 머지 결정', why: '약관 빈칸을 채워야 머지할 수 있어요' },
       { order: '2', what: 'ReviewReply PR 10 머지 결정', why: '법령 반영 검토 PASS' },
       { order: '3', what: '앱인토스 광고 사업자·정산 등록 결정', why: '자연 유입 조건 미확인' }] },
+    decided: { ok: true, why: '', rows: [{ title: 'ReviewReply PR 10 머지 결정', kind: 'ok', at: '2026-12-19T16:41:00.000Z', done: false }] },
     plan: { ok: true, why: '', rows: [], at: NOW, parts: [
       ['1. 앱인토스', '1호 승인·출시 미룸, 2~13호 패키지 준비', '출시 시점, 광고·정산 등록'],
       ['2. 해외 포털', '계획서 완료, 가입·제출 전', 'Poki 독점 후보, 시작 시점'],
@@ -695,7 +665,7 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
         stages: [...document.querySelectorAll('#partList .st')].map((s) => s.textContent).join(','),
         sched: [...document.querySelectorAll('#schedList .sched-l li')].map((li) => li.textContent), daily: (document.querySelector('#schedList summary') || {}).textContent,
         small: [...document.querySelectorAll('#partList .part, #decideList .trow, #schedList summary')].filter((e) => e.getBoundingClientRect().height < 44).length,
-        over: document.documentElement.scrollWidth - window.innerWidth, links: document.querySelectorAll('#screen-home a[href^="http"]').length,
+        over: document.documentElement.scrollWidth - window.innerWidth, links: document.querySelectorAll('#screen-home a[href^="http"]:not(#svcList a)').length,
         decTop: (r('#decideList') || {}).top, partsBottom: (r('#partList') || {}).bottom, kpisTop: (r('.kpis') || {}).top, vh: window.innerHeight };
     });
     check(`${width}: 결정할 일 = 일 현황표 3건 on the list, the KPI and the 관리 한눈에 tile`, Q.kpi === '3' && Q.label === '결정할 일' && Q.rows === 3 && /^현황표 3건/.test(Q.dc) && Q.gate === '3', JSON.stringify(Q));
@@ -712,6 +682,16 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
       copy: document.querySelector('#vwCopy').hidden, body: document.querySelector('#vwBody').textContent }));
     check(`${width}: a part card opens a read-only drawer (no 승인 / 보류)`, V.open && V.ok && V.hold && !V.copy && /노션 원본에서/.test(V.body), JSON.stringify(V));
     await page.keyboard.press('Escape');
+    // v4.6 결정 반영: 결정할 일 서랍에 승인·보류, 결정함에 있는 줄은 「승인함」
+    const D = await page.evaluate(() => [...document.querySelectorAll('#decideList .trow')].map((b) => b.querySelector('.st').textContent + '|' + ((b.querySelector('.tm') || {}).textContent || '')));
+    check(`${width}: a decision already in the 결정함 reads 승인함 with its time`, /^승인함\|승인함 \d\d\/\d\d \d\d:\d\d/.test(D[1]) && /^1순위/.test(D[0]), JSON.stringify(D));
+    await page.click('#decideList .trow');
+    const DV = await page.evaluate(() => ({ ok: document.querySelector('#vwOk').hidden, hold: document.querySelector('#vwHold').hidden, title: document.querySelector('#vwTitle').textContent }));
+    check(`${width}: a decision row opens a drawer with 승인 / 보류`, !DV.ok && !DV.hold && /약관 머지 결정/.test(DV.title), JSON.stringify(DV));
+    await page.click('#vwHold');
+    await page.waitForFunction(() => /보류 지시를 복사했어요|복사가 막혔어요/.test(document.querySelector('#toast').textContent));
+    const DT = await page.evaluate(() => ({ toast: document.querySelector('#toast').textContent, closed: document.querySelector('#viewer').hidden }));
+    check(`${width}: with the server off, 보류 copies the order and says the server will make it instant`, DT.closed && (/서버가 켜지면/.test(DT.toast) || /복사가 막혔어요/.test(DT.toast)), JSON.stringify(DT));
     await page.click('#kpiMine');
     const K = await page.evaluate(() => ({ focus: document.activeElement && document.activeElement.id, tab: document.querySelector('#bt-mine').getAttribute('aria-selected') }));
     check(`${width}: the 결정할 일 KPI jumps to the list`, K.focus === 'decideList', JSON.stringify(K));
@@ -792,7 +772,7 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
       await page.keyboard.press('Escape');
       if (width === 390 || width === 1280) {
         const I = await page.evaluate(() => ({ rows: [...document.querySelectorAll('#ideaList .trow .tt')].map((e) => e.textContent).join(','), count: document.querySelector('#idCount').textContent,
-          links: document.querySelectorAll('#screen-home a[href^="http"]').length, small: [...document.querySelectorAll('#ideaList .trow, #idRule')].filter((e) => e.getBoundingClientRect().height < 44).length }));
+          links: document.querySelectorAll('#screen-home a[href^="http"]:not(#svcList a)').length, small: [...document.querySelectorAll('#ideaList .trow, #idRule')].filter((e) => e.getBoundingClientRect().height < 44).length }));
         check(`${width}: 아이디어 뱅크 waits (후보·보류) by score, high first, unscored last, no outside link on the page`,
           I.rows === '허브 카드 문구 갱신,WebGPU 체커,학습만화 제작기,니치 15선' && /기다리는 4개 · 진행 1/.test(I.count) && I.links === 0 && I.small === 0, JSON.stringify(I));
         await page.click('#idRule');
@@ -806,8 +786,7 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
         await page.keyboard.press('Escape');
       }
       if (width === 390 || width === 1280) {
-        await page.click('#svcBtn');
-        await page.waitForSelector('#screen-svc:not([hidden])');
+        if (narrow) await show(page, 'svc');
         const S = await page.evaluate(() => { const r = (e) => e.getBoundingClientRect();
           return { names: [...document.querySelectorAll('#svcList .svc-n')].map((e) => e.textContent).join(','), count: document.querySelector('#svcCount').textContent,
             src: document.querySelector('#svcSrc').textContent, st: [...document.querySelectorAll('#svcList .svc-st')].map((e) => e.textContent).join(','),
@@ -815,7 +794,7 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
             small: [...document.querySelectorAll('#svcList a, #svcType .mchip, #svcState .mchip, #svcQ, #svcClose')].filter((e) => r(e).height < 44).length,
             over: document.documentElement.scrollWidth - window.innerWidth, wide: [...document.querySelectorAll('#svcList .svc-row')].filter((e) => e.scrollWidth > e.clientWidth + 1).length,
             focus: document.activeElement && document.activeElement.id }; });
-        check(`${width}: 서비스 찾기 lists every service, games first, with live state`, S.names === '닷지 러시,Orbit Merge,계약서 독소조항 체커,시험지 메이커' && /모두 4개/.test(S.count) && /허브 목록 3개/.test(S.src) && /노션 서비스 현황 3줄/.test(S.src) && /안 열림\(404\)/.test(S.st) && /주소 없음/.test(S.st) && S.focus === 'svcQ', JSON.stringify(S));
+        check(`${width}: 서비스 바로가기 lists every service, broken first, then games, with live state`, S.names === '시험지 메이커,닷지 러시,Orbit Merge,계약서 독소조항 체커' && /모두 4개/.test(S.count) && /허브 목록 3개/.test(S.src) && /노션 서비스 현황 3줄/.test(S.src) && /안 열림\(404\)/.test(S.st) && /주소 없음/.test(S.st), JSON.stringify(S));
         check(`${width}: 서비스 찾기 opens services in a new tab only (https, noopener), no overflow, 44px targets`,
           /^https:\/\/monomint-lab\.github\.io\//.test(S.links) && !/undefined|null\|/.test(S.links) && S.links.split(' ; ').every((x) => /\|_blank\|noopener noreferrer$/.test(x)) && S.over <= 0 && S.wide === 0 && S.small === 0, JSON.stringify(S));
         await page.fill('#svcQ', 'web-arcade');
@@ -826,10 +805,9 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
         await page.click('#svcType .mchip:has-text("전체")');
         await page.click('#svcState .mchip:has-text("안 열림")');
         const Q3 = await page.evaluate(() => [...document.querySelectorAll('#svcList .svc-n')].map((e) => e.textContent).join(','));
-        check(`${width}: 서비스 찾기 search, type and state filters`, Q1 === '닷지 러시,Orbit Merge' && Q2 === '계약서 독소조항 체커,시험지 메이커' && Q3 === '시험지 메이커', [Q1, Q2, Q3].join(' / '));
+        check(`${width}: 서비스 찾기 search, type and state filters`, Q1 === '닷지 러시,Orbit Merge' && Q2 === '시험지 메이커,계약서 독소조항 체커' && Q3 === '시험지 메이커', [Q1, Q2, Q3].join(' / '));
         if (width === 390) await page.screenshot({ path: path.join(SHOTS, 'cc-390-services.png') });
-        await page.keyboard.press('Escape');
-        check(`${width}: Escape closes 서비스 찾기 and returns focus`, await page.evaluate(() => document.querySelector('#screen-svc').hidden && document.activeElement && document.activeElement.id === 'svcBtn'));
+        if (narrow) await show(page, 'agents');
       }
       check(`${width}: 관리 한눈에 has 0 console errors`, errors.length === 0, errors.join(' | '));
       if (width === 390 || width === 1280) {

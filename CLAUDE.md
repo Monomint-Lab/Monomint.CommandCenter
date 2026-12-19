@@ -26,7 +26,7 @@ node tests/command-center.browser.js
 
 ## 현황판(board.json)이 멈췄을 때
 
-Pages의 `board.json`은 `.github/workflows/pages.yml`(「Pages (board.json)」)이 `main` 푸시 · 매시 7·37분 · 수동 실행 때 새로 만듭니다. 읽기 전용이라 아래 순서로 원인을 찾고 다시 돌리면 됩니다.
+Pages의 `board.json`은 `.github/workflows/pages.yml`(「Pages (board.json)」)이 `main` 푸시 · 10분마다(2·12·22·32·42·52분) · 수동 실행(수박이가 점검 뒤 부름) 때 새로 만듭니다. 읽기 전용이라 아래 순서로 원인을 찾고 다시 돌리면 됩니다.
 
 1. **멈췄는지 확인**: 배포된 `board.json`의 `generated_at`(한국 시각)이 1시간보다 오래됐으면 멈춘 것입니다. 화면은 60초마다 `board.json`을 다시 읽으니 화면 새로고침만으로는 살아나지 않습니다.
 2. **최근 실행 보기**: Actions 탭의 「Pages (board.json)」 실행 목록. 터미널에서는

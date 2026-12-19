@@ -582,17 +582,10 @@
   .tmore{margin-top:8px;width:100%}
 
   /* 통합 채팅 · 피드 */
-  .p-chat .mentions{padding:0 0 8px;gap:6px}
   .mchip{min-height:44px;padding:0 12px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:12px;font-weight:600;transition:background .12s ease}
   .mchip:hover{background:#F4F4F5}
   .mchip[aria-pressed="true"]{background:var(--mint-soft);border-color:var(--mint);color:var(--mint-ink)}
-  .p-chat .talk-in{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:0}
-  .p-chat .line{margin-top:0;min-height:44px;border-radius:10px;background:var(--card);font-size:16px}
-  .p-chat .chat-btns{display:flex;gap:8px}
-  .p-chat .chat-btns > *{flex:1 1 auto}
-  .p-chat .om{margin:8px 0 0;font-size:12px;color:var(--dim)}
   .feed-h{margin:24px 0 12px;font-size:13px;font-weight:600;color:var(--dim)}
-  .p-chat .talk-list{margin:0;gap:8px}
   .tb-msg{gap:4px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);box-shadow:var(--shadow)}
   .tb-msg .tb-meta{font-size:12px}
   .tb-msg .tb-text{font-size:13px;line-height:1.5}
@@ -621,6 +614,8 @@
   .set-top .icon-btn{margin-left:auto}
   .set-top .cnt{font-size:12px;color:var(--dim)}
   .svc-q{margin-top:4px}
+  .svc-src{margin:0 0 8px}
+  .svc-warn{margin:0;padding:10px 14px;border-radius:12px;border:2px solid var(--red);background:var(--card);color:var(--ink);font-size:14px;font-weight:600}
   .svc-f{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
   .svc-list{display:grid;gap:8px;margin-top:12px;min-width:0}
   .svc-row{display:grid;gap:4px;min-width:0;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card)}
@@ -647,10 +642,10 @@
     .settings{bottom:calc(65px + env(safe-area-inset-bottom));padding:0;background:var(--bg)}
     .set-panel{min-height:100%;border:0;border-radius:0}
     .p-kpi{order:-1}
-    html[data-pane="agents"] .p-board,html[data-pane="agents"] .p-chat{display:none}
-    html[data-pane="board"] .p-agents,html[data-pane="board"] .p-kpi,html[data-pane="board"] .p-chat{display:none}
-    html[data-pane="chat"] .p-agents,html[data-pane="chat"] .p-kpi,html[data-pane="chat"] .p-board{display:none}
-    html[data-pane="board"] .p-cmd,html[data-pane="chat"] .p-cmd{display:none}
+    html[data-pane="agents"] .p-board,html[data-pane="agents"] .p-svc{display:none}
+    html[data-pane="board"] .p-agents,html[data-pane="board"] .p-kpi,html[data-pane="board"] .p-svc{display:none}
+    html[data-pane="svc"] .p-agents,html[data-pane="svc"] .p-kpi,html[data-pane="svc"] .p-board{display:none}
+    html[data-pane="board"] .p-cmd,html[data-pane="svc"] .p-cmd{display:none}
     .p-cmd{order:-2}
     .p-agents > .ph:first-child{margin-top:12px}
   }
@@ -664,7 +659,7 @@
     main{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
     #screen-home{flex:1 1 auto;min-height:0;padding:0 0 16px}
     .dash{height:100%;grid-template-columns:minmax(0,22fr) minmax(0,45fr) minmax(0,33fr);grid-template-rows:auto auto minmax(0,1fr);
-      grid-template-areas:"cmd cmd cmd" "ag kpi chat" "ag board chat";align-items:stretch}
+      grid-template-areas:"cmd cmd cmd" "ag kpi svc" "ag board svc";align-items:stretch}
     .p-cmd{grid-area:cmd;max-height:32vh;overflow-y:auto;overscroll-behavior:contain;padding:2px 4px 4px 2px}
     .p-cmd .ph{margin:8px 0 6px}
     .p-cmd > .ph:first-child{margin-top:2px}
@@ -677,11 +672,11 @@
     .p-agents{grid-area:ag}
     .p-kpi{grid-area:kpi}
     .p-board{grid-area:board}
-    .p-chat{grid-area:chat}
-    .p-agents,.p-board,.p-chat{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:2px 4px 8px 2px}
+    .p-svc{grid-area:svc}
+    .p-agents,.p-board,.p-svc{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:2px 4px 8px 2px}
     .p-kpi{padding:2px 4px 0 2px;max-height:24vh;overflow-y:auto;overscroll-behavior:contain}
     .p-board > .ph:first-child{margin-top:12px}
-    .p-chat{border-left:1px solid var(--line);padding-left:12px}
+    .p-svc{border-left:1px solid var(--line);padding-left:12px}
     .viewer{left:auto;right:0;top:0;bottom:0;width:min(440px,40vw);max-height:none;border-radius:0;border-width:0 0 0 1px}
     .toast{bottom:24px}
   }
@@ -694,6 +689,25 @@
     .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
     .ctiles{grid-template-columns:repeat(8,minmax(0,1fr))}
   }
+
+  /* v4.6 다듬기 — 요즘 관리 화면의 공통 원칙(급한 것이 먼저 · 상태는 색 띠와 점 · 숫자는 크게, 설명은 작게 · 누를 수 있는 것은 살짝 떠 보이게).
+     색은 기존 팔레트(인디고 하나 + 상태색 셋)만 쓴다. 움직임은 '줄인 움직임' 설정에서 꺼진다. */
+  .ctile[data-tone="bad"]{box-shadow:inset 3px 0 0 var(--red),var(--shadow)}
+  .ctile[data-tone="warn"]{box-shadow:inset 3px 0 0 var(--amber),var(--shadow)}
+  .ctile[data-tone="ok"]{box-shadow:inset 3px 0 0 var(--green),var(--shadow)}
+  .ctile,.sig,.svc-row,.cmd-state{transition:background .12s ease,box-shadow .15s ease,transform .15s ease,border-color .15s ease}
+  @media (hover:hover){
+    .ctile:hover,.sig:hover,.cmd-state:hover{transform:translateY(-1px)}
+    .svc-row:hover{border-color:rgba(79,70,229,.35)}
+  }
+  .svc-n::before{content:"";display:inline-block;width:8px;height:8px;margin:0 8px 2px 0;border-radius:50%;background:#9CA3AF;vertical-align:middle}
+  .svc-row[data-s="ok"] .svc-n::before{background:var(--ok)}
+  .svc-row[data-s="bad"] .svc-n::before{background:var(--bad);box-shadow:0 0 0 3px var(--red-soft)}
+  .svc-a a{color:var(--mint-ink);border-color:rgba(79,70,229,.28);font-weight:600}
+  .svc-a a:hover{background:var(--mint-soft)}
+  .svc-f .mchip{font-size:13px}
+  .ph h2{display:flex;align-items:center;gap:8px}
+  .ph h2::before{content:"";flex:0 0 auto;width:4px;height:14px;border-radius:2px;background:var(--mint);opacity:.85}
 </style>
 </head>
 <body>
@@ -707,7 +721,6 @@
       <span class="mono" id="brandTag">Command Deck</span>
     </div>
     <button class="icon-btn" id="refreshBtn" type="button" aria-label="새로고침"><span id="refreshIcon">⟳</span></button>
-    <button class="icon-btn" id="svcBtn" type="button" aria-label="서비스 찾기" aria-haspopup="dialog" aria-controls="screen-svc">🔎</button>
     <button class="icon-btn" id="setBtn" type="button" aria-label="설정 열기" aria-haspopup="dialog" aria-controls="screen-crew">⚙</button>
   </header>
 
@@ -768,23 +781,13 @@
           <button class="btn-ghost tmore" id="boardMore" type="button" hidden>더 보기</button>
         </section>
 
-        <section class="pane p-chat talk" id="chat" aria-labelledby="chTitle">
-          <div class="ph"><h2 id="chTitle">통합 채팅</h2><span class="cnt" id="talkCnt"></span></div>
-          <div class="mentions" id="mentions" role="group" aria-label="@에이전트 넣기"></div>
-          <div class="talk-in">
-            <input class="line" id="talkIn" type="text" maxlength="600" autocomplete="off" placeholder="@이름 할 일 · /btw 메모 · /library 검색" aria-label="지시 입력">
-            <div class="chat-btns">
-              <a class="btn-primary send" id="talkSend" href="#" hidden>보내기</a>
-              <button class="btn-primary" type="button" id="talkGo">보내기</button>
-              <button class="btn-ghost" type="button" id="copyBtn" disabled>복사</button>
-            </div>
-          </div>
-          <div class="bf-chips" id="talkSug" hidden></div>
-          <p class="om" id="talkMsg" role="status" aria-live="polite"></p>
-          <div class="talk-lib" id="talkLib" hidden></div>
-          <div class="talk-btw" id="talkBtw" hidden></div>
-          <h3 class="feed-h">실시간 피드</h3>
-          <ol class="talk-list" id="talkList" aria-label="실시간 피드"><li class="sk"></li><li class="sk"></li><li class="sk"></li></ol>
+        <section class="pane p-svc" id="svcPane" aria-labelledby="svcTitle">
+          <div class="ph"><h2 id="svcTitle">서비스 바로가기</h2><span class="cnt" id="svcCount"></span></div>
+          <p class="note svc-src" id="svcSrc"></p>
+          <input class="line svc-q" id="svcQ" type="search" placeholder="이름·저장소·담당으로 찾기" aria-label="서비스 이름·저장소·담당으로 찾기" autocomplete="off" enterkeyhint="search">
+          <div class="svc-f" id="svcType" role="group" aria-label="종류로 거르기"></div>
+          <div class="svc-f" id="svcState" role="group" aria-label="상태로 거르기"></div>
+          <div class="svc-list" id="svcList" aria-live="polite"></div>
         </section>
 
       </div>
@@ -795,12 +798,20 @@
      <div class="set-panel">
       <div class="set-top"><h2 id="setTitle">설정</h2><button class="icon-btn" id="setClose" type="button" aria-label="설정 닫기">✕</button></div>
 
-      <div class="card" id="alertsCard" tabindex="-1">
-        <div class="card-h"><h2>확인 필요</h2><span class="chip mono" id="alertCnt">0</span></div>
-        <p class="note">읽기 전용 — 스스로 고치지 않습니다. <b>지시문 복사</b> 후 챗에 붙여 넣으면 담당이 처리합니다.</p>
-        <div id="alertList"><p class="empty-note skel">확인 필요 목록을 불러오는 중이에요</p></div>
-        <button class="btn-ghost al-more" id="alertRestore" type="button" hidden>숨긴 항목 다시 보기</button>
-      </div>
+
+      <section class="sec" id="decSec" aria-labelledby="decTitle">
+        <div class="sec-h"><h2 id="decTitle">결정 반영</h2><span class="cnt" id="decState">—</span></div>
+        <div class="card">
+          <p class="note" id="decHint">「결정할 일」에서 승인·보류를 누르면 노션 「✅ 대표님 결정함」에 바로 한 줄 들어가요. 작은 서버가 켜져 있고 이 기기에 결정 비밀번호가 있을 때만 그래요. 없으면 지시를 복사해요.</p>
+          <div class="ops-token">
+            <label for="decKey">결정 비밀번호 (이 기기에만 저장)</label>
+            <input id="decKey" type="password" autocomplete="off" spellcheck="false" aria-describedby="decHint">
+            <button class="btn-ghost" id="decSave" type="button">저장</button>
+            <button class="btn-ghost" id="decForget" type="button" hidden>지우기</button>
+          </div>
+          <p class="set-msg" id="decMsg" role="status" aria-live="polite"></p>
+        </div>
+      </section>
 
       <section class="sec" id="opsSec" aria-labelledby="opsTitle">
         <div class="sec-h"><h2 id="opsTitle">운영 스위치</h2><span class="cnt mono" id="opsCount">—</span></div>
@@ -902,7 +913,7 @@
             <span id="infoSrc">source —</span>
             <span id="infoSync">마지막 확인 —</span>
             <span>읽기 전용</span>
-            <span id="ccVersion">v4.5.0</span>
+            <span id="ccVersion">v4.6.0</span>
           </div>
           <p class="note" id="infoNote"></p>
         </div>
@@ -910,18 +921,6 @@
      </div>
     </section>
 
-    <!-- ══════════════ 3. 서비스 찾기(v4.5) — 허브 목록 + 노션 「서비스 현황」 + 점검 응답, 검색·종류·상태로 거르기 ══════════════ -->
-    <section class="settings svc-screen" id="screen-svc" role="dialog" aria-modal="true" aria-labelledby="svcTitle" hidden>
-     <div class="set-panel">
-      <div class="set-top"><h2 id="svcTitle">서비스 찾기</h2><span class="cnt" id="svcCount"></span>
-        <button class="icon-btn" id="svcClose" type="button" aria-label="서비스 찾기 닫기">✕</button></div>
-      <p class="note" id="svcSrc"></p>
-      <input class="line svc-q" id="svcQ" type="search" placeholder="이름·저장소·담당으로 찾기" aria-label="서비스 이름·저장소·담당으로 찾기" autocomplete="off" enterkeyhint="search">
-      <div class="svc-f" id="svcType" role="group" aria-label="종류로 거르기"></div>
-      <div class="svc-f" id="svcState" role="group" aria-label="상태로 거르기"></div>
-      <div class="svc-list" id="svcList" aria-live="polite"></div>
-     </div>
-    </section>
 
   </main>
 
@@ -939,11 +938,11 @@
   <button class="tb" id="tb-board" role="tab" aria-selected="false" data-pane="board" aria-controls="boardPane">
     <span class="ic" aria-hidden="true">☰</span><span class="tl">할 일</span><span class="tb-badge p1" id="mineBadge" aria-hidden="true" hidden>0</span>
   </button>
-  <button class="tb" id="tb-chat" role="tab" aria-selected="false" data-pane="chat" aria-controls="chat">
-    <span class="ic" aria-hidden="true">✎</span><span class="tl">채팅</span>
+  <button class="tb" id="tb-svc" role="tab" aria-selected="false" data-pane="svc" aria-controls="svcPane">
+    <span class="ic" aria-hidden="true">↗</span><span class="tl">서비스</span>
   </button>
   <button class="tb" id="tb-crew" role="tab" aria-selected="false" data-pane="settings" aria-controls="screen-crew">
-    <span class="ic" aria-hidden="true">⚙</span><span class="tl" id="tbCrewLabel">설정</span><span class="tb-badge" id="alertBadge" aria-hidden="true" hidden>0</span>
+    <span class="ic" aria-hidden="true">⚙</span><span class="tl" id="tbCrewLabel">설정</span>
   </button>
 </nav>
 
@@ -1275,7 +1274,7 @@
     var list = agents(), boss = controller();
     // 통합 채팅 — @에이전트 칩. 누르면 입력칸 맨 앞에 「@이름 」을 넣는다(대상 고르기 토글은 없다).
     var chips = clear($("#mentions"));
-    chatTargets().forEach(function (x) {
+    if (chips) chatTargets().forEach(function (x) {
       var b = node("button", "mchip");
       b.type = "button";
       b.setAttribute("data-target", x.name);
@@ -3146,7 +3145,8 @@
     dec.waits = cmdWaits(dec, live && live.status, Date.now(), tzOffsetMin(new Date()));
     renderPlan(dec);
     renderIdeas();
-    var sv = $("#screen-svc"); if (sv && !sv.hidden) renderDir();
+    renderDir();
+    renderDec();
     setKpi("kpiDoing", String(k.doing), k.doingItems ? "작업 " + k.doingItems + "건이 움직이는 중" : "지금 진행 중인 작업이 없어요", "");
     setKpi("kpiDone", String(k.done), k.done ? "완료 보고 " + k.reports + " · 머지 " + k.merged : "오늘 끝난 작업은 아직 없어요", "");
     setKpi("kpiSvc", !k.svcTotal ? "–" : k.svcUnknown === k.svcTotal ? "–/" + k.svcTotal : k.svcOk + "/" + k.svcTotal,
@@ -3342,8 +3342,9 @@
       var hay = [r.name, r.repo, r.type, r.owner, r.model, r.state].join(" ").toLowerCase();
       return words.every(function (w) { return hay.indexOf(w) >= 0; });
     }).sort(function (a, b) {
+      var ba = dirState(a) === "bad" ? 0 : 1, bb = dirState(b) === "bad" ? 0 : 1;
       var ta = DIR_TYPES.indexOf(a.type || "기타"), tb = DIR_TYPES.indexOf(b.type || "기타");
-      return ta - tb || String(a.name).localeCompare(String(b.name), "ko");
+      return ba - bb || ta - tb || String(a.name).localeCompare(String(b.name), "ko");
     });
     return { ok: true, why: "", rows: rows, total: all.length, types: types, counts: counts };
   }
@@ -3361,8 +3362,10 @@
     var src = d && d.sources, bits = [];
     if (src && src.catalog) bits.push(src.catalog.ok ? "허브 목록 " + src.catalog.n + "개" : "허브 목록 못 봄");
     if (src && src.notion) bits.push(src.notion.ok ? "노션 서비스 현황 " + src.notion.n + "줄" : "노션 서비스 현황 못 봄");
+    var sk = live && live.subak;
+    if (sk && sk.ok && sk.checked) bits.unshift("자동 점검 " + sk.checked + " 확인");
     var at = d && d.checked_at ? Date.parse(d.checked_at) : NaN;
-    txt($("#svcSrc"), bits.length ? bits.join(" · ") + (at > 0 ? " · 응답 확인 " + cmdAge(Date.now() - at) : "") + " · 30분마다 새로" : "");
+    txt($("#svcSrc"), bits.length ? bits.join(" · ") + (at > 0 ? " · 응답 확인 " + cmdAge(Date.now() - at) : "") + " · 10분마다 새로" : "");
     var tf = clear($("#svcType")), sf = clear($("#svcState"));
     function chip(holder, label, on, fn) {
       var b = el("button", "mchip", label); b.type = "button"; b.setAttribute("aria-pressed", on ? "true" : "false");
@@ -3379,6 +3382,8 @@
         chip(sf, p[1], dirSt === p[0], function () { dirSt = p[0]; renderDir(); });
       });
     }
+    var broken = sk && sk.ok && /^[1-9]/.test(String(sk.broken || "")) ? sk.broken : "";
+    if (broken) box.appendChild(el("p", "svc-warn", "자동 점검: 고장 " + broken));
     if (!v.ok) { box.appendChild(el("p", "empty-note", v.why)); return; }
     if (!v.rows.length) { box.appendChild(el("p", "empty-note", "맞는 서비스가 없어요")); return; }
     v.rows.forEach(function (r) {
@@ -3398,27 +3403,71 @@
       box.appendChild(row);
     });
   }
-  var svcFrom = null;
-  function openSvc(from) {
-    var s = $("#screen-svc"); if (!s) return;
-    svcFrom = from || null; s.hidden = false; renderDir();
-    var q = $("#svcQ"); if (q) q.focus({ preventScroll: true });
-  }
-  function closeSvc(refocus) {
-    var s = $("#screen-svc"); if (!s || s.hidden) return false;
-    s.hidden = true;
-    if (refocus && svcFrom && document.body.contains(svcFrom)) svcFrom.focus({ preventScroll: true });
-    return true;
-  }
   (function () {
-    var b = $("#svcBtn"); if (b) b.addEventListener("click", function () { openSvc(b); });
-    var c = $("#svcClose"); if (c) c.addEventListener("click", function () { closeSvc(true); });
-    var s = $("#screen-svc"); if (s) s.addEventListener("click", function (ev) { if (ev.target === s) closeSvc(true); });
     var q = $("#svcQ"); if (q) q.addEventListener("input", function () { dirQ = q.value; renderDir(); });
   })();
   // ②-0 결정할 일 · 파트 카드 · 향후 일정 — 노션 「일 현황표」 · 「파트별 현황·계획」의 거울(누르면 서랍에서 읽기만).
   var PLAN_SRC = "원본: 노션 「파트별 현황·계획」 · 결정·배정은 노션 원본에서 합니다";
   function planStamp(ms) { var iso = new Date(ms).toISOString(); return md(iso) + " " + hm(iso); }
+  /* decide:start — 결정 반영: 승인·보류 → 작은 서버(/api/decide) → 노션 「✅ 대표님 결정함」. 비밀번호는 이 기기 localStorage 에만 */
+  var DEC_KEY = "monomint.decide.v1", DEC_LOCAL = "monomint.decided.v1";
+  function decNorm(s) { return String(s == null ? "" : s).replace(/\s+/g, " ").trim().toLowerCase().slice(0, 200); }
+  function decKeyOk(k) { return typeof k === "string" && k.length >= 24 && k.length <= 200 && !/\s/.test(k); }
+  // 노션 결정함(live.decided.rows: { title, kind, at }) + 이 기기에서 방금 누른 것 → 같은 제목의 가장 최근 결정
+  function decidedPick(title, remote, local) {
+    var key = decNorm(title), hit = null;
+    (remote || []).concat(local || []).forEach(function (d) {
+      if (!d || decNorm(d.title) !== key || (d.kind !== "ok" && d.kind !== "hold")) return;
+      if (!hit || String(d.at || "") > String(hit.at || "")) hit = d;
+    });
+    return hit;
+  }
+  /* decide:end */
+  function decStore(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
+  function decLoad(k) { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } }
+  function decLocal() { try { var a = JSON.parse(decLoad(DEC_LOCAL) || "[]"); return Array.isArray(a) ? a.slice(-50) : []; } catch (e) { return []; } }
+  function decidedFor(title) {
+    var d = decidedPick(title, live && live.decided && live.decided.ok ? live.decided.rows : [], decLocal());
+    return d ? { kind: d.kind, at: d.at ? (/T/.test(d.at) ? md(d.at) + " " + hm(d.at) : d.at) : "" } : null;
+  }
+  var DEC_SAME = false;
+  function decReady() { return DEC_SAME || !!(API && decKeyOk(decLoad(DEC_KEY))); }
+  function decPost(kind, x) {
+    var key = decLoad(DEC_KEY), hd = { "Content-Type": "application/json" };
+    if (!DEC_SAME) hd.Authorization = "Bearer " + key;
+    toast("노션에 " + (kind === "ok" ? "승인" : "보류") + " 반영 중이에요");
+    fetch((DEC_SAME ? "" : API) + "api/decide", { method: "POST", headers: hd, credentials: "same-origin",
+      body: JSON.stringify({ kind: kind, title: x.what || x.title, from: x.from || x.state || "" }) })
+      .then(function (r) {
+        if (r.status === 401 && DEC_SAME) throw new Error("결정 로그인이 끝났어요 — 새로고침해서 다시 로그인해 주세요");
+        if (r.status === 401) { decStore(DEC_KEY, null); renderDec(); throw new Error("결정 비밀번호가 맞지 않아요 — 설정에서 다시 넣어 주세요"); }
+        if (!r.ok) throw new Error("노션에 못 넣었어요(" + r.status + ") — 지시를 복사할게요");
+        var a = decLocal(); a.push({ title: x.what || x.title, kind: kind, at: new Date().toISOString() });
+        decStore(DEC_LOCAL, JSON.stringify(a.slice(-50)));
+        toast((kind === "ok" ? "승인" : "보류") + "을 노션 결정함에 넣었어요 — 다음 배정 회차에 반영돼요");
+        renderHome();
+      })
+      .catch(function (e) {
+        var m = String(e && e.message || "");
+        if (/^노션|^결정/.test(m)) toast(m); else toast("서버에 닿지 않았어요 — 지시를 복사할게요");
+        if (!/^결정/.test(m)) copyText(dashOrder(kind, x, viewTarget(x)), "지시를 복사했어요", "복사가 막혔어요");
+      });
+  }
+  function renderDec() {
+    var has = decKeyOk(decLoad(DEC_KEY));
+    txt($("#decState"), DEC_SAME ? "켜짐 · 로그인으로 확인" : !API ? "서버 꺼짐 · 복사로 동작" : has ? "켜짐" : "비밀번호 없음");
+    var f = $("#decForget"); if (f) f.hidden = !has;
+  }
+  (function () {
+    var s = $("#decSave"), f = $("#decForget"), i = $("#decKey"), m = $("#decMsg");
+    function msg(v, bad) { if (m) { m.textContent = v; m.className = "set-msg" + (bad ? " bad" : ""); } }
+    if (s) s.addEventListener("click", function () {
+      var v = i ? i.value.trim() : "";
+      if (!decKeyOk(v)) { msg("24자 이상, 빈칸 없이 넣어 주세요", true); return; }
+      decStore(DEC_KEY, v); if (i) i.value = ""; msg("이 기기에 저장했어요"); renderDec();
+    });
+    if (f) f.addEventListener("click", function () { decStore(DEC_KEY, null); msg("지웠어요"); renderDec(); });
+  })();
   function renderPlan(dec) {
     var now = Date.now(), box = clear($("#decideList"));
     txt($("#dcCount"), dec.ok ? "현황표 " + dec.n + "건" + (dec.checked ? " · " + dec.checked + " 확인" : "") : "못 봄");
@@ -3426,16 +3475,20 @@
       if (!dec.ok) box.appendChild(el("p", "empty-note", "못 봄 · " + dec.why));
       else if (!dec.n) box.appendChild(el("p", "empty-note", "일 현황표에 결정할 일이 없어요"));
       dec.rows.forEach(function (r, i) {
-        var id = "plan:decide:" + i, ls = { s: "review", label: r.rank + "순위" }, b = el("button", "trow");
-        VIEW[id] = { id: id, src: "plan", ro: true, ls: ls, title: r.what, state: "결정할 일 " + r.rank + "순위", when: "",
-          body: (r.why ? "왜 필요한지: " + r.why + "\n\n" : "") + "원본: 노션 「일 현황표」 「대표님이 할 것」" + (dec.checked ? " · " + dec.checked + " 확인" : "") + "\n결정은 노션 원본에서 합니다" };
+        var id = "plan:decide:" + i, done = decidedFor(r.what), b = el("button", "trow");
+        var ls = done ? { s: done.kind === "ok" ? "done" : "wait", label: done.kind === "ok" ? "승인함" : "보류함" } : { s: "review", label: r.rank + "순위" };
+        VIEW[id] = { id: id, src: "plan", ro: false, decide: true, ls: ls, title: r.what, what: r.what, from: "결정할 일 " + r.rank + "순위",
+          state: done ? (done.kind === "ok" ? "승인함" : "보류함") + (done.at ? " · " + done.at : "") : "결정할 일 " + r.rank + "순위", when: "",
+          body: (done ? (done.kind === "ok" ? "승인" : "보류") + "을 눌렀어요" + (done.at ? " (" + done.at + ")" : "") + " — 노션 「✅ 대표님 결정함」에 들어가 있고, 다음 배정 회차에 반영돼요\n\n" : "") +
+            (r.why ? "왜 필요한지: " + r.why + "\n\n" : "") + "원본: 노션 「일 현황표」 「대표님이 할 것」" + (dec.checked ? " · " + dec.checked + " 확인" : "") };
         b.type = "button";
         b.setAttribute("data-view", id);
         b.setAttribute("aria-haspopup", "dialog");
         b.appendChild(statusChip(VIEW[id]));
         b.appendChild(el("span", "tt", r.what));
         var wt = dec.waits && dec.waits[i];
-        if (r.why || wt) b.appendChild(el("span", "tm", [r.why, wt].filter(Boolean).join(" · ")));
+        if (done) wt = (done.kind === "ok" ? "승인함" : "보류함") + (done.at ? " " + done.at : "");
+        if (r.why || wt) b.appendChild(el("span", "tm", [wt, r.why].filter(Boolean).join(" · ")));
         if (wt) VIEW[id].body = wt + "\n\n" + VIEW[id].body;
         b.title = r.what;
         box.appendChild(b);
@@ -3643,11 +3696,10 @@
   function viewAct(kind) {
     var x = VIEW[viewFor]; if (!x) return;
     var who = viewTarget(x), text = dashOrder(kind, x, who);
-    if (kind === "copy") { copyText(text, "지시를 복사했어요 — 채팅에 붙여 넣으면 돼요", "복사가 막혔어요 — 길게 눌러 복사해 주세요"); return; }
+    if (kind === "copy") { copyText(text, "지시를 복사했어요 — 담당에게 붙여 넣으면 돼요", "복사가 막혔어요 — 길게 눌러 복사해 주세요"); return; }
     closeViewer(false);
-    if (input) { input.value = text; syncSend(false); }
-    if (isNarrow()) showPane("chat");
-    copyText(text, (kind === "ok" ? "승인" : "보류") + " 지시를 채팅 입력칸에 넣고 복사했어요", "채팅 입력칸에 넣었어요 — 보내기를 눌러 주세요");
+    if (x.decide && decReady()) { decPost(kind, x); return; }
+    copyText(text, (kind === "ok" ? "승인" : "보류") + " 지시를 복사했어요" + (x.decide ? " — 서버가 켜지면 누르는 즉시 노션에 들어가요" : ""), "복사가 막혔어요 — 길게 눌러 복사해 주세요");
   }
   (function () {
     document.addEventListener("click", function (ev) {
@@ -3662,7 +3714,6 @@
       if (vw && !vw.hidden) { closeViewer(true); return; }
       var om = $("#opsModal");
       if (om && !om.hidden) return;
-      if (closeSvc(true)) return;
       closeSettings(true);
     });
     var x = $("#vwClose"); if (x) x.addEventListener("click", function () { closeViewer(true); });
@@ -3751,7 +3802,7 @@
       badge.textContent = String(vis.length);
       badge.className = "tb-badge" + (p0 ? "" : " p1");
     }
-    if (tab) tab.setAttribute("aria-label", vis.length ? t("alertsTab", { label: "설정", n: vis.length }) : "설정");
+    if (tab) tab.setAttribute("aria-label", "설정");
 
     // 상단 배너
     var w = $("#warn");
@@ -3775,11 +3826,11 @@
         if (vis.length) {
           var go = el("button", "wgo", "보기");
           go.type = "button";
-          go.setAttribute("aria-label", "확인 필요 목록 보기");
+          go.setAttribute("aria-label", "내 확인 대기에서 보기");
           go.addEventListener("click", function () {
-            showScreen("crew");
-            var card = $("#alertsCard");
-            if (card) { try { card.focus({ preventScroll: true }); } catch (e) { card.focus(); } if (card.scrollIntoView) card.scrollIntoView({ block: "start" }); }
+            showPane("board");
+            var bt = $("#bt-mine"); if (bt) bt.click();
+            var bl = $("#boardList"); if (bl && bl.scrollIntoView) bl.scrollIntoView({ block: "start" });
           });
           w.appendChild(go);
         }
@@ -4194,7 +4245,7 @@
   })();
 
   /* ── 화면 전환(v4.1) — 넓은 화면은 3단 고정, 좁은 화면(≤899px)은 하단 탭 4개로 한 단씩 ───────── */
-  var PANES = ["agents", "board", "chat", "settings"];
+  var PANES = ["agents", "board", "svc", "settings"];
   function isNarrow() { return !!(window.matchMedia && window.matchMedia("(max-width: 899px)").matches); }
   function showPane(name) {
     if (PANES.indexOf(name) < 0) name = "agents";
@@ -4352,6 +4403,14 @@
     } else {
       tryServer().then(function (ok) { if (!ok) return bootStatic(); });
     }
+  }
+  // v4.6 비공개 운영(Cloudflare Pages + Access): 같은 주소의 api/health 가 결정 반영·로그인 확인을 켰다고 하면
+  // 승인·보류는 비밀번호 없이 같은 주소 api/decide 로 간다(로그인 쿠키로 확인). GitHub Pages 에서는 묻지 않는다.
+  if (/(^|\.)pages\.dev$/i.test(location.hostname) || (!staticHost(location.hostname) && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname))) {
+    fetch("api/health", { headers: { "Accept": "application/json" }, cache: "no-store", credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { DEC_SAME = !!(j && j.ok && j.decide && j.access); renderDec(); })
+      .catch(function () {});
   }
   // 탭이 보일 때 60초 간격(alerts_summary.refresh_sec). 5초마다 시각만 확인한다.
   setInterval(function () {

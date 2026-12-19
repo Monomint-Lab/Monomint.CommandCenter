@@ -2,7 +2,7 @@
 import assert from "node:assert";
 import fs from "node:fs";
 import vm from "node:vm";
-import { handle } from "../worker/src/index.js";
+import { handle, __resetAccessCache } from "../worker/src/index.js";
 import { validateTask, TASK_KEYS, TASK_NEED } from "../worker/src/task.js";
 
 let failed = 0;
@@ -64,7 +64,7 @@ await test("worker: Task v1 rules match the schema file and the page's orch bloc
 await test("worker: health, and 503 for load/live until a snapshot exists (page falls back to board.json)", async () => {
   const e = env();
   let r = await handle(req("GET", "/api/health"), e);
-  assert.strictEqual(r.status, 200); assert.deepStrictEqual(await r.json(), { ok: true, db: true });
+  assert.strictEqual(r.status, 200); assert.deepStrictEqual(await r.json(), { ok: true, db: true, decide: false, access: false });
   r = await handle(req("GET", "/api/load"), e); assert.strictEqual(r.status, 503);
   r = await handle(req("GET", "/api/live"), {}); assert.strictEqual(r.status, 503, "no DB binding is also 503");
   assert.strictEqual(r.headers.get("Cache-Control"), "no-store");
@@ -110,10 +110,78 @@ await test("worker: writes stay closed without a long token; CORS only for the P
   r = await handle(req("GET", "/nope"), env()); assert.strictEqual(r.status, 404);
 });
 
+await test("worker: 승인·보류 → 노션 결정함에 한 줄, 결정 비밀번호 없으면 막힘", async () => {
+  const KEY = "d".repeat(30), calls = [];
+  const fakeFetch = async (url, init) => { calls.push({ url, init }); return { ok: true, status: 200 }; };
+  const denv = (extra) => Object.assign({ CC_DECIDE_TOKEN: KEY, NOTION_TOKEN: "notion-test-value", NOTION_DECIDE_DB: "43be8ab3-314b-8106-97d8-f8357d5843a9", __fetch: fakeFetch, ALLOWED_ORIGIN: ORIGIN }, extra || {});
+  const body = { kind: "ok", title: "약관 머지\n결정", from: "결정할 일 1" };
+  let r = await handle(req("POST", "/api/decide", { body, headers: { Authorization: "Bearer " + KEY } }), denv());
+  assert.strictEqual(r.status, 201);
+  assert.strictEqual(calls.length, 1);
+  assert.strictEqual(calls[0].url, "https://api.notion.com/v1/pages");
+  const sent = JSON.parse(calls[0].init.body);
+  assert.strictEqual(sent.parent.database_id, "43be8ab3-314b-8106-97d8-f8357d5843a9");
+  assert.strictEqual(sent.properties["결정"].select.name, "승인");
+  assert.strictEqual(sent.properties["항목"].title[0].text.content, "약관 머지 결정", "control characters are flattened");
+  r = await handle(req("POST", "/api/decide", { body: { kind: "hold", title: "x" }, headers: { Authorization: "Bearer " + KEY } }), denv());
+  assert.strictEqual(JSON.parse(calls[1].init.body).properties["결정"].select.name, "보류");
+  r = await handle(req("POST", "/api/decide", { body, headers: { Authorization: "Bearer wrong" } }), denv());
+  assert.strictEqual(r.status, 401);
+  r = await handle(req("POST", "/api/decide", { body, headers: { Authorization: "Bearer " + "c".repeat(30) } }), denv({ CC_DECIDE_TOKEN: "" }));
+  assert.strictEqual(r.status, 401, "no decide password set → closed");
+  r = await handle(req("POST", "/api/decide", { body, headers: { Authorization: "Bearer " + "w".repeat(30) } }), denv({ CC_WRITE_TOKEN: "w".repeat(30) }));
+  assert.strictEqual(r.status, 401, "the write token is not the decide password");
+  r = await handle(req("POST", "/api/decide", { body: { kind: "merge", title: "x" }, headers: { Authorization: "Bearer " + KEY } }), denv());
+  assert.strictEqual(r.status, 422);
+  r = await handle(req("POST", "/api/decide", { body, headers: { Authorization: "Bearer " + KEY } }), denv({ NOTION_TOKEN: "" }));
+  assert.strictEqual(r.status, 503);
+  r = await handle(req("POST", "/api/decide", { body, headers: { Authorization: "Bearer " + KEY } }), denv({ __fetch: async () => ({ ok: false, status: 403 }) }));
+  assert.strictEqual(r.status, 502);
+  assert.strictEqual(calls.length, 2, "nothing else reached Notion");
+});
+
+await test("worker: 비공개(Cloudflare Access) — 로그인 토큰을 팀 공개키로 확인해야만 결정을 쓴다", async () => {
+  const { publicKey, privateKey } = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+  const other = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+  const jwk = Object.assign(await crypto.subtle.exportKey("jwk", publicKey), { kid: "k1" });
+  const b64 = (buf) => Buffer.from(buf).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const AUD = "a".repeat(64), ISS = "https://monomint.cloudflareaccess.com";
+  async function token(claims, key, head) {
+    const h = b64(Buffer.from(JSON.stringify(Object.assign({ alg: "RS256", kid: "k1" }, head || {}))));
+    const p = b64(Buffer.from(JSON.stringify(Object.assign({ iss: ISS, aud: [AUD], email: "boss@example.test", exp: Math.floor(Date.now() / 1000) + 600 }, claims || {}))));
+    const s = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key || privateKey, new TextEncoder().encode(h + "." + p));
+    return h + "." + p + "." + b64(s);
+  }
+  const notion = [];
+  const fakeFetch = async (url, init) => {
+    if (url === ISS + "/cdn-cgi/access/certs") return { ok: true, status: 200, json: async () => ({ keys: [jwk] }) };
+    notion.push(url); return { ok: true, status: 200 };
+  };
+  const aenv = (extra) => Object.assign({ ACCESS_TEAM: "monomint", ACCESS_AUD: AUD, NOTION_TOKEN: "notion-test-value", NOTION_DECIDE_DB: "43be8ab3-314b-8106-97d8-f8357d5843a9", __fetch: fakeFetch }, extra || {});
+  const call = async (tok, e) => (await handle(req("POST", "/api/decide", { body: { kind: "ok", title: "약관 머지" }, headers: tok ? { "Cf-Access-Jwt-Assertion": tok } : {} }), e || aenv())).status;
+  __resetAccessCache();
+  assert.strictEqual(await call(await token()), 201, "a signed Access login may decide, no password");
+  assert.strictEqual(notion.length, 1);
+  assert.strictEqual(await call(""), 401, "no login → closed");
+  assert.strictEqual(await call(await token({}, other.privateKey)), 401, "signed by someone else → closed");
+  assert.strictEqual(await call(await token({ aud: ["b".repeat(64)] })), 401, "another Access app → closed");
+  assert.strictEqual(await call(await token({ iss: "https://evil.cloudflareaccess.com" })), 401, "another team → closed");
+  assert.strictEqual(await call(await token({ exp: Math.floor(Date.now() / 1000) - 5 })), 401, "expired → closed");
+  assert.strictEqual(await call(await token({}, null, { alg: "none" })), 401, "alg none → closed");
+  assert.strictEqual(await call(await token(), aenv({ ACCESS_EMAILS: "someone@else.test" })), 401, "email not on the list → closed");
+  assert.strictEqual(await call(await token(), aenv({ ACCESS_EMAILS: "Boss@example.test, x@y.z" })), 201, "email on the list → open");
+  assert.strictEqual(await call(await token(), aenv({ ACCESS_AUD: "" })), 401, "Access not configured → token ignored");
+  const r = await handle(req("GET", "/api/health"), aenv());
+  assert.deepStrictEqual(await r.json(), { ok: true, db: false, decide: true, access: true });
+  const fn = fs.readFileSync(new URL("../functions/api/[[path]].js", import.meta.url), "utf8");
+  assert.ok(/import \{ handle \} from "\.\.\/\.\.\/worker\/src\/index\.js"/.test(fn) && /NOTION_DECIDE_DB: "43be8ab3-314b-8106-97d8-f8357d5843a9"/.test(fn) && !/ntn_|secret_/.test(fn),
+    "Pages Function hands /api/* to the same worker, with only the (non-secret) database id built in");
+});
+
 await test("worker: config holds no secrets and no database id yet", async () => {
   const toml = fs.readFileSync(new URL("../worker/wrangler.toml", import.meta.url), "utf8");
   assert.ok(/database_id = ""/.test(toml), "database_id stays empty until [확인]");
-  assert.ok(!/CC_WRITE_TOKEN\s*=/.test(toml), "write token is a secret, never a var");
+  assert.ok(!/(CC_WRITE_TOKEN|CC_DECIDE_TOKEN|NOTION_TOKEN)\s*=/.test(toml), "tokens are secrets, never vars");
   assert.ok(!/ghp_|github_pat_|\bsk-|ntn_|AIza/.test(toml));
 });
 
