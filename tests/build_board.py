@@ -429,6 +429,8 @@ class Directory(unittest.TestCase):
             [{"no": 1, "name": "Orbit Merge", "group": "게임", "url": "./Monomint.Web-Arcade/apps/01-orbit-merge/", "guide": "guide/orbit.html", "version": "1.10.2"}],
             {"apps": [{"title": {"ko": "Orbit Merge", "en": "Orbit"}, "category": "game", "href": "https://hub.example/Monomint.Web-Arcade/apps/01-orbit-merge/"}]},
             {"meta": {"n": 1}, "list": [{"label": "Orbit Merge", "type": "게임", "link": "/Monomint.Web-Arcade/apps/01-orbit-merge/"}]},
+            {"sections": [{"title": "게임", "items": [{"titleKo": "Orbit Merge", "cat": "game", "pageUrl": "Monomint.Web-Arcade/apps/01-orbit-merge/"}]}]},
+            {"games": {"list": [{"appName": {"ko": "Orbit Merge"}, "playHref": "./Monomint.Web-Arcade/apps/01-orbit-merge/"}]}},
         ):
             out = bb.read_catalog(self.CAT, self.cat_opener(json.dumps(body)))
             self.assertTrue(out["ok"], body)
