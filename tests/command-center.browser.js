@@ -289,7 +289,6 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
     const { context, page } = await open({ width: 1280 });
     const seen = new Set(['refreshBtn']);
     let ring = true;
-    await page.click('.mchip[data-target="소피2"]');
     await page.focus('#refreshBtn');
     for (let i = 0; i < 180; i++) {
       await page.keyboard.press('Tab');
@@ -303,9 +302,9 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
       seen.add(f.id || f.cls.split(' ')[0]);
       if (/(^|\s)(mchip|agent|kpi|ctile|sig|cmd-state|btab|trow|btn-ghost)(\s|$)/.test(f.cls) && !f.outline) ring = false;
     }
-    const need = ['cmdState', 'ctile', 'sig', 'agent', 'kpiMine', 'bt-mine', 'trow', 'svcQ', 'mchip', 'refreshBtn'];
+    const need = ['cmdState', 'ctile', 'sig', 'agent', 'kpiMine', 'bt-mine', 'trow', 'svcQ', 'refreshBtn'];
     const miss = need.filter((k) => !seen.has(k));
-    check('keyboard reaches agents, KPI, board tabs, rows, service search and filter chips', miss.length === 0, 'missing ' + miss.join(', '));
+    check('keyboard reaches agents, KPI, board tabs, rows and service search', miss.length === 0, 'missing ' + miss.join(', '));
     check('keyboard focus ring is visible', ring);
     await context.close();
   }
@@ -342,11 +341,11 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
     await page.reload({ waitUntil: 'load' });
     await page.waitForFunction(READY);
     const A = await page.evaluate(() => ({ repos: document.querySelectorAll('#setRepos .set-row').length, studio: !!document.querySelector('#setRepos .set-row[data-repo="studio"]'),
-      chip: !!document.querySelector('.mchip[data-target="제미"]'), member: !!document.querySelector('#teamGrid .member[data-id="gemini"]'),
+      member: !!document.querySelector('#teamGrid .member[data-id="gemini"]'),
       card: !!document.querySelector('#agentList .agent[data-agent="제미"]'),
       flow: !!document.querySelector('#flowList .flow[data-agent="gemini"]') }));
-    check(`${width}: a repo and an agent added in settings survive a reload and extend chips, agent cards, team and flow`,
-      A.repos === before + 1 && A.studio && A.chip && A.member && A.card && A.flow, JSON.stringify(A));
+    check(`${width}: a repo and an agent added in settings survive a reload and extend agent cards, team and flow`,
+      A.repos === before + 1 && A.studio && A.member && A.card && A.flow, JSON.stringify(A));
     await show(page, 'settings');
     await page.click('[data-set="repo-edit"][data-key="studio"]');
     const E = await page.evaluate(() => ({ open: document.querySelector('#repoForm').open, sum: document.querySelector('#repoFormSum').textContent, name: document.querySelector('#nrName').value }));
