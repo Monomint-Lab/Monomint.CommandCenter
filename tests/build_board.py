@@ -276,11 +276,42 @@ class Plan(unittest.TestCase):
         self.assertTrue(st["ok"])
         self.assertIn("지금 하는 일", st["why"])
 
+    def test_ideas_from_the_database(self):
+        def page(pid, title, state, prio, score, basis, **extra):
+            d = {"object": "page", "id": pid, "last_edited_time": "2026-12-19T15:30:00.000Z", "properties": {
+                "아이디어": {"type": "title", "title": [{"plain_text": title}]},
+                "상태": {"type": "select", "select": {"name": state} if state else None},
+                "우선순위": {"type": "select", "select": {"name": prio} if prio else None},
+                "수익성 점수": {"type": "number", "number": score},
+                "점수 근거": {"type": "rich_text", "rich_text": [{"plain_text": basis}]}}}
+            d.update(extra)
+            return d
+        rows = [page("437e8ab3-314b-818f-8920-e6a57ccaa795", "학습만화 제작기 me@example.com", "후보", "P1", 54, "돈 20 · 가정"),
+                page("438e8ab3-314b-8188-800f-e504b4ac699f", "WebGPU 체커", "후보", "", None, ""),
+                page("438e8ab3-314b-8188-800f-e504b4ac6990", "지운 줄", "후보", "", 1, "", in_trash=True)]
+        seen = []
+
+        def opener(req, timeout=None):
+            seen.append(req)
+            return FakeRes(json.dumps({"results": rows}).encode("utf-8"))
+        out = bb.read_ideas("437e8ab3-314b-814d-9852-f38ddd59246c", TOKEN, opener)
+        self.assertTrue(out["ok"])
+        self.assertEqual([r["title"] for r in out["rows"]], ["학습만화 제작기 [가림]", "WebGPU 체커"])
+        self.assertEqual(out["rows"][0]["score"], 54)
+        self.assertEqual(out["rows"][0]["basis"], "돈 20 · 가정")
+        self.assertIsNone(out["rows"][1]["score"])
+        self.assertEqual(seen[0].get_method(), "POST")
+        self.assertIn("/databases/437e8ab3-314b-814d-9852-f38ddd59246c/query", seen[0].full_url)
+        self.assertIn("통합", bb.read_ideas("437e8ab3-314b-814d-9852-f38ddd59246c", TOKEN, failing_opener)["why"])
+        self.assertIn("시크릿", bb.read_ideas("437e8ab3-314b-814d-9852-f38ddd59246c", "", failing_opener)["why"])
+
     def test_build_puts_decisions_and_plan_in_live(self):
         board = bb.build("", opener_for([]), app_mod=APP)
         self.assertFalse(board["live"]["decisions"]["ok"])
         self.assertFalse(board["live"]["plan"]["ok"])
         self.assertFalse(board["live"]["status"]["ok"])
+        self.assertFalse(board["live"]["ideas"]["ok"])
+        self.assertTrue(bb._NOTION_ID.match(APP._p()["notion"].get("ideasDbId") or ""), "profile names the idea bank")
         self.assertEqual(board["live"]["generated_at"], board["generated_at"])
         profile = APP._p()["notion"]
         self.assertTrue(bb._NOTION_ID.match(profile.get("statusPageId") or ""), "profile names the 일 현황표 page")

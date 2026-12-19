@@ -558,6 +558,10 @@
   .sigs .empty-note{grid-column:1 / -1;padding:12px}
   @media (max-width:359px){ .sigs{grid-template-columns:minmax(0,1fr)} }
 
+  .vw-link{display:flex;align-items:center;justify-content:center;margin:12px 0 0;text-decoration:none}
+  .ideas .trow .st{min-width:44px;justify-content:center}
+  .ideas .empty-note{padding:12px}
+
   /* 할 일 보드 */
   .btabs{display:flex;gap:4px;margin:0 0 12px;padding:4px;border-radius:10px;background:#F1F1F3}
   .btab{flex:1 1 0;min-width:0;min-height:44px;padding:0 8px;border:0;border-radius:8px;background:transparent;color:var(--dim);font:inherit;font-size:13px;font-weight:600;
@@ -720,6 +724,10 @@
         <section class="pane p-kpi" id="kpiPane" aria-label="오늘 현황 숫자">
           <div class="ph"><h2 id="dcTitle">결정할 일</h2><span class="cnt" id="dcCount"></span></div>
           <div class="tlist decide" id="decideList" aria-labelledby="dcTitle" tabindex="-1"></div>
+          <div class="ph"><h2 id="idTitle">아이디어 뱅크</h2><span class="cnt" id="idCount"></span>
+            <button class="btn-ghost ph-x" id="idRule" type="button" aria-haspopup="dialog" data-view="idea:rule">점수 기준</button></div>
+          <div class="tlist ideas" id="ideaList" aria-labelledby="idTitle"></div>
+          <button class="btn-ghost tmore" id="ideaMore" type="button" hidden>더 보기</button>
           <div class="ph"><h2 id="ptTitle">파트별 현황</h2><span class="cnt" id="ptCount"></span></div>
           <div class="parts" id="partList" aria-labelledby="ptTitle"></div>
           <div class="ph"><h2 id="scTitle">향후 일정</h2><span class="cnt" id="scCount"></span></div>
@@ -931,6 +939,7 @@
     </div>
     <p class="vw-meta" id="vwMeta"></p>
     <div class="vw-body" id="vwBody"></div>
+    <a class="btn-ghost vw-link" id="vwLink" hidden target="_blank" rel="noopener noreferrer">노션에서 열기</a>
   </div>
   <div class="vw-btns">
     <button class="btn-primary" id="vwOk" type="button">승인</button>
@@ -2601,6 +2610,32 @@
       { key: "due", label: "다음 마감", value: "–", tone: "unseen", sub: "남은 마감 없음", body: "프로필 milestones 에 남은 마감이 없어요" });
     return tiles;
   }
+  // 아이디어 뱅크(v4.5): 노션 「💡 아이디어 뱅크」 → 기다리는 아이디어(후보·보류)를 점수 기준 v1 점수 높은 순으로. 점수 없는 줄은 뒤에.
+  // 제목 앞 「[브리핑 12-17]」·「[대표님]」은 출처로 떼어 내고, 점수 근거에 '가정'이 있으면 표시한다. 지어낸 점수는 없다.
+  var IDEA_PRIO = { P0: 0, P1: 1, P2: 2 };
+  function ideaTitle(t) {
+    var s = String(t || "").replace(/\\([\[\]])/g, "$1").trim(), src = "", m;
+    while ((m = /^\[([^\]]{1,20})\]\s*/.exec(s))) { src = src || m[1].replace(/\s*\d{1,2}-\d{1,2}$/, ""); s = s.slice(m[0].length); }
+    return { title: s, src: src === "대표님" ? "대표님 제안" : src ? src + "에서" : "" };
+  }
+  function ideasView(ideas) {
+    if (!ideas || !ideas.ok) return { ok: false, why: (ideas && ideas.why) || "노션 아이디어 뱅크를 아직 못 읽었어요", wait: [], doing: [], n: 0 };
+    var rows = (ideas.rows || []).filter(function (r) { return r && String(r.title || "").trim(); }).map(function (r) {
+      var t = ideaTitle(r.title), sc = typeof r.score === "number" ? Math.round(r.score) : null, basis = String(r.basis || "").trim();
+      return { id: String(r.id || ""), title: t.title, src: t.src, state: String(r.state || "").trim() || "상태 없음", prio: String(r.prio || "").trim(),
+        score: sc, basis: basis, guess: /가정/.test(basis) };
+    });
+    var key = function (a, b) {
+      return ((b.score == null ? -1 : b.score) - (a.score == null ? -1 : a.score)) ||
+        ((a.prio in IDEA_PRIO ? IDEA_PRIO[a.prio] : 9) - (b.prio in IDEA_PRIO ? IDEA_PRIO[b.prio] : 9)) || ((a.state === "보류") - (b.state === "보류"));
+    };
+    var wait = rows.filter(function (r) { return r.state === "후보" || r.state === "보류"; }).sort(key);
+    var doing = rows.filter(function (r) { return r.state === "기획 중" || r.state === "개발 중"; }).sort(key);
+    return { ok: true, why: "", wait: wait, doing: doing, n: rows.length };
+  }
+  function ideaTone(sc) { return sc == null ? "wait" : sc >= 65 ? "done" : sc >= 50 ? "review" : "wait"; }
+  // 노션 페이지 주소는 받은 id(32자리 16진수)로만 만든다 — 다른 주소는 서랍에 싣지 않는다.
+  function ideaLink(id) { var h = String(id || "").replace(/-/g, "").toLowerCase(); return /^[0-9a-f]{32}$/.test(h) ? "https://www.notion.so/" + h : ""; }
   /* cmd:end */
   /* home:start — v4.1 대시보드 계산(순수 함수 · 화면·네트워크 없음 · 정적 테스트가 이 구간만 떼어 돌린다).
      KPI 4칸 · 할 일 보드 3단계(내 확인 대기 / 진행 중 / 완료) · 에이전트 현황 · 피드 대체 — 숫자는 받은 데이터에서만 센다. */
@@ -3082,6 +3117,7 @@
     else setKpi("kpiMine", String(k.mine), k.mine ? "대표님 승인·결정이 필요한 일" : "확인 대기 중인 항목이 없어요", k.mine ? "warn" : "");
     dec.waits = cmdWaits(dec, live && live.status, Date.now(), tzOffsetMin(new Date()));
     renderPlan(dec);
+    renderIdeas();
     setKpi("kpiDoing", String(k.doing), k.doingItems ? "작업 " + k.doingItems + "건이 움직이는 중" : "지금 진행 중인 작업이 없어요", "");
     setKpi("kpiDone", String(k.done), k.done ? "완료 보고 " + k.reports + " · 머지 " + k.merged : "오늘 끝난 작업은 아직 없어요", "");
     setKpi("kpiSvc", !k.svcTotal ? "–" : k.svcUnknown === k.svcTotal ? "–/" + k.svcTotal : k.svcOk + "/" + k.svcTotal,
@@ -3212,6 +3248,38 @@
       box.appendChild(b);
     });
   }
+  // ②-1 아이디어 뱅크 — 기다리는 아이디어를 점수 높은 순으로. 「점수 기준」 단추는 기준을 서랍에서 보여 준다.
+  var ideaAll = false;
+  function renderIdeas() {
+    var v = ideasView(live && live.ideas), box = clear($("#ideaList")), nt = (P && P.notion) || {}, base = ((BASE && BASE.profile) || {}).notion || {};
+    var rubric = Array.isArray(nt.ideaRubric) ? nt.ideaRubric : Array.isArray(base.ideaRubric) ? base.ideaRubric : [];
+    VIEW["idea:rule"] = { id: "idea:rule", src: "idea", ro: true, ls: { s: "wait", label: "점수 기준" }, title: rubric[0] || "아이디어 점수 기준", state: "점수 기준", when: "",
+      body: (rubric.length ? rubric.slice(1).join("\n\n") : "점수 기준이 프로필에 없어요") + "\n\n원본: 노션 「운영 규칙」 아래 기준 페이지", link: ideaLink(nt.ideaRubricPageId || base.ideaRubricPageId) };
+    txt($("#idCount"), v.ok ? "기다리는 " + v.wait.length + "개" + (v.doing.length ? " · 진행 " + v.doing.length : "") + " · 점수 높은 순" : "못 봄");
+    var more = $("#ideaMore");
+    if (!box) return;
+    if (!v.ok) { box.appendChild(el("p", "empty-note", "못 봄 · " + v.why)); if (more) more.hidden = true; return; }
+    if (!v.wait.length) box.appendChild(el("p", "empty-note", "기다리는 아이디어가 없어요"));
+    (ideaAll ? v.wait : v.wait.slice(0, 5)).forEach(function (r, i) {
+      var id = "idea:" + i, b = el("button", "trow"), label = r.score == null ? "점수 없음" : r.score + "점";
+      VIEW[id] = { id: id, src: "idea", ro: true, ls: { s: ideaTone(r.score), label: label }, title: r.title, state: r.state + (r.prio ? " · " + r.prio : ""), when: "",
+        body: [r.basis ? r.basis.split(" · ").join("\n") : "점수 근거가 아직 없어요", r.src ? "출처: " + r.src.replace(/에서$/, "") : "",
+          r.guess ? "짐작이 들어간 점수(가정)예요. 검색량·판매 수를 재면 다시 매겨요." : ""].filter(Boolean).join("\n\n"), link: ideaLink(r.id) };
+      b.type = "button";
+      b.setAttribute("data-view", id);
+      b.setAttribute("data-idea", String(i));
+      b.setAttribute("aria-haspopup", "dialog");
+      b.appendChild(statusChip(VIEW[id]));
+      b.appendChild(el("span", "tt", r.title));
+      b.appendChild(el("span", "tm", [r.state, r.prio, r.src, r.guess ? "가정" : ""].filter(Boolean).join(" · ")));
+      b.title = r.title;
+      box.appendChild(b);
+    });
+    if (more) { more.hidden = v.wait.length <= 5; more.textContent = ideaAll ? "접기" : "더 보기 (" + (v.wait.length - 5) + "개)"; }
+  }
+  (function () {
+    var m = $("#ideaMore"); if (m) m.addEventListener("click", function () { ideaAll = !ideaAll; renderIdeas(); });
+  })();
   // ②-0 결정할 일 · 파트 카드 · 향후 일정 — 노션 「일 현황표」 · 「파트별 현황·계획」의 거울(누르면 서랍에서 읽기만).
   var PLAN_SRC = "원본: 노션 「파트별 현황·계획」 · 결정·배정은 노션 원본에서 합니다";
   function planStamp(ms) { var iso = new Date(ms).toISOString(); return md(iso) + " " + hm(iso); }
@@ -3423,6 +3491,9 @@
     var ro = !!x.ro, bt = vw.querySelector(".vw-btns");
     if (bt) { if (ro) bt.setAttribute("data-ro", ""); else bt.removeAttribute("data-ro"); }
     $$("#vwOk, #vwHold").forEach(function (b) { b.hidden = ro; });
+    // 아이디어 뱅크 줄만 노션 원본 페이지로 가는 단추를 단다(주소는 id 로 만든 notion.so 주소만).
+    var lk = $("#vwLink"), href = /^https:\/\/www\.notion\.so\/[0-9a-f]{32}$/.test(String(x.link || "")) ? x.link : "";
+    if (lk) { if (href) { lk.setAttribute("href", href); lk.hidden = false; } else { lk.removeAttribute("href"); lk.hidden = true; } }
     vw.hidden = false;
     var cl = $("#vwClose"); if (cl) cl.focus({ preventScroll: true });
   }

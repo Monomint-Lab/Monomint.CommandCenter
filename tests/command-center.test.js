@@ -163,7 +163,10 @@ test('drawer: in-app detail with 승인 / 보류 / 지시 복사 fixed at the bo
   assert.ok(vw, 'buttons row inside the drawer');
   assert.ok(/class="vw-scroll"[\s\S]*id="vwBody"[\s\S]*<\/div>\s*<div class="vw-btns">/.test(vw), 'body scrolls, buttons sit below it');
   assert.ok(/<button class="btn-primary" id="vwOk"/.test(vw) && /class="btn-ghost" id="vwHold"/.test(vw) && /class="btn-ghost" id="vwCopy"/.test(vw), 'only 승인 is filled indigo');
-  assert.ok(!/<a /.test(vw) && !html.includes('id="vwGh"'), 'no GitHub or Notion link in the drawer');
+  assert.ok((vw.match(/<a /g) || []).length === 1 && /<a class="btn-ghost vw-link" id="vwLink" hidden target="_blank" rel="noopener noreferrer">/.test(vw) && !html.includes('id="vwGh"'),
+    'one hidden Notion link in the drawer, no GitHub link');
+  assert.ok(/href = \/\^https:\\\/\\\/www\\\.notion\\\.so\\\/\[0-9a-f\]\{32\}\$\/\.test\(String\(x\.link \|\| ""\)\) \? x\.link : ""/.test(js) && /lk\.removeAttribute\("href"\); lk\.hidden = true;/.test(js),
+    'the link shows only for a notion.so page made from an id; other rows have no href');
   assert.ok(/\.viewer\{position:fixed;[^}]*display:flex;flex-direction:column/.test(css) && /\.vw-scroll\{[^}]*overflow-y:auto;[^}]*overscroll-behavior:contain/.test(css), 'drawer body scrolls itself');
   assert.ok(/function openViewer\(id, from\)/.test(js) && /function closeViewer\(refocus\)/.test(js));
   assert.ok(/if \(vw && !vw\.hidden\) \{ closeViewer\(true\); return; \}/.test(js), 'Escape closes and gives focus back');
@@ -968,7 +971,7 @@ test('v4.4 결정할 일 · 파트 카드 · 향후 일정: Notion status table 
 test('v4.5 관리 한눈에: 전체 상태 · 관리 숫자 8칸 · 담당 신호등 (pure, mirrors the status table, never guesses)', () => {
   const block = (js.match(/\/\* cmd:start[\s\S]*?cmd:end \*\//) || [''])[0];
   assert.ok(block, 'cmd block');
-  const ctx = {}; vm.runInNewContext(block.replace(/^\/\*[\s\S]*?\*\//, '') + '\nthis.f={cmdTone,cmdAt,cmdAge,cmdSpan,cmdStalls,cmdSame,cmdAgents,cmdWork,cmdDeadlines,cmdFresh,cmdOverall,cmdTiles,cmdHuman,cmdLine,cmdDoneToday,cmdWaits,cmdSince};', ctx);
+  const ctx = {}; vm.runInNewContext(block.replace(/^\/\*[\s\S]*?\*\//, '') + '\nthis.f={cmdTone,cmdAt,cmdAge,cmdSpan,cmdStalls,cmdSame,cmdAgents,cmdWork,cmdDeadlines,cmdFresh,cmdOverall,cmdTiles,cmdHuman,cmdLine,cmdDoneToday,cmdWaits,cmdSince,ideasView,ideaLink};', ctx);
   const f = ctx.f;
   const now = Date.UTC(2026, 11, 19, 14, 0);  // 12-19 23:00 KST
   assert.strictEqual(f.cmdAt('12-19 22:50', now, 540), Date.UTC(2026, 11, 19, 13, 50));
@@ -1054,6 +1057,21 @@ test('v4.5 관리 한눈에: 전체 상태 · 관리 숫자 8칸 · 담당 신�
   assert.ok(/if \(j\.stage !== prev \|\| j\.to !== prevTo\) j\.since = e\.when;/.test(js), 'ledger remembers when the stage began');
   assert.ok(/"milestones": \[/.test(profileText), 'profile carries the dated milestones');
   assert.ok(!/상태를 아직 받지 못했어요/.test(html), 'no failure-sounding placeholder in the static HTML (1219-70)');
+  // 아이디어 뱅크: 점수 높은 순(없으면 뒤), 출처 떼기, 가정 표시, 링크는 id 로만
+  const iv = f.ideasView({ ok: true, rows: [
+    { id: '437e8ab3-314b-818f-8920-e6a57ccaa795', title: '학습만화 제작기', state: '후보', prio: 'P1', score: 54, basis: '돈 20 · 가정: 페이지 비어 있음' },
+    { id: 'x', title: '\\[브리핑 12-17\\] WebGPU 체커', state: '후보', score: 64, basis: '돈 20 · 품 16' },
+    { id: 'y', title: '[대표님] 루브릭 채점', state: '보류', prio: 'P1', score: 49, basis: '' },
+    { id: 'z', title: '니치 15선', state: '후보', prio: 'P1', score: null, basis: '채점 안 함' },
+    { id: 'w', title: '마음 노동 영수증 팩', state: '기획 중', prio: 'P0', score: 67 }] });
+  assert.strictEqual(iv.wait.map((r) => r.title + ':' + r.score).join(' / '), 'WebGPU 체커:64 / 학습만화 제작기:54 / 루브릭 채점:49 / 니치 15선:null');
+  assert.strictEqual(iv.wait[0].src + '|' + iv.wait[2].src + '|' + iv.doing.length, '브리핑에서|대표님 제안|1');
+  assert.ok(iv.wait[1].guess && !iv.wait[0].guess, '가정 flag from the basis text');
+  assert.strictEqual(f.ideaLink('437e8ab3-314b-818f-8920-e6a57ccaa795'), 'https://www.notion.so/437e8ab3314b818f8920e6a57ccaa795');
+  assert.strictEqual(f.ideaLink('https://evil.example/x'), '', 'no link from anything but an id');
+  assert.ok(!f.ideasView({ ok: false, why: '아이디어 뱅크를 못 읽음(통합 연결 확인 필요)' }).ok);
+  assert.ok(/id="idRule"[^>]*data-view="idea:rule"/.test(html) && /id="ideaList"/.test(html), 'panel with a 점수 기준 button');
+  assert.ok(/"ideaRubric": \[/.test(profileText) && /"ideasDbId": "[0-9a-f-]{36}"/.test(profileText), 'profile names the idea bank and carries the rubric');
 });
 
 if (failed) { console.log(`\n${failed} test(s) FAILED`); process.exit(1); }

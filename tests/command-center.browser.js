@@ -745,6 +745,12 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
           { no: '1218-34', what: '시그널 경매전 계획서 확정', who: '여왕1', state: '기다림', next: '대표님 확인', at: kstAgo(17 * H) },
           { no: '1219-36', what: '홍보 반응 숫자 모으기', who: '꼬망', state: '하는 중', next: '꼬망', at: kstAgo(20 * 60e3) },
           { no: '1219-33', what: 'PR 57 검토 취소', who: '여왕1', state: '끝', next: '여왕1', at: kstAgo(15 * 60e3) }] },
+      ideas: { ok: true, why: '', rows: [
+        { id: '437e8ab3-314b-818f-8920-e6a57ccaa795', title: '학습만화 제작기', state: '후보', prio: 'P1', score: 54, basis: '돈 20 · 찾는 사람 10 · 가정', at: '' },
+        { id: '438e8ab3-314b-8188-800f-e504b4ac699f', title: 'WebGPU 체커', state: '후보', prio: '', score: 64, basis: '돈 10 · 품 20 · 가정', at: '' },
+        { id: '438e8ab3-314b-8188-800f-e504b4ac6990', title: '니치 15선', state: '후보', prio: '', score: null, basis: '', at: '' },
+        { id: '438e8ab3-314b-8188-800f-e504b4ac6991', title: '마음 노동 영수증 팩', state: '기획 중', prio: '', score: 67, basis: '', at: '' },
+        { id: '438e8ab3-314b-8188-800f-e504b4ac6992', title: '허브 카드 문구 갱신', state: '보류', prio: '', score: 70, basis: '', at: '' }] },
     });
     for (const width of [320, 390, 1024, 1280]) {
       const narrow = width < 900;
@@ -777,6 +783,21 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
         title: document.querySelector('#vwTitle').textContent, body: document.querySelector('#vwBody').textContent }));
       check(`${width}: a signal opens a read-only drawer with the stalled number`, V.open && V.ok && !V.copy && /올라마/.test(V.title) && /1219-13 착수 없음/.test(V.body), JSON.stringify(V));
       await page.keyboard.press('Escape');
+      if (width === 390 || width === 1280) {
+        const I = await page.evaluate(() => ({ rows: [...document.querySelectorAll('#ideaList .trow .tt')].map((e) => e.textContent).join(','), count: document.querySelector('#idCount').textContent,
+          links: document.querySelectorAll('#screen-home a[href^="http"]').length, small: [...document.querySelectorAll('#ideaList .trow, #idRule')].filter((e) => e.getBoundingClientRect().height < 44).length }));
+        check(`${width}: 아이디어 뱅크 waits (후보·보류) by score, high first, unscored last, no outside link on the page`,
+          I.rows === '허브 카드 문구 갱신,WebGPU 체커,학습만화 제작기,니치 15선' && /기다리는 4개 · 진행 1/.test(I.count) && I.links === 0 && I.small === 0, JSON.stringify(I));
+        await page.click('#idRule');
+        const R = await page.evaluate(() => ({ open: !document.querySelector('#viewer').hidden, ok: document.querySelector('#vwOk').hidden, body: document.querySelector('#vwBody').textContent,
+          link: document.querySelector('#vwLink').getAttribute('href'), shown: !document.querySelector('#vwLink').hidden }));
+        check(`${width}: 점수 기준 opens a read-only drawer with the rubric and its Notion page`, R.open && R.ok && /돈이 되나/.test(R.body) && /가정/.test(R.body) && R.shown && /^https:\/\/www\.notion\.so\/[0-9a-f]{32}$/.test(R.link || ''), JSON.stringify(R));
+        await page.keyboard.press('Escape');
+        await page.click('#ideaList .trow');
+        const L = await page.evaluate(() => ({ title: document.querySelector('#vwTitle').textContent, link: document.querySelector('#vwLink').getAttribute('href') }));
+        check(`${width}: an idea row opens its 근거 with a link only to its own Notion page`, /허브 카드 문구 갱신/.test(L.title) && L.link === 'https://www.notion.so/438e8ab3314b8188800fe504b4ac6992', JSON.stringify(L));
+        await page.keyboard.press('Escape');
+      }
       check(`${width}: 관리 한눈에 has 0 console errors`, errors.length === 0, errors.join(' | '));
       if (width === 390 || width === 1280) {
         await page.evaluate(() => window.scrollTo(0, 0));
