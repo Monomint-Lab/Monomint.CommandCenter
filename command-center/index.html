@@ -689,6 +689,25 @@
     .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
     .ctiles{grid-template-columns:repeat(8,minmax(0,1fr))}
   }
+
+  /* v4.6 다듬기 — 요즘 관리 화면의 공통 원칙(급한 것이 먼저 · 상태는 색 띠와 점 · 숫자는 크게, 설명은 작게 · 누를 수 있는 것은 살짝 떠 보이게).
+     색은 기존 팔레트(인디고 하나 + 상태색 셋)만 쓴다. 움직임은 '줄인 움직임' 설정에서 꺼진다. */
+  .ctile[data-tone="bad"]{box-shadow:inset 3px 0 0 var(--red),var(--shadow)}
+  .ctile[data-tone="warn"]{box-shadow:inset 3px 0 0 var(--amber),var(--shadow)}
+  .ctile[data-tone="ok"]{box-shadow:inset 3px 0 0 var(--green),var(--shadow)}
+  .ctile,.sig,.svc-row,.cmd-state{transition:background .12s ease,box-shadow .15s ease,transform .15s ease,border-color .15s ease}
+  @media (hover:hover){
+    .ctile:hover,.sig:hover,.cmd-state:hover{transform:translateY(-1px)}
+    .svc-row:hover{border-color:rgba(79,70,229,.35)}
+  }
+  .svc-n::before{content:"";display:inline-block;width:8px;height:8px;margin:0 8px 2px 0;border-radius:50%;background:#9CA3AF;vertical-align:middle}
+  .svc-row[data-s="ok"] .svc-n::before{background:var(--ok)}
+  .svc-row[data-s="bad"] .svc-n::before{background:var(--bad);box-shadow:0 0 0 3px var(--red-soft)}
+  .svc-a a{color:var(--mint-ink);border-color:rgba(79,70,229,.28);font-weight:600}
+  .svc-a a:hover{background:var(--mint-soft)}
+  .svc-f .mchip{font-size:13px}
+  .ph h2{display:flex;align-items:center;gap:8px}
+  .ph h2::before{content:"";flex:0 0 auto;width:4px;height:14px;border-radius:2px;background:var(--mint);opacity:.85}
 </style>
 </head>
 <body>
