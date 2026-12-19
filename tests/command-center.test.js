@@ -213,7 +213,8 @@ test('v4.2 ledger: Notion lines grouped by 번호 — 담당 · 단계 · PR · 
   assert.strictEqual(f.ledgerFor(jobs, '여왕1').no, '1217-6', 'agent card shows the 번호 being worked on');
   assert.strictEqual(f.ledgerFor(jobs, '수박이').stage, 'assigned', 'nothing started → the assigned 번호 (shown as 착수 전)');
   assert.strictEqual(f.ledgerFor(jobs, '쪼꼬'), null, 'no 번호 for this agent → fall back to the old card line');
-  assert.strictEqual(f.ledgerSub(by('1217-5')), '담당 여왕1 · Web-Arcade PR 34 · 커밋 4ef137a · 12-17 07:42');
+  assert.strictEqual(f.ledgerSub(by('1217-5')), '담당 여왕1 · Web-Arcade PR 34 · 12-17 07:42');
+  assert.strictEqual(by('1217-5').sha, '4ef137a', 'commit kept for the drawer, not the row');
   assert.ok(!/\(\?<[=!]/.test(block), 'no lookbehind regex (old iOS Safari)');
   const home = html.slice(html.indexOf('id="agentsPane"'), html.indexOf('id="kpiPane"'));
   assert.ok(/id="agentList"[\s\S]*id="lgTitle"[^>]*>번호별 일<[\s\S]*id="ledgerList"[\s\S]*id="ledgerMore"/.test(home), '번호별 일 under 에이전트 현황');
@@ -368,7 +369,7 @@ test('v4.3 운영 한눈에: token use, promo numbers, PR review, decisions, ser
   assert.strictEqual(f.glanceSvc({ total: 3, ok: 0, fail: 0, unknown: 3 }, [], '').chip, '확인 전');
   // 화면: KPI 아래 5줄, 누르면 서랍
   assert.ok(html.includes('<div class="tlist glance" id="glanceList" aria-labelledby="glTitle"></div>'), 'markup under the KPIs');
-  assert.ok(/renderGlance\(items, jobs, svc\);\s*renderCmd\(jobs, svc, dec, names\);\s*renderBoard\(items\);/.test(js), 'drawn with the dashboard');
+  assert.ok(/renderGlance\(items, jobs, svc\);\s*renderCmd\(jobs, svc, dec, names, k\);\s*renderBoard\(items\);/.test(js), 'drawn with the dashboard');
   assert.ok(/glanceUsage\(live && live\.usage, now, off\)/.test(js) && /glancePromo\(live && live\.promo\)/.test(js), 'reads only live.usage / live.promo');
   assert.ok(/"usagePageId": "[0-9a-f-]{36}"/.test(profileText) && /"promoPageId": "[0-9a-f-]{36}"/.test(profileText), 'profile names the two notion tables');
 });
@@ -955,7 +956,6 @@ test('v4.4 결정할 일 · 파트 카드 · 향후 일정: Notion status table 
   // 화면: 결정할 일 → 파트 카드 → 향후 일정 → KPI, 서랍은 읽기 전용(승인·보류 숨김), 노션 링크 없음
   assert.ok(/id="decideList"[\s\S]*?id="partList"[\s\S]*?id="schedList"[\s\S]*?class="kpis"/.test(html), 'order inside the KPI pane');
   assert.ok(/var dec = planDecide\(live && live\.decisions\)/.test(js) && /if \(dec\.ok\) setKpi\("kpiMine", String\(dec\.n\)/.test(js), 'KPI 결정할 일 = 현황표 수');
-  assert.ok(/planDecide\(live && live\.decisions\)\),/.test(js), '운영 한눈에 uses the same count');
   assert.ok(/\$\$\("#vwOk, #vwHold"\)\.forEach\(function \(b\) \{ b\.hidden = ro; \}\)/.test(js) && /ro: true/.test(js), 'mirror rows open a read-only drawer');
   assert.ok(/\.part\{[^}]*min-height:76px/.test(css) && /\.sched-d summary\{[^}]*min-height:44px/.test(css), 'tap targets ≥ 44px');
   assert.ok(/"statusPageId": "[0-9a-f-]{36}"/.test(profileText) && /"planPageId": "[0-9a-f-]{36}"/.test(profileText), 'profile names the status table and plan page');
@@ -965,10 +965,10 @@ test('v4.4 결정할 일 · 파트 카드 · 향후 일정: Notion status table 
   assert.strictEqual(ctx2.g(['a'], ['1217-6 · b'], '대표님', un).line, '결정이 필요한 일 2건 · 머지 결정 1', 'falls back when the table is unseen');
 });
 
-test('v4.5 관리 한눈에: 전체 상태 · 관리 숫자 6칸 · 담당 신호등 (pure, mirrors the status table, never guesses)', () => {
+test('v4.5 관리 한눈에: 전체 상태 · 관리 숫자 8칸 · 담당 신호등 (pure, mirrors the status table, never guesses)', () => {
   const block = (js.match(/\/\* cmd:start[\s\S]*?cmd:end \*\//) || [''])[0];
   assert.ok(block, 'cmd block');
-  const ctx = {}; vm.runInNewContext(block.replace(/^\/\*[\s\S]*?\*\//, '') + '\nthis.f={cmdTone,cmdAt,cmdAge,cmdSpan,cmdStalls,cmdSame,cmdAgents,cmdWork,cmdDeadlines,cmdFresh,cmdOverall,cmdTiles};', ctx);
+  const ctx = {}; vm.runInNewContext(block.replace(/^\/\*[\s\S]*?\*\//, '') + '\nthis.f={cmdTone,cmdAt,cmdAge,cmdSpan,cmdStalls,cmdSame,cmdAgents,cmdWork,cmdDeadlines,cmdFresh,cmdOverall,cmdTiles,cmdHuman,cmdLine,cmdDoneToday,cmdWaits,cmdSince};', ctx);
   const f = ctx.f;
   const now = Date.UTC(2026, 11, 19, 14, 0);  // 12-19 23:00 KST
   assert.strictEqual(f.cmdAt('12-19 22:50', now, 540), Date.UTC(2026, 11, 19, 13, 50));
@@ -1022,13 +1022,28 @@ test('v4.5 관리 한눈에: 전체 상태 · 관리 숫자 6칸 · 담당 신�
   const counted = f.cmdOverall({ ok: false }, ok, logOnly, { ok: false, blocked: [] }, dec);
   assert.ok(counted.s === 'bad' && /멈춘 담당 2/.test(counted.text) && /결정할 일 2/.test(counted.text), 'counts only when the table is unseen');
   // 관리 숫자 6칸
-  const tiles = f.cmdTiles({ dec, work: w, agents: ag, who: '대표님', ctrl: 'C', svc: { total: 12, ok: 11, fail: 1, unknown: 0 },
-    pr: { open: 2, bad: 1, review: 1, lines: ['· a #1 · 충돌'] }, deadlines: dl });
-  assert.strictEqual(tiles.map((t) => t.key + '=' + t.value).join(' '), 'decide=2 blocked=1 stall=4 pr=2 svc=11/12 due=D-1');
-  assert.strictEqual(tiles.map((t) => t.tone).join(','), 'warn,bad,bad,bad,bad,warn');
-  assert.ok(/규칙\(C\): 배정·착수 뒤 2시간/.test(tiles[2].body) && /1219-28 착수 없음 4시간 46분/.test(tiles[2].body), 'stall drawer explains the rule and the numbers');
+  const done = f.cmdDoneToday(['[완료] 꼬망 · 1219-58 · 12-19 23:55 · 재빌드 순서 확정 / 금지: 제출', '[완료] 햄찌 · 12-18 10:00 · 1218-2 · 어제 일',
+    '[배정→여왕2] 쪼꼬 · 12-19 18:14 · 1219-28 · 허브 확인', '[완료] 햄찌 · 12-19 22:10 · 1219-52 · [Web-Arcade PR 60](https://x/60) squash 머지(main 9c6cc2c)'], now, 540);
+  assert.strictEqual(done.map(f.cmdLine).join(' | '), '12-19 23:55 꼬망 완료 1219-58 — 재빌드 순서 확정 | 12-19 22:10 햄찌 완료 1219-52 — Web-Arcade PR 60 머지', 'today only, no tags, links or hashes');
+  const usage = { state: 'warn', line: '아끼기 1 · 더 쓰기 2', body: 'b', n: { save: 1, more: 2, fit: 0, unseen: 1 } };
+  const waits = f.cmdWaits({ rows: [{ what: '경매전 확정', why: '1218-34 완료' }, { what: '링크 열어 보기', why: '' }] }, status, now, 540);
+  assert.deepStrictEqual(waits, ['', ''], 'no 바뀐 시각 → no waited time');
+  const st2 = Object.assign({}, status, { work: status.work.concat([{ no: '1218-34', what: 'x', state: '기다림', next: '대표님 확인', at: '12-19 06:20' }]) });
+  assert.strictEqual(f.cmdWaits({ rows: [{ what: '경매전 확정', why: '1218-34 완료' }] }, st2, now, 540)[0], '16시간째 기다림');
+  const tiles = f.cmdTiles({ dec, waits: ['16시간째 기다림'], work: w, agents: ag, who: '대표님', ctrl: 'C', svc: { total: 12, ok: 11, fail: 1, unknown: 0 },
+    pr: { open: 2, bad: 1, review: 1, lines: ['· a #1 · 충돌'] }, deadlines: dl, done, usage });
+  assert.strictEqual(tiles.map((t) => t.key + '=' + t.value).join(' '), 'decide=2 blocked=1 stall=4 svc=11/12 done=2 pr=2 token=2 due=D-1');
+  assert.strictEqual(tiles.map((t) => t.tone).join(','), 'warn,bad,bad,bad,ok,bad,warn,warn');
+  assert.ok(/16시간째 기다림/.test(tiles[0].sub), 'waited time on the decision tile');
+  assert.ok(/배정 담당 C/.test(tiles[2].body) && /1219-28 착수 없음 4시간 46분/.test(tiles[2].body) && !/\[변경\]/.test(tiles[2].body), 'stall drawer explains the rule in plain words');
   const unseen = f.cmdTiles({ dec: { ok: false, why: 'x' }, work: { ok: false, why: 'y' }, agents: [], svc: {}, deadlines: [] });
-  assert.strictEqual(unseen.map((t) => t.value).join(','), '–,–,0,0,–,–', 'unseen stays a dash, never a guessed number');
+  assert.strictEqual(unseen.map((t) => t.value).join(','), '–,–,0,–,0,0,–,–', 'unseen stays a dash, never a guessed number');
+  // 지난번 본 뒤: 처음 연 것이면 null, 아니면 그 뒤 시각의 줄만
+  assert.strictEqual(f.cmdSince(['[완료] 꼬망 · 1219-58 · 12-19 23:55 · x'], 0, now, 540), null);
+  assert.strictEqual(f.cmdSince(['[완료] 꼬망 · 1219-58 · 12-19 22:55 · x', '[완료] 꼬망 · 1219-57 · 12-19 20:00 · y'], Date.UTC(2026, 11, 19, 12, 0), now, 540).length, 1);
+  // 사람이 읽는 줄: 꺾쇠 태그 · 링크 · 역슬래시 · '/ 금지' 꼬리 없음
+  const hm = f.cmdLine(f.cmdHuman('\\[배정→여왕2\\] 쪼꼬 · 12-19 18:14 · 1219-28 · 허브 확인 / 금지: 새 기능'));
+  assert.strictEqual(hm, '12-19 18:14 쪼꼬 여왕2에게 배정 1219-28 — 허브 확인');
   // 화면: 맨 위(폰은 현황 탭 첫 칸 · 넓은 화면은 3단 위 한 줄), 읽기 전용 서랍, 44px 이상
   assert.ok(/id="cmdPane"[\s\S]*?id="cmdState"[\s\S]*?id="cmdTiles"[\s\S]*?id="sigList"[\s\S]*?id="agentsPane"/.test(html), 'markup before the three panes');
   assert.ok(/\.p-cmd\{order:-2\}/.test(css) && /html\[data-pane="board"\] \.p-cmd,html\[data-pane="chat"\] \.p-cmd\{display:none\}/.test(css), 'phones: first on 현황, hidden on other tabs');

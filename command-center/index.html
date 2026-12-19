@@ -654,7 +654,7 @@
     .ctile{min-height:76px;padding:10px 12px}
     .ctile .cv{font-size:24px}
     .sig{min-height:56px;padding:8px 12px}
-    .ctiles{grid-template-columns:repeat(3,minmax(0,1fr))}
+    .ctiles{grid-template-columns:repeat(4,minmax(0,1fr))}
     .sigs{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
     .p-agents{grid-area:ag}
     .p-kpi{grid-area:kpi}
@@ -674,7 +674,7 @@
   }
   @media (min-width:1280px){
     .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
-    .ctiles{grid-template-columns:repeat(6,minmax(0,1fr))}
+    .ctiles{grid-template-columns:repeat(8,minmax(0,1fr))}
   }
 </style>
 </head>
@@ -730,7 +730,7 @@
             <button class="kpi" id="kpiDone" type="button" data-col="done"><span class="kl">오늘 완료</span><span class="kv" id="kpiDoneN">–</span><span class="ks" id="kpiDoneS">완료 보고와 머지</span></button>
             <div class="kpi" id="kpiSvc"><span class="kl">라이브 서비스</span><span class="kv" id="kpiSvcN">–</span><span class="ks" id="kpiSvcS">접속 상태</span><span class="st" data-s="bad" id="kpiSvcBad" hidden>이상</span></div>
           </div>
-          <div class="ph"><h2 id="glTitle">운영 한눈에</h2><span class="cnt" id="glCount"></span></div>
+          <div class="ph"><h2 id="glTitle">홍보 숫자</h2><span class="cnt" id="glCount"></span></div>
           <div class="tlist glance" id="glanceList" aria-labelledby="glTitle"></div>
         </section>
 
@@ -2239,6 +2239,7 @@
     if (n.fit) parts.push("알맞음 " + n.fit);
     if (n.more) parts.push("더 쓰기 " + n.more);
     if (n.unseen) parts.push("못 봄 " + n.unseen);
+    out.n = n;
     out.state = n.unseen === lines.length ? "unseen" : n.save ? "warn" : "ok";
     out.chip = out.state === "unseen" ? "못 봄" : n.save ? "아끼기 " + n.save : "정상";
     out.line = parts.join(" · ");
@@ -2509,15 +2510,66 @@
     if (fresh && fresh.board.stale) { o = { s: "bad", label: "판 멈춤", text: "현황판이 " + fresh.board.age.replace(/ 전$/, "") + "째 그대로예요 — Pages 실행을 확인해 주세요 · " + o.text, src: o.src }; }
     return o;
   }
-  // 관리 숫자 6칸 — 받은 데이터에서만 센다. x = { dec, work, agents, pr:{open,bad,review,lines}, svc:{total,ok,fail,unknown}, deadlines, who }
+  // 노션 작업 기록 한 줄 → 사람이 읽는 한 줄. 「[완료] 이름 · 1219-58 · 12-19 23:55 · 할 일 / 금지…」 → { when, who, act, no, text }.
+  // 꺾쇠 태그·링크 문법·역슬래시·'/ 금지·완료 조건' 꼬리를 걷어 내고, 지어낸 말은 넣지 않는다.
+  var CMD_ACT = [[/^배정→(.+)$/, "$1에게 배정"], [/^대기→(.+)$/, "$1 대기 걸어 둠"], [/^보류→?(.*)$/, "보류"], [/^지시→(.+)$/, "대표님 지시"], [/^확인→(.+)$/, "확인 요청"],
+    [/^착수$/, "착수"], [/^완료$/, "완료"], [/^막힘$/, "막힘"], [/^머지$/, "머지"], [/^검토$/, "검토"], [/^변경$/, "담당 변경"], [/^취소$/, "취소"], [/^넘김$/, "넘김"],
+    [/^메모$/, "메모"], [/^개선점$/, "개선점"], [/^긴급/, "긴급"], [/^.*확인필요$/, "확인 필요"], [/^계획$/, "계획"], [/^대기$/, "대기"]];
+  function cmdHuman(text) {
+    var s = String(text || "").replace(/\[([^\]]+)\]\((?:https?:)?[^)]*\)/g, "$1").replace(/\\([\[\]~*_<>$])/g, "$1").replace(/\s+/g, " ").trim();
+    var m = /^\[([^\]]{1,40})\]\s*(.*)$/.exec(s), tag = m ? m[1].replace(/\s+/g, "") : "", rest = m ? m[2] : s, act = "";
+    for (var i = 0; tag && i < CMD_ACT.length; i++) if (CMD_ACT[i][0].test(tag)) { act = tag.replace(CMD_ACT[i][0], CMD_ACT[i][1]); break; }
+    if (tag && !act) act = tag;
+    var segs = rest.split(" · "), who = "", no = "", when = "", body = [];
+    segs.forEach(function (x, k) {
+      var t = x.trim();
+      if (!when && /^(?:20\d\d-)?\d{1,2}-\d{1,2} \d{1,2}:\d\d$/.test(t)) { when = t.replace(/^20\d\d-/, ""); return; }
+      if (!no && /^\d{4}-\d{1,3}$/.test(t)) { no = t; return; }
+      if (k === 0 && t.length <= 8 && !/\s/.test(t.replace(/^\S+\s/, ""))) { who = t.replace(/^[^\w가-힣]+\s*/, ""); return; }
+      body.push(t);
+    });
+    var out = body.join(" · ").split(" / ")[0].replace(/\s*\((?:main\s+)?[0-9a-f]{7,40}\)/g, "").replace(/\bsquash\s+/g, "").trim();
+    return { when: when, who: who, act: act, no: no, text: out.length > 90 ? out.slice(0, 89) + "…" : out };
+  }
+  function cmdLine(h) { return [h.when, h.who, h.act, h.no].filter(Boolean).join(" ") + (h.text ? " — " + h.text : ""); }
+  // 오늘(현지 날짜) 쓴 [완료]·[머지] 줄 → 사람이 읽는 목록(최근 먼저). texts = 노션 줄 문자열들.
+  function cmdDoneToday(texts, nowMs, off) {
+    var t = new Date(nowMs + (off == null ? 540 : off) * 60000), md = (t.getUTCMonth() + 1) + "-" + t.getUTCDate();
+    return (texts || []).map(cmdHuman).filter(function (h) {
+      if (h.act !== "완료" && h.act !== "머지") return false;
+      var m = /^(\d{1,2})-(\d{1,2})/.exec(h.when);
+      return !!m && (+m[1]) + "-" + (+m[2]) === md;
+    }).sort(function (a, b) { return b.when.localeCompare(a.when); });
+  }
+  // 결정할 일이 얼마나 기다렸나: 줄 안의 번호(1218-34)를 「지금 하는 일」 표에서 찾아 그 줄의 바뀐 시각부터 잰다. 번호가 없으면 비워 둔다.
+  function cmdWaits(dec, status, nowMs, off) {
+    var work = status && status.ok && Array.isArray(status.work) ? status.work : [];
+    return ((dec && dec.rows) || []).map(function (r) {
+      var nos = (String(r.what || "") + " " + String(r.why || "")).match(/\d{4}-\d{1,3}/g) || [], best = 0;
+      nos.forEach(function (no) {
+        work.forEach(function (w) { if (w && String(w.no || "").indexOf(no) >= 0) { var at = cmdAt(w.at, nowMs, off); if (at && (!best || at < best)) best = at; } });
+      });
+      return best && nowMs >= best ? cmdSpan(nowMs - best) + "째 기다림" : "";
+    });
+  }
+  // 지난번 본 뒤 새로 쓴 기록(시각이 prev 보다 늦은 줄) → 사람이 읽는 목록(최근 먼저). prev = 0 이면 처음 연 것.
+  function cmdSince(texts, prevMs, nowMs, off) {
+    if (!prevMs) return null;
+    return (texts || []).map(cmdHuman).filter(function (h) { var at = cmdAt(h.when, nowMs, off); return at && at > prevMs; })
+      .sort(function (a, b) { return b.when.localeCompare(a.when); });
+  }
+  // 관리 숫자 8칸 — 받은 데이터에서만 센다. 대표님이 화면을 열며 묻는 순서: 내가 정할 것 → 막힌 것 → 멈춘 사람 → 고장 → 오늘 끝난 것 → PR → 토큰 → 마감.
+  // x = { dec, waits, work, agents, pr:{open,bad,review,lines}, svc:{total,ok,fail,unknown}, svcLines, done:[cmdHuman], usage:glanceUsage(), deadlines, who, ctrl }
   function cmdTiles(x) {
     var who = x.who || "대표님", dec = x.dec || { ok: false }, work = x.work || { ok: false, blocked: [], mine: [] }, ag = x.agents || [];
     var pr = x.pr || { open: 0, bad: 0, review: 0, lines: [] }, svc = x.svc || {}, dl = x.deadlines || [];
     var stop = ag.filter(function (a) { return a.s === "bad" || a.s === "review" || a.mismatch; });
     var tiles = [];
+    var waits = x.waits || [];
     tiles.push(dec.ok ? { key: "decide", label: "결정할 일", value: String(dec.n), tone: dec.n ? "warn" : "ok",
-      sub: dec.n ? "1순위 " + dec.rows[0].what : "지금 결정할 일 없음",
-      body: dec.n ? dec.rows.map(function (r) { return r.rank + ". " + r.what + (r.why ? "\n   " + r.why : ""); }).join("\n") : "일 현황표에 결정할 일이 없어요" } :
+      sub: dec.n ? "1순위 " + dec.rows[0].what + (waits[0] ? " · " + waits[0] : "") : "지금 결정할 일 없음",
+      body: dec.n ? dec.rows.map(function (r, i) { return r.rank + ". " + r.what + (r.why ? "\n   " + r.why : "") + (waits[i] ? "\n   " + waits[i] : ""); }).join("\n") +
+        "\n\n정하신 것은 지시 창구로 \"1번 확정\"처럼 보내면 돼요." : "일 현황표에 결정할 일이 없어요" } :
       { key: "decide", label: "결정할 일", value: "–", tone: "unseen", sub: "못 봄", body: "못 봄 · " + (dec.why || "일 현황표를 못 읽었어요") });
     var bl = work.ok ? work.blocked : [], mine = work.ok ? work.mine.filter(function (r) { return r.k !== "blocked"; }) : [];
     tiles.push(work.ok ? { key: "blocked", label: "막힌 일", value: String(bl.length), tone: bl.length ? "bad" : "ok",
@@ -2525,17 +2577,24 @@
       body: (bl.length ? bl.map(function (r) { return "· " + r.no + " " + r.what + " — " + r.who + (r.next ? " · 다음: " + r.next : "") + (r.at ? " · " + r.at : ""); }).join("\n") : "막힌 일 없음") +
         (mine.length ? "\n\n" + who + " 차례인 일\n" + mine.map(function (r) { return "· " + r.no + " " + r.what + " — " + r.state; }).join("\n") : "") } :
       { key: "blocked", label: "막힌 일", value: "–", tone: "unseen", sub: "못 봄", body: "못 봄 · " + (work.why || "") });
-    tiles.push({ key: "stall", label: "멈춘 담당", value: String(stop.length), tone: ag.some(function (a) { return a.s === "bad"; }) ? "bad" : stop.length ? "warn" : "ok",
+    tiles.push({ key: "stall", label: "멈춤·지연 담당", value: String(stop.length), tone: ag.some(function (a) { return a.s === "bad"; }) ? "bad" : stop.length ? "warn" : "ok",
       sub: stop.length ? stop.map(function (a) { return a.name; }).slice(0, 3).join("·") + (stop[0].stall ? " · " + stop[0].stall.kind + " " + cmdSpan(stop[0].stall.ms) : "") : "모두 움직이는 중",
       body: stop.length ? stop.map(function (a) {
         return "· " + a.name + " " + a.label + (a.now ? " — " + a.now : "") + a.stalls.map(function (z) { return "\n   " + z.no + " " + z.kind + " " + cmdSpan(z.ms) + (z.what ? " · " + z.what : ""); }).join("");
-      }).join("\n") + "\n\n규칙(" + (x.ctrl || "컨트롤 타워") + "): 배정·착수 뒤 2시간 결과가 없으면 [변경]으로 1번 넘깁니다." : "2시간 넘게 멈춘 배정이 없어요" });
+      }).join("\n") + "\n\n규칙: 맡은 일이 2시간 넘게 그대로면 다른 담당에게 1번 넘겨요(배정 담당 " + (x.ctrl || "컨트롤 타워") + ")." : "2시간 넘게 멈춘 배정이 없어요" });
+    tiles.push(!svc.total ? { key: "svc", label: "서비스", value: "–", tone: "unseen", sub: "등록된 서비스 없음", body: "등록된 서비스가 없어요" } :
+      svc.unknown === svc.total ? { key: "svc", label: "서비스", value: "–/" + svc.total, tone: "unseen", sub: "상태 확인 전", body: "아직 응답을 확인하지 않았어요" } :
+      { key: "svc", label: "서비스", value: svc.ok + "/" + svc.total, tone: svc.fail ? "bad" : "ok", sub: svc.fail ? "열리지 않는 곳 " + svc.fail + "곳" : "모두 열림", body: (x.svcLines || []).join("\n") || "" });
+    var dn = x.done || [], dN = Math.max(typeof x.doneN === "number" ? x.doneN : 0, dn.length);
+    tiles.push({ key: "done", label: "오늘 끝남", value: String(dN), tone: dN ? "ok" : "unseen",
+      sub: dn.length ? (dn[0].who ? dn[0].who + " · " : "") + (dn[0].text || dn[0].no) : dN ? "완료 보고·머지 " + dN + "건" : "오늘 끝난 일 아직 없음",
+      body: dn.length ? dn.map(function (h) { return "· " + cmdLine(h); }).join("\n") : "오늘 날짜로 적힌 완료·머지 기록이 아직 없어요" });
     tiles.push({ key: "pr", label: "열린 PR", value: String(pr.open), tone: pr.bad ? "bad" : pr.open ? "warn" : "ok",
       sub: pr.open ? (pr.bad ? "충돌·실패 " + pr.bad + " · " : "") + "검토 기다림 " + (pr.review || 0) : "열린 PR 없음",
       body: (pr.lines && pr.lines.length ? pr.lines.join("\n") : "열린 PR이 없어요") + "\n\n규칙: 머지 기다리는 PR이 8개 이상이면 새 개발을 주지 않습니다." });
-    tiles.push(!svc.total ? { key: "svc", label: "서비스", value: "–", tone: "unseen", sub: "등록된 서비스 없음", body: "등록된 서비스가 없어요" } :
-      svc.unknown === svc.total ? { key: "svc", label: "서비스", value: "–/" + svc.total, tone: "unseen", sub: "상태 확인 전", body: "아직 응답을 확인하지 않았어요" } :
-      { key: "svc", label: "서비스", value: svc.ok + "/" + svc.total, tone: svc.fail ? "bad" : "ok", sub: svc.fail ? "응답 없음 " + svc.fail + "곳" : "모두 응답", body: (x.svcLines || []).join("\n") || "" });
+    var us = x.usage || null, un = us && us.n;
+    tiles.push(!us || us.state === "unseen" ? { key: "token", label: "토큰 여유", value: "–", tone: "unseen", sub: "못 봄", body: (us && us.body) || "토큰 점검표를 못 읽었어요" } :
+      { key: "token", label: "토큰 여유", value: String(un.more), tone: un.save ? "warn" : "ok", sub: us.line, body: us.body + "\n\n더 쓰기 = 일을 더 줄 수 있는 담당, 아끼기 = 긴급만 주는 담당이에요." });
     var d0 = dl[0];
     tiles.push(d0 ? { key: "due", label: "다음 마감", value: d0.dday, tone: d0.d <= 3 ? "warn" : "ok", sub: d0.date + " " + d0.label,
       body: dl.map(function (d) { return d.dday + " · " + d.date + " · " + d.label; }).join("\n") } :
@@ -2740,7 +2799,7 @@
     return { s: "wait", label: LEDGER_LABEL[j.stage] || "" };
   }
   function ledgerSub(j) {
-    return [j.to ? "담당 " + j.to : "", j.by ? "검토 " + j.by : "", j.pr, j.sha ? "커밋 " + j.sha : "", j.when].filter(Boolean).join(" · ");
+    return [j.to ? "담당 " + j.to : "", j.by ? "검토 " + j.by : "", j.pr, j.when].filter(Boolean).join(" · ");
   }
   function ledgerTally(jobs) {
     var o = { open: 0, blocked: 0, review: 0, gate: 0 };
@@ -2986,6 +3045,14 @@
       var pre = j.stage === "blocked" ? "막힘 · " : j.stage === "assigned" ? "착수 전 · " : "";
       return { name: a.name, state: j.stage === "blocked" ? "review" : j.stage === "assigned" ? "wait" : "doing", job: pre + j.no + " · " + (j.what || j.pr || ledgerSub(j)), item: null };
     }), box = clear($("#agentList"));
+    // 현황표 「담당별 상태」를 읽었으면 카드도 그 상태·지금 하는 일을 따른다(위 신호등과 같은 말 · 1219-32).
+    var stRows = live && live.status && live.status.ok && Array.isArray(live.status.agents) ? live.status.agents : [];
+    if (stRows.length) ag = ag.map(function (a) {
+      var r = stRows.filter(function (x) { return x && cmdSame(x.who, a.name); })[0];
+      if (!r) return a;
+      var tone = cmdTone(r.state).s;
+      return { name: a.name, state: tone === "done" ? "doing" : tone === "wait" ? "wait" : "review", job: String(r.now || "").trim() || a.job, item: null };
+    });
     txt($("#agCount"), ag.length ? "작업중 " + ag.filter(function (a) { return a.state === "doing"; }).length + " · " + ag.length + "명" : "");
     if (box) {
       if (!ag.length) box.appendChild(el("p", "empty-note", "등록된 에이전트가 없어요 — 설정에서 추가할 수 있어요"));
@@ -3013,6 +3080,7 @@
     if (kb) { if (dec.ok) kb.setAttribute("data-jump", "decideList"); else kb.removeAttribute("data-jump"); }
     if (dec.ok) setKpi("kpiMine", String(dec.n), "일 현황표 기준" + (dec.checked ? " · " + dec.checked + " 확인" : ""), dec.n ? "warn" : "");
     else setKpi("kpiMine", String(k.mine), k.mine ? "대표님 승인·결정이 필요한 일" : "확인 대기 중인 항목이 없어요", k.mine ? "warn" : "");
+    dec.waits = cmdWaits(dec, live && live.status, Date.now(), tzOffsetMin(new Date()));
     renderPlan(dec);
     setKpi("kpiDoing", String(k.doing), k.doingItems ? "작업 " + k.doingItems + "건이 움직이는 중" : "지금 진행 중인 작업이 없어요", "");
     setKpi("kpiDone", String(k.done), k.done ? "완료 보고 " + k.reports + " · 머지 " + k.merged : "오늘 끝난 작업은 아직 없어요", "");
@@ -3021,7 +3089,7 @@
     var bad = $("#kpiSvcBad"); if (bad) { bad.hidden = !k.svcFail; bad.textContent = "이상 " + k.svcFail; }
     var mb = $("#mineBadge"); if (mb) { mb.hidden = !k.mine; mb.textContent = String(k.mine); }
     renderGlance(items, jobs, svc);
-    renderCmd(jobs, svc, dec, names);
+    renderCmd(jobs, svc, dec, names, k);
     renderBoard(items);
   }
   // ⓪ 관리 한눈에(v4.5) — 전체 상태 1줄 · 관리 숫자 6칸 · 담당 신호등. 원본은 노션 「일 현황표」와 작업 기록, 화면은 거울(누르면 서랍에서 읽기·지시 복사만).
@@ -3032,16 +3100,32 @@
     return v;
   }
   var CMD_CHIP = { ok: "done", warn: "review", bad: "bad", unseen: "wait" };
-  function renderCmd(jobs, svc, dec, names) {
+  // 「지난번 본 뒤」: 이 브라우저에만(localStorage) 마지막으로 본 시각을 둔다. 페이지를 연 뒤 처음 그릴 때의 이전 값이 기준.
+  var SEEN_KEY = "monomint.command.seen.v1", SEEN_PREV = null, SEEN_SAVED = false;
+  function cmdSeenPrev() {
+    if (SEEN_PREV === null) { SEEN_PREV = 0; try { var v = JSON.parse(localStorage.getItem(SEEN_KEY) || "null"); if (v && typeof v.at === "number") SEEN_PREV = v.at; } catch (e) {} }
+    return SEEN_PREV;
+  }
+  function cmdSeenSave(now) { try { localStorage.setItem(SEEN_KEY, JSON.stringify({ at: now })); } catch (e) {} }
+  function cmdSeenMark(now) {
+    if (SEEN_SAVED || !live) return;
+    SEEN_SAVED = true;
+    cmdSeenSave(now);
+    // 화면을 떠날 때(탭 숨김) 그 시각을 '마지막으로 본 때'로 남긴다.
+    document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") cmdSeenSave(Date.now()); });
+  }
+  function renderCmd(jobs, svc, dec, names, k) {
     var now = Date.now(), off = tzOffsetMin(new Date(now)), st = live && live.status, who = ((P && P.notion) || {}).decisionLabel || "대표님";
     var fresh = cmdFresh(st && st.checked, live && live.generated_at, now, off);
     var agentsList = cmdAgents(st, names, cmdStalls(jobs, now, off), now, off), work = cmdWork(st, who);
     var ov = cmdOverall(st, fresh, agentsList, work, dec);
-    // 신선도 한 줄: 현황표 확인 시각(컨트롤 타워 매시 회차) · 판 만든 시각(Pages 30분마다)
+    // 신선도 한 줄: 현황표가 언제 고쳐졌나(컨트롤 타워 매시 회차) · 화면 데이터가 언제 만들어졌나(30분마다) · 지난번 본 뒤 새 기록
     var ctrl = (agents().filter(function (a) { return /^컨트롤\s*타워/.test(String(a.role || "")); })[0] || controller() || {}).name || "컨트롤 타워";
+    var texts = notionItems().map(function (it) { return it && it.text; }).filter(Boolean), since = cmdSince(texts, cmdSeenPrev(), now, off);
     var fr = [];
-    if (fresh.table.at) fr.push("현황표 " + fresh.table.at + " 확인" + (fresh.table.age ? "(" + fresh.table.age + ")" : "") + (fresh.table.stale ? " · 늦음" : ""));
-    if (fresh.board.age) fr.push("판 " + fresh.board.age + (fresh.board.stale ? " · 멈춤" : ""));
+    if (fresh.table.age) fr.push("현황표 " + fresh.table.age + " 갱신" + (fresh.table.stale ? "(늦음)" : ""));
+    if (fresh.board.age) fr.push("데이터 " + fresh.board.age + (fresh.board.stale ? "(멈춤)" : ""));
+    if (since) fr.push(since.length ? "지난번 본 뒤 새 기록 " + since.length + "줄" : "지난번 본 뒤 새 기록 없음");
     txt($("#cmdFresh"), fr.join(" · ") || (st && !st.ok ? "현황표 못 봄" : ""));
     var sb = $("#cmdState");
     if (sb) {
@@ -3049,14 +3133,17 @@
       sb.setAttribute("data-view", "cmd:state");
       txt($("#cmdStateL"), ov.label);
       txt($("#cmdStateT"), ov.text);
-      var g = st && st.ok && st.glance ? st.glance : {};
-      cmdView("cmd:state", "전체 상태 · " + ov.label, { s: ov.s, label: ov.label },
-        [ov.text, g.mine ? who + "이 할 것: " + g.mine : "", g.blocked ? "막힌 일: " + g.blocked : "",
-          "", fr.length ? fr.join("\n") : "", fresh.table.stale ? "현황표가 80분 넘게 안 바뀌었어요 — " + ctrl + " 매시 회차를 확인해 주세요." : "",
-          fresh.board.stale ? "판이 1시간 넘게 그대로예요 — Actions 「Pages (board.json)」 실행을 확인해 주세요." : "",
-          st && !st.ok ? "현황표 못 봄 · " + st.why : "", "", "원본: 노션 「일 현황표」 「오늘 한눈에」 · 화면은 거울이라 고치기는 노션에서 합니다"].filter(function (x, i, a) { return x || (a[i - 1] && i < a.length - 1); }).join("\n").replace(/\n{3,}/g, "\n\n"));
+      var g = st && st.ok && st.glance ? st.glance : {}, parts = [ov.text];
+      if (g.mine) parts.push(who + "이 할 것: " + g.mine);
+      if (g.blocked) parts.push("막힌 일: " + g.blocked);
+      if (since && since.length) parts.push("지난번 본 뒤 새 기록 " + since.length + "줄\n" + since.slice(0, 8).map(function (h) { return "· " + cmdLine(h); }).join("\n") + (since.length > 8 ? "\n· 그 밖 " + (since.length - 8) + "줄" : ""));
+      if (fresh.table.at) parts.push("현황표 " + fresh.table.at + " 갱신" + (fresh.table.stale ? " — 80분 넘게 그대로예요. " + ctrl + " 회차를 확인해 주세요." : ""));
+      if (fresh.board.stale) parts.push("화면 데이터가 1시간 넘게 그대로예요 — GitHub Actions 「Pages (board.json)」 실행을 확인해 주세요.");
+      if (st && !st.ok) parts.push("현황표 못 봄 · " + st.why);
+      parts.push("원본은 노션 「일 현황표」예요. 이 화면은 보여 주기만 해요.");
+      cmdView("cmd:state", "전체 상태 · " + ov.label, { s: ov.s, label: ov.label }, parts.join("\n\n"));
     }
-    // 관리 숫자 6칸
+    // 관리 숫자 8칸
     var open = 0, bad = 0, lines = [];
     mergedRepos().forEach(function (r) {
       (r && Array.isArray(r.prs) ? r.prs : []).forEach(function (p) {
@@ -3068,15 +3155,17 @@
       });
     });
     var idx = svcIndex(live && live.services), svcLines = ((P && P.liveApps) || []).filter(function (a) { return a && typeof a === "object"; }).map(function (a) {
-      var r = idx[a.url], k = svcState(r); return (k === "fail" ? "✗ " : k === "ok" ? "✓ " : "· ") + (a.name || a.url || "") + " · " + (k === "ok" ? "정상" : k === "fail" ? "응답 없음" + (r && r.status ? "(" + r.status + ")" : "") : "확인 전");
+      var r = idx[a.url], k = svcState(r); return (k === "fail" ? "✗ " : k === "ok" ? "✓ " : "· ") + (a.name || a.url || "") + " · " + (k === "ok" ? "열림" : k === "fail" ? "안 열림" : "확인 전");
     });
     var base = (BASE && BASE.profile) || {}, ms = Array.isArray(P && P.milestones) ? P.milestones : (Array.isArray(base.milestones) ? base.milestones : []);
-    var tiles = cmdTiles({ dec: dec, work: work, agents: agentsList, who: who, ctrl: ctrl, svc: svc, svcLines: svcLines, deadlines: cmdDeadlines(ms, now, off),
+    var tiles = cmdTiles({ dec: dec, waits: cmdWaits(dec, st, now, off), work: work, agents: agentsList, who: who, ctrl: ctrl, svc: svc, svcLines: svcLines,
+      deadlines: cmdDeadlines(ms, now, off), done: cmdDoneToday(texts, now, off), doneN: k ? k.done : undefined, usage: glanceUsage(live && live.usage, now, off),
       pr: { open: open, bad: bad, review: ledgerTally(jobs).review, lines: lines } });
+    cmdSeenMark(now);
     var tb = clear($("#cmdTiles"));
     if (tb) tiles.forEach(function (t) {
       var id = "cmd:" + t.key, b = el("button", "ctile");
-      cmdView(id, t.label + " " + t.value, { s: CMD_CHIP[t.tone] || "wait", label: t.value }, t.sub + "\n\n" + t.body + "\n\n원본: 노션 「일 현황표」·작업 기록 · 화면은 읽기 전용");
+      cmdView(id, t.label + " " + t.value, { s: CMD_CHIP[t.tone] || "wait", label: t.value }, t.body);
       b.type = "button";
       b.setAttribute("data-view", id);
       b.setAttribute("data-cmd", t.key);
@@ -3104,7 +3193,7 @@
         ["지금 하는 일: " + (a.now || "—"), "마지막 기록: " + (a.last || "—") + (a.age ? " (" + a.age + ")" : ""),
           a.stalls.length ? "\n작업 기록상 멈춘 번호\n" + a.stalls.map(function (z) { return "· " + z.no + " " + z.kind + " " + cmdSpan(z.ms) + (z.what ? " · " + z.what : ""); }).join("\n") : "",
           a.mismatch ? "\n현황표는 " + a.label + "인데 작업 기록상 2시간 넘게 멈춘 번호가 있어요 — " + ctrl + " 확인이 필요해요." : "",
-          "\n원본: 노션 「일 현황표」 「담당별 상태」" + (a.src === "log" ? "(못 읽어 작업 기록으로만 봄)" : "") + " · 「지시 복사」는 재촉 1줄을 복사만 합니다"].filter(Boolean).join("\n"),
+          "\n" + (a.src === "log" ? "현황표를 못 읽어 작업 기록으로만 봤어요." : "원본은 노션 「일 현황표」예요.") + " 「지시 복사」를 누르면 이 담당에게 보낼 재촉 1줄이 복사돼요."].filter(Boolean).join("\n"),
         { who: a.name, what: nudge || "지금 상황 1줄을 작업 기록에 적어 주세요" });
       var b = el("button", "sig"), s = el("span", "st", a.label);
       s.setAttribute("data-s", a.s);
@@ -3141,7 +3230,9 @@
         b.setAttribute("aria-haspopup", "dialog");
         b.appendChild(statusChip(VIEW[id]));
         b.appendChild(el("span", "tt", r.what));
-        if (r.why) b.appendChild(el("span", "tm", r.why));
+        var wt = dec.waits && dec.waits[i];
+        if (r.why || wt) b.appendChild(el("span", "tm", [r.why, wt].filter(Boolean).join(" · ")));
+        if (wt) VIEW[id].body = wt + "\n\n" + VIEW[id].body;
         b.title = r.what;
         box.appendChild(b);
       });
@@ -3198,17 +3289,9 @@
   function renderGlance(items, jobs, svc) {
     var box = clear($("#glanceList"));
     if (!box) return;
-    var now = Date.now(), off = tzOffsetMin(new Date(now)), idx = svcIndex(live && live.services);
-    var svcRows = ((P && P.liveApps) || []).filter(function (a) { return a && typeof a === "object"; }).map(function (a) {
-      var r = idx[a.url]; return { name: a.name || a.url || "", state: svcState(r), status: r ? r.status : 0, ms: r ? r.ms : 0 };
-    });
-    var at = live && live.services_checked_at, gate = ledgerOpen(jobs).filter(function (j) { return j.gate; });
+    // v4.5: 토큰 · PR · 결정 · 서비스는 맨 위 「관리 한눈에」 칸으로 올라가서 여기에는 홍보 숫자만 남긴다(같은 숫자를 두 번 보이지 않게).
     var rows = [
-      glanceUsage(live && live.usage, now, off),
-      glancePromo(live && live.promo),
-      glancePr(mergedRepos(), alertsVisible(), ledgerTally(jobs).review),
-      glanceGate(homeMine(items).map(function (x) { return x.title; }), gate.map(function (j) { return j.no + " · " + (j.what || j.pr || "머지 결정"); }), ((P && P.notion) || {}).decisionLabel, planDecide(live && live.decisions)),
-      glanceSvc(svc, svcRows, at ? md(at) + " " + hm(at) : "")
+      glancePromo(live && live.promo)
     ];
     var need = rows.filter(function (g) { return g.state === "bad" || g.state === "warn"; }).length, unseen = rows.filter(function (g) { return g.state === "unseen"; }).length;
     txt($("#glCount"), (need ? "볼 것 " + need : "모두 괜찮음") + (unseen ? " · 못 봄 " + unseen : ""));
@@ -3236,8 +3319,9 @@
     if (!open.length) box.appendChild(el("p", "empty-note", agentSel ? agentSel + " — 번호가 붙은 열린 일이 없어요" : "번호가 붙은 열린 일이 없어요"));
     (ledgerAll ? open : open.slice(0, 8)).forEach(function (j) {
       var st = ledgerState(j), id = "ledger:" + j.no;
-      VIEW[id] = { id: id, src: "ledger", ls: st, who: j.to, title: j.no + " · " + (j.what || j.pr || "할 일 줄을 못 읽었어요(위 100줄 밖)"), what: j.no + " " + (j.what || ""),
-        state: st.label, when: "", body: [ledgerSub(j)].concat(j.lines.slice().reverse()).join("\n") };
+      var hum = j.lines.slice().reverse().map(cmdHuman), gist = j.what || j.pr || ((hum.filter(function (h) { return h.text; })[0] || {}).text) || "할 일 설명은 작업 기록에 있어요";
+      VIEW[id] = { id: id, src: "ledger", ls: st, who: j.to, title: j.no + " · " + gist, what: j.no + " " + (j.what || ""),
+        state: st.label, when: "", body: [ledgerSub(j) + (j.sha ? " · 본 커밋 " + j.sha : ""), ""].concat(hum.map(cmdLine)).join("\n") };
       var b = el("button", "trow");
       b.type = "button";
       b.setAttribute("data-view", id);

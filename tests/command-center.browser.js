@@ -229,34 +229,32 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
     check('390 all services up: 12/12 style number and no red badge', /^(\d+)\/\1$/.test(L.svc) && L.svcBad, JSON.stringify(L));
     await context.close();
   }
-  // v4.3 운영 한눈에: 토큰 사용량 · 홍보 숫자 · PR 검토·알림 · 대표님 결정 · 서비스 점검 5줄이 현황 한 화면에. 못 읽은 값은 '못 봄'.
+  // v4.3 → v4.5: 토큰 · PR · 결정 · 서비스는 맨 위 「관리 한눈에」 칸으로 올라가고, 아래 칸에는 홍보 숫자만 남는다(같은 숫자를 두 번 보이지 않게). 못 읽은 값은 '못 봄'.
   for (const width of [390, 1280]) {
     const { context, page, errors } = await open({ width });
     const G = await page.evaluate(() => {
       const box = document.querySelector('#glanceList'), r = box.getBoundingClientRect();
-      const line = (k) => ((document.querySelector('#glanceList [data-glance="' + k + '"] .tm') || {}).textContent || '');
-      const chip = (k) => ((document.querySelector('#glanceList [data-glance="' + k + '"] .st') || {}).textContent || '');
-      return { keys: [...box.querySelectorAll('.trow')].map((b) => b.getAttribute('data-glance')), shown: r.width > 0 && r.height > 0 && r.top < window.innerHeight * 3,
-        usage: line('usage'), usageChip: chip('usage'), promo: line('promo'), pr: line('pr'), prChip: chip('pr'), gate: chip('gate'), svc: chip('svc'),
-        sw: document.documentElement.scrollWidth <= document.documentElement.clientWidth };
+      const tile = (k) => { const b = document.querySelector('#cmdTiles [data-cmd="' + k + '"]'); return b ? b.querySelector('.cv').textContent + '|' + b.querySelector('.cs').textContent : ''; };
+      return { keys: [...box.querySelectorAll('.trow')].map((b) => b.getAttribute('data-glance')), shown: r.width > 0 && r.height > 0,
+        promo: ((document.querySelector('#glanceList [data-glance="promo"] .tm') || {}).textContent || ''),
+        token: tile('token'), pr: tile('pr'), svc: tile('svc'), sw: document.documentElement.scrollWidth <= document.documentElement.clientWidth };
     });
-    check(`${width}: 운영 한눈에 shows token use, promo numbers, PR review, decisions and service checks on the 현황 screen`,
-      G.keys.join() === 'usage,promo,pr,gate,svc' && G.shown && G.sw, JSON.stringify(G));
-    check(`${width}: token use counts 아끼기 / 더 쓰기 and marks unseen or day-old numbers as 못 봄`,
-      /아끼기 1/.test(G.usage) && /더 쓰기 1/.test(G.usage) && /못 봄 2/.test(G.usage) && G.usageChip === '아끼기 1', JSON.stringify(G));
-    check(`${width}: promo shows the latest recorded numbers, PR row flags the failing alert`,
-      /Orbit Merge · 좋아요 3 · 댓글 1/.test(G.promo) && G.prChip === '이상' && /열린 PR \d+/.test(G.pr) && /^\d+건$/.test(G.gate) && /^이상/.test(G.svc), JSON.stringify(G));
-    await page.click('#glanceList [data-glance="usage"]');
+    check(`${width}: 홍보 숫자 stays below; token use, PR and services sit in 관리 한눈에 (no duplicate rows)`, G.keys.join() === 'promo' && G.shown && G.sw, JSON.stringify(G));
+    check(`${width}: token tile counts 더 쓰기 and marks unseen or day-old numbers as 못 봄`,
+      /^1\|/.test(G.token) && /아끼기 1/.test(G.token) && /더 쓰기 1/.test(G.token) && /못 봄 2/.test(G.token), JSON.stringify(G));
+    check(`${width}: promo shows the latest recorded numbers; PR and service tiles flag trouble`,
+      /Orbit Merge · 좋아요 3 · 댓글 1/.test(G.promo) && /^\d+\|/.test(G.pr) && /열리지 않는 곳 1곳/.test(G.svc), JSON.stringify(G));
+    await page.click('#cmdTiles [data-cmd="token"]');
     await page.waitForSelector('#viewer:not([hidden])');
     const V = await page.evaluate(() => document.querySelector('#vwBody').textContent);
-    check(`${width}: tapping token use opens the drawer with reset times and the day-old rule`, /초기화 일요일 19:00/.test(V) && /하루 넘음, 마지막 오늘 54%/.test(V), V.slice(0, 300));
-    check(`${width}: 운영 한눈에 adds no console errors`, errors.length === 0, errors.join(' | '));
+    check(`${width}: tapping the token tile opens the drawer with reset times and the day-old rule`, /초기화 일요일 19:00/.test(V) && /하루 넘음, 마지막 오늘 54%/.test(V), V.slice(0, 300));
+    check(`${width}: token / promo views add no console errors`, errors.length === 0, errors.join(' | '));
     await context.close();
   }
   {
     const { context, page } = await open({ width: 390, calm: true });
-    const U = await page.evaluate(() => ['usage', 'promo'].map((k) => (document.querySelector('#glanceList [data-glance="' + k + '"] .st') || {}).textContent));
-    check('390 no tables read: token use and promo show 못 봄, never a guessed number', U.join() === '못 봄,못 봄', JSON.stringify(U));
+    const U = await page.evaluate(() => [(document.querySelector('#cmdTiles [data-cmd="token"] .cs') || {}).textContent, (document.querySelector('#glanceList [data-glance="promo"] .st') || {}).textContent]);
+    check('390 no tables read: token tile and promo show 못 봄, never a guessed number', U.join() === '못 봄,못 봄', JSON.stringify(U));
     await context.close();
   }
   for (const width of [320, 390]) {
@@ -692,7 +690,7 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
       const r = (q) => { const e = document.querySelector(q); return e ? e.getBoundingClientRect() : null; };
       return { kpi: document.querySelector('#kpiMineN').textContent, label: document.querySelector('#kpiMineL').textContent,
         rows: document.querySelectorAll('#decideList .trow').length, dc: document.querySelector('#dcCount').textContent,
-        gate: (document.querySelector('[data-glance="gate"] .st') || {}).textContent,
+        gate: (document.querySelector('#cmdTiles [data-cmd="decide"] .cv') || {}).textContent,
         parts: document.querySelectorAll('#partList .part').length, needs: document.querySelectorAll('#partList .pd').length,
         stages: [...document.querySelectorAll('#partList .st')].map((s) => s.textContent).join(','),
         sched: [...document.querySelectorAll('#schedList .sched-l li')].map((li) => li.textContent), daily: (document.querySelector('#schedList summary') || {}).textContent,
@@ -700,7 +698,7 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
         over: document.documentElement.scrollWidth - window.innerWidth, links: document.querySelectorAll('#screen-home a[href^="http"]').length,
         decTop: (r('#decideList') || {}).top, partsBottom: (r('#partList') || {}).bottom, kpisTop: (r('.kpis') || {}).top, vh: window.innerHeight };
     });
-    check(`${width}: 결정할 일 = 일 현황표 3건 on the list, the KPI and 운영 한눈에`, Q.kpi === '3' && Q.label === '결정할 일' && Q.rows === 3 && /^현황표 3건/.test(Q.dc) && Q.gate === '3건', JSON.stringify(Q));
+    check(`${width}: 결정할 일 = 일 현황표 3건 on the list, the KPI and the 관리 한눈에 tile`, Q.kpi === '3' && Q.label === '결정할 일' && Q.rows === 3 && /^현황표 3건/.test(Q.dc) && Q.gate === '3', JSON.stringify(Q));
     check(`${width}: 7 part cards, 대표 결정 on 5, stages read from the table`, Q.parts === 7 && Q.needs === 5 && Q.stages === '대기,준비,진행,진행,진행,단계 미정,준비', JSON.stringify(Q));
     check(`${width}: 향후 일정 hides past days, dated first, 매일 반복 folded`, Q.sched.length === 3 && !Q.sched.some((t) => /지난 일/.test(t)) && /사업자등록 완료 시/.test(Q.sched[2]) && /매일 반복 3개/.test(Q.daily), JSON.stringify(Q.sched));
     check(`${width}: no overflow, no outside links, tap targets ≥ 44px`, Q.over <= 0 && Q.links === 0 && Q.small === 0, JSON.stringify(Q));
@@ -751,7 +749,7 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
     for (const width of [320, 390, 1024, 1280]) {
       const narrow = width < 900;
       const { context, page, errors } = await open({ width, height: narrow ? 844 : 800, live: cmdLive });
-      await page.waitForFunction(() => document.querySelectorAll('#cmdTiles .ctile').length === 6 && document.querySelectorAll('#sigList .sig').length === 8);
+      await page.waitForFunction(() => document.querySelectorAll('#cmdTiles .ctile').length === 8 && document.querySelectorAll('#sigList .sig').length === 8);
       const C = await page.evaluate(() => {
         const r = (e) => e.getBoundingClientRect();
         const tiles = [...document.querySelectorAll('#cmdTiles .ctile')];
@@ -767,13 +765,13 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
           rowTops: [...new Set(tiles.map((b) => Math.round(r(b).top)))].length };
       });
       check(`${width}: 전체 상태 mirrors 「오늘 한눈에」`, C.state === 'review' && /여왕2 1219-28/.test(C.text), JSON.stringify(C));
-      check(`${width}: 관리 숫자 6칸 come from the data (결정 3 · 막힘 1 · 멈춘 담당 3 · 마감 D-day)`,
-        /^decide=3 blocked=1 stall=3 pr=\d+ svc=\d+\/\d+ due=(오늘|D-\d+)$/.test(C.tiles), C.tiles);
+      check(`${width}: 관리 숫자 8칸 come from the data (결정 3 · 막힘 1 · 멈춤·지연 3 · 마감 D-day)`,
+        /^decide=3 blocked=1 stall=3 svc=\d+\/\d+ done=\d+ pr=\d+ token=(\d+|–) due=(오늘|D-\d+)$/.test(C.tiles), C.tiles);
       check(`${width}: 담당 신호등 red first, the longest stall first, stall time in bold`, /^bad:올라마,bad:여왕2,review:여왕1,/.test(C.sigs) && /wait:소피$/.test(C.sigs) && /^착수 없음 1\d시간$/.test(C.stall), C.sigs + ' / ' + C.stall);
       check(`${width}: 관리 한눈에 no overflow, tap targets ≥ 44px`, C.over <= 0 && C.small === 0, JSON.stringify(C));
       check(`${width}: 관리 한눈에 sits above the three panes`, C.cmdTop < C.agTop && C.cmdTop < C.kpiTop, JSON.stringify(C));
-      if (narrow) check(`${width}: phone first screen shows 전체 상태 and all 6 numbers`, C.stateTop >= 0 && C.tilesBottom <= C.vh - 60, JSON.stringify(C));
-      if (width === 1280) check('1280: six numbers in one row', C.rowTops === 1, JSON.stringify(C));
+      if (narrow) check(`${width}: phone first screen shows 전체 상태 and all 8 numbers`, C.stateTop >= 0 && C.tilesBottom <= C.vh - 60, JSON.stringify(C));
+      if (width === 1280) check('1280: eight numbers in one row', C.rowTops === 1, JSON.stringify(C));
       await page.click('#sigList .sig');
       const V = await page.evaluate(() => ({ open: !document.querySelector('#viewer').hidden, ok: document.querySelector('#vwOk').hidden, copy: document.querySelector('#vwCopy').hidden,
         title: document.querySelector('#vwTitle').textContent, body: document.querySelector('#vwBody').textContent }));
@@ -789,7 +787,7 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
     }
     // 현황표를 못 읽으면 작업 기록으로만, 숫자는 '–'(짐작 없음)
     const { context, page } = await open({ width: 390, live: Object.assign({}, cmdLive, { status: { ok: false, why: '노션 시크릿이 없어 못 읽음', agents: [], work: [] }, decisions: { ok: false, why: 'x', rows: [] } }) });
-    await page.waitForFunction(() => document.querySelectorAll('#cmdTiles .ctile').length === 6);
+    await page.waitForFunction(() => document.querySelectorAll('#cmdTiles .ctile').length === 8);
     const U = await page.evaluate(() => ({ tiles: [...document.querySelectorAll('#cmdTiles .ctile .cv')].map((e) => e.textContent).join(','),
       cnt: document.querySelector('#sigCount').textContent, fresh: document.querySelector('#cmdFresh').textContent }));
     check('390 status table unseen: decide / blocked show –, signals fall back to the work log', /^–,–,/.test(U.tiles) && /작업 기록 기준/.test(U.cnt), JSON.stringify(U));
