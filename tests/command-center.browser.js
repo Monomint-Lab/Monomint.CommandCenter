@@ -88,10 +88,15 @@ function fixture() {
       evidence: '노션 조회 실패 — 캐시로 표시', detected_at: NOW, detected_kst: '2026-12-13 09:02 KST', count: 1, new: false, prompt: '', notion: '' },
   ];
   const summary = { actionable: 2, p0: 1, p1: 1, p2: 0, degraded: 1, refresh_sec: 60 };
+  // v4.6 서비스 바로가기: 메인 단이 키보드 테스트에서도 길게 보이도록 20줄(1곳 안 열림)
+  const directory = { ok: true, why: '', checked_at: NOW, sources: { catalog: { ok: true, why: '', n: 20 }, notion: { ok: true, why: '', n: 12 } },
+    rows: Array.from({ length: 20 }, (_, i) => ({ name: '서비스 ' + (i + 1), type: i % 3 ? '도구' : '게임', repo: 'Monomint.Services',
+      url: 'https://monomint-lab.github.io/Monomint.Services/apps/' + String(i + 1).padStart(2, '0') + '/', version: '', guide: '', state: '라이브', model: '', owner: '',
+      src: ['허브'], live: { ok: i !== 4, status: i === 4 ? 404 : 200, ms: 100 } })) };
   return {
     // v3.3: the page draws itself from the deployed profile.json (repos, agents, links), like the server's initialData.
     boot: { profile: PROFILE, profile_filled: [], snapshot: { repos: [], notion: [], captured_at: '', source: 'none' } },
-    live: { ok: true, captured_at: NOW, source: 'gh', notion_source: 'live', warnings: [], repos, notion, totals: null, alerts, alerts_summary: summary, services, services_checked_at: NOW, usage, promo },
+    live: { ok: true, captured_at: NOW, source: 'gh', notion_source: 'live', warnings: [], repos, notion, totals: null, alerts, alerts_summary: summary, services, services_checked_at: NOW, usage, promo, directory },
     calm: { ok: true, captured_at: NOW, source: 'gh', notion_source: 'live', warnings: [], repos, notion, totals: null, alerts: [], alerts_summary: { actionable: 0, p0: 0, p1: 0, p2: 0, degraded: 0, refresh_sec: 60 }, services: calmServices, services_checked_at: NOW },
   };
 }
@@ -660,7 +665,7 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
         stages: [...document.querySelectorAll('#partList .st')].map((s) => s.textContent).join(','),
         sched: [...document.querySelectorAll('#schedList .sched-l li')].map((li) => li.textContent), daily: (document.querySelector('#schedList summary') || {}).textContent,
         small: [...document.querySelectorAll('#partList .part, #decideList .trow, #schedList summary')].filter((e) => e.getBoundingClientRect().height < 44).length,
-        over: document.documentElement.scrollWidth - window.innerWidth, links: document.querySelectorAll('#screen-home a[href^="http"]').length,
+        over: document.documentElement.scrollWidth - window.innerWidth, links: document.querySelectorAll('#screen-home a[href^="http"]:not(#svcList a)').length,
         decTop: (r('#decideList') || {}).top, partsBottom: (r('#partList') || {}).bottom, kpisTop: (r('.kpis') || {}).top, vh: window.innerHeight };
     });
     check(`${width}: 결정할 일 = 일 현황표 3건 on the list, the KPI and the 관리 한눈에 tile`, Q.kpi === '3' && Q.label === '결정할 일' && Q.rows === 3 && /^현황표 3건/.test(Q.dc) && Q.gate === '3', JSON.stringify(Q));
@@ -767,7 +772,7 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
       await page.keyboard.press('Escape');
       if (width === 390 || width === 1280) {
         const I = await page.evaluate(() => ({ rows: [...document.querySelectorAll('#ideaList .trow .tt')].map((e) => e.textContent).join(','), count: document.querySelector('#idCount').textContent,
-          links: document.querySelectorAll('#screen-home a[href^="http"]').length, small: [...document.querySelectorAll('#ideaList .trow, #idRule')].filter((e) => e.getBoundingClientRect().height < 44).length }));
+          links: document.querySelectorAll('#screen-home a[href^="http"]:not(#svcList a)').length, small: [...document.querySelectorAll('#ideaList .trow, #idRule')].filter((e) => e.getBoundingClientRect().height < 44).length }));
         check(`${width}: 아이디어 뱅크 waits (후보·보류) by score, high first, unscored last, no outside link on the page`,
           I.rows === '허브 카드 문구 갱신,WebGPU 체커,학습만화 제작기,니치 15선' && /기다리는 4개 · 진행 1/.test(I.count) && I.links === 0 && I.small === 0, JSON.stringify(I));
         await page.click('#idRule');
