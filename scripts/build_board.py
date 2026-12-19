@@ -454,8 +454,8 @@ SVC_DB_MAX = 100
 DIR_MAX = 80
 CATALOG_TIMEOUT = 10.0
 CATALOG_READ = 512 * 1024
-_URL_KEYS = ("url", "href", "link", "play", "playUrl", "path")
-_NAME_KEYS = ("name", "title", "ko", "name_ko", "title_ko", "label")
+_URL_KEYS = ("url", "href", "link", "play", "playUrl", "path", "src", "page")
+_NAME_KEYS = ("name", "title", "ko", "name_ko", "title_ko", "label", "nameKo", "titleKo")
 _TYPE_KEYS = ("group", "type", "category", "kind", "cat")
 _GUIDE_KEYS = ("guide", "guideUrl", "guide_url", "docs", "help")
 _VER_KEYS = ("version", "ver", "v")
@@ -483,27 +483,57 @@ def read_services_db(db_id: str, token: str, opener=None) -> dict:
 
 
 def _first(item: dict, keys):
-    for k in keys:
-        v = item.get(k)
+    """keys 순서대로 첫 값. 없으면 키 이름에 그 말이 들어간 칸(대소문자 무시)에서 찾는다. { ko, en } 묶음은 ko."""
+    def val(v):
         if isinstance(v, dict):  # { ko, en } 같은 말 묶음
             v = v.get("ko") or next((x for x in v.values() if isinstance(x, str) and x.strip()), "")
-        if isinstance(v, (str, int, float)) and str(v).strip():
-            return str(v).strip()
+        return str(v).strip() if isinstance(v, (str, int, float)) and str(v).strip() else ""
+    for k in keys:
+        got = val(item.get(k))
+        if got:
+            return got
+    for word in keys:
+        for k, v in item.items():
+            if isinstance(k, str) and word.lower() in k.lower():
+                got = val(v)
+                if got:
+                    return got
     return ""
 
 
-def _catalog_items(data):
-    """허브 목록 파일의 모양을 가리지 않고 항목 목록을 찾는다(맨 위 배열, 또는 apps·items·services·cards·list 칸)."""
+def _catalog_items(data, depth: int = 0):
+    """허브 목록 파일의 모양을 가리지 않고 서비스 항목(dict) 목록을 찾는다.
+    맨 위 배열, apps·items·services·cards·list 칸, 또는 안쪽(4단계까지)의 dict 배열을 모두 모은다(같은 항목은 한 번)."""
+    out = []
+    if depth > 4:
+        return out
     if isinstance(data, list):
-        return data
-    if isinstance(data, dict):
-        for k in ("apps", "items", "services", "cards", "list", "data"):
-            if isinstance(data.get(k), list):
-                return data[k]
+        dicts = [x for x in data if isinstance(x, dict)]
+        if dicts and any(_first(x, _URL_KEYS) for x in dicts):
+            out.extend(dicts)
+        for x in data:
+            if isinstance(x, (dict, list)):
+                out.extend(_catalog_items(x, depth + 1))
+    elif isinstance(data, dict):
         for v in data.values():
-            if isinstance(v, list) and v and isinstance(v[0], dict):
-                return v
-    return []
+            if isinstance(v, (dict, list)):
+                out.extend(_catalog_items(v, depth + 1))
+    seen, uniq = set(), []
+    for x in out:
+        if id(x) not in seen:
+            seen.add(id(x))
+            uniq.append(x)
+    return uniq
+
+
+def _shape(data) -> str:
+    """목록 파일 모양 1줄(값 없이 칸 이름만) — 못 읽었을 때 로그로 원인을 찾게."""
+    if isinstance(data, list):
+        first = next((x for x in data if isinstance(x, dict)), None)
+        return "배열 %d개, 첫 항목 칸: %s" % (len(data), ",".join(sorted(first)[:15]) if first else type(data[0]).__name__ if data else "-")
+    if isinstance(data, dict):
+        return "객체 칸: %s" % ",".join("%s(%s)" % (k, type(v).__name__) for k, v in list(data.items())[:15])
+    return type(data).__name__
 
 
 def read_catalog(url: str, opener=None) -> dict:
@@ -532,6 +562,7 @@ def read_catalog(url: str, opener=None) -> dict:
         rows.append({"name": name, "type": _first(it, _TYPE_KEYS)[:20], "url": full,
                      "guide": guide if _HTTPS.match(guide) else "", "version": _first(it, _VER_KEYS)[:20]})
     if not rows:
+        print("허브 목록 모양: %s" % _shape(data), file=sys.stderr)
         return _unseen("허브 목록 파일에서 서비스를 못 찾음")
     return {"ok": True, "why": "", "rows": rows}
 
