@@ -1,13 +1,14 @@
 name: Pages (board.json)
 
-# 지휘본부 정적 배포: main 푸시 · 30분마다 · 수동 실행 때 board.json 을 새로 만들어 GitHub Pages 에 올린다.
+# 지휘본부 정적 배포: main 푸시 · 10분마다 · 수동 실행(수박이가 점검 뒤 부름) 때 board.json 을 새로 만들어 GitHub Pages 에 올린다.
 # board.json 은 커밋하지 않는다(배포 산출물에만 있음). 쓰기 명령 없음 — 읽기 전용.
 on:
   push:
     branches: [main]
   schedule:
-    # 정각·30분은 GitHub 예약 실행이 몰려 누락되기 쉬워 7·37분에 돈다(12-13 머지 후 7시간 예약 실행 0건).
-    - cron: "7,37 * * * *"
+    # v4.6: 10분마다(정각·30분은 예약 실행이 몰려 누락되기 쉬워 2·12·22·32·42·52분). 공개 저장소라 Actions 비용 없음.
+    # 수박이(맥미니 스크립트, AI 토큰 0)가 점검 뒤 「gh workflow run」으로 바로 부르면 1~2분 안에 화면이 바뀐다.
+    - cron: "2,12,22,32,42,52 * * * *"
   workflow_dispatch:
 
 permissions:

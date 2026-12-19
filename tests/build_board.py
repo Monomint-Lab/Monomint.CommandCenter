@@ -276,6 +276,39 @@ class Plan(unittest.TestCase):
         self.assertTrue(st["ok"])
         self.assertIn("지금 하는 일", st["why"])
 
+    def test_subak_page(self):
+        op = table_opener({"t-agents": [["담당", "상태", "마지막으로 한 일", "오늘 끝낸 일", "오늘 실패"],
+                                         ["수박이", "🟢 잘 돌아감", "12-19 20:01 서비스 점검", "0건", "0건"],
+                                         ["올라마", "🟡 오래 새 일이 없음", "12-20 00:02 깨진 링크 확인", "197건", "3건"]],
+                           "t-svc": [["항목", "내용"], ["이번 바퀴", "3번째 / 전체 37개"],
+                                     ["마지막 점검", "12-19 20:01 · 점검 정상 · Web-Arcade (3/37)"],
+                                     ["고장 난 서비스", "2개: 16-post-precheck, Tools"]]})
+        out = bb.read_subak(PAGE, TOKEN, op)
+        self.assertTrue(out["ok"])
+        self.assertEqual([a["who"] for a in out["agents"]], ["수박이", "올라마"])
+        self.assertEqual(out["agents"][0]["state"], "🟢 잘 돌아감")
+        self.assertEqual((out["round"], out["broken"]), ("3번째 / 전체 37개", "2개: 16-post-precheck, Tools"))
+        self.assertTrue(out["last"].startswith("12-19 20:01"))
+        self.assertFalse(bb.read_subak(PAGE, TOKEN, failing_opener)["ok"])
+        self.assertIn("시크릿", bb.read_subak(PAGE, "", failing_opener)["why"])
+
+    def test_decided_box(self):
+        def page(title, kind, done=False, trash=False):
+            return {"object": "page", "id": "43be8ab3-314b-8106-97d8-f8357d5843a9", "in_trash": trash, "created_time": "2026-12-19T16:40:00.000Z",
+                    "properties": {"항목": {"type": "title", "title": [{"plain_text": title}]},
+                                   "결정": {"type": "select", "select": {"name": kind} if kind else None},
+                                   "결정 시각": {"type": "date", "date": {"start": "2026-12-19T16:41:00.000Z"}},
+                                   "반영됨": {"type": "checkbox", "checkbox": done}}}
+        rows = [page("약관 머지", "승인"), page("포털 가입", "보류", done=True), page("빈 결정", ""), page("지운 줄", "승인", trash=True)]
+
+        def opener(req, timeout=None):
+            return FakeRes(json.dumps({"results": rows}).encode("utf-8"))
+        out = bb.read_decided("43be8ab3-314b-8106-97d8-f8357d5843a9", TOKEN, opener)
+        self.assertTrue(out["ok"])
+        self.assertEqual([(r["title"], r["kind"], r["done"]) for r in out["rows"]], [("약관 머지", "ok", False), ("포털 가입", "hold", True)])
+        self.assertEqual(out["rows"][0]["at"], "2026-12-19T16:41:00.000Z")
+        self.assertFalse(bb.read_decided("43be8ab3-314b-8106-97d8-f8357d5843a9", TOKEN, failing_opener)["ok"])
+
     def test_ideas_from_the_database(self):
         def page(pid, title, state, prio, score, basis, **extra):
             d = {"object": "page", "id": pid, "last_edited_time": "2026-12-19T15:30:00.000Z", "properties": {
@@ -311,6 +344,9 @@ class Plan(unittest.TestCase):
         self.assertFalse(board["live"]["plan"]["ok"])
         self.assertFalse(board["live"]["status"]["ok"])
         self.assertFalse(board["live"]["ideas"]["ok"])
+        self.assertFalse(board["live"]["subak"]["ok"])
+        self.assertFalse(board["live"]["decided"]["ok"])
+        self.assertTrue(bb._NOTION_ID.match(APP._p()["notion"].get("subakPageId") or "") and bb._NOTION_ID.match(APP._p()["notion"].get("decideDbId") or ""))
         self.assertTrue(bb._NOTION_ID.match(APP._p()["notion"].get("ideasDbId") or ""), "profile names the idea bank")
         self.assertEqual(board["live"]["generated_at"], board["generated_at"])
         profile = APP._p()["notion"]

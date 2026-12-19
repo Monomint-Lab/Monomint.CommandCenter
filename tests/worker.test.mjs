@@ -110,10 +110,40 @@ await test("worker: writes stay closed without a long token; CORS only for the P
   r = await handle(req("GET", "/nope"), env()); assert.strictEqual(r.status, 404);
 });
 
+await test("worker: 승인·보류 → 노션 결정함에 한 줄, 결정 비밀번호 없으면 막힘", async () => {
+  const KEY = "d".repeat(30), calls = [];
+  const fakeFetch = async (url, init) => { calls.push({ url, init }); return { ok: true, status: 200 }; };
+  const denv = (extra) => Object.assign({ CC_DECIDE_TOKEN: KEY, NOTION_TOKEN: "notion-test-value", NOTION_DECIDE_DB: "43be8ab3-314b-8106-97d8-f8357d5843a9", __fetch: fakeFetch, ALLOWED_ORIGIN: ORIGIN }, extra || {});
+  const body = { kind: "ok", title: "약관 머지\n결정", from: "결정할 일 1" };
+  let r = await handle(req("POST", "/api/decide", { body, headers: { Authorization: "Bearer " + KEY } }), denv());
+  assert.strictEqual(r.status, 201);
+  assert.strictEqual(calls.length, 1);
+  assert.strictEqual(calls[0].url, "https://api.notion.com/v1/pages");
+  const sent = JSON.parse(calls[0].init.body);
+  assert.strictEqual(sent.parent.database_id, "43be8ab3-314b-8106-97d8-f8357d5843a9");
+  assert.strictEqual(sent.properties["결정"].select.name, "승인");
+  assert.strictEqual(sent.properties["항목"].title[0].text.content, "약관 머지 결정", "control characters are flattened");
+  r = await handle(req("POST", "/api/decide", { body: { kind: "hold", title: "x" }, headers: { Authorization: "Bearer " + KEY } }), denv());
+  assert.strictEqual(JSON.parse(calls[1].init.body).properties["결정"].select.name, "보류");
+  r = await handle(req("POST", "/api/decide", { body, headers: { Authorization: "Bearer wrong" } }), denv());
+  assert.strictEqual(r.status, 401);
+  r = await handle(req("POST", "/api/decide", { body, headers: { Authorization: "Bearer " + "c".repeat(30) } }), denv({ CC_DECIDE_TOKEN: "" }));
+  assert.strictEqual(r.status, 401, "no decide password set → closed");
+  r = await handle(req("POST", "/api/decide", { body, headers: { Authorization: "Bearer " + "w".repeat(30) } }), denv({ CC_WRITE_TOKEN: "w".repeat(30) }));
+  assert.strictEqual(r.status, 401, "the write token is not the decide password");
+  r = await handle(req("POST", "/api/decide", { body: { kind: "merge", title: "x" }, headers: { Authorization: "Bearer " + KEY } }), denv());
+  assert.strictEqual(r.status, 422);
+  r = await handle(req("POST", "/api/decide", { body, headers: { Authorization: "Bearer " + KEY } }), denv({ NOTION_TOKEN: "" }));
+  assert.strictEqual(r.status, 503);
+  r = await handle(req("POST", "/api/decide", { body, headers: { Authorization: "Bearer " + KEY } }), denv({ __fetch: async () => ({ ok: false, status: 403 }) }));
+  assert.strictEqual(r.status, 502);
+  assert.strictEqual(calls.length, 2, "nothing else reached Notion");
+});
+
 await test("worker: config holds no secrets and no database id yet", async () => {
   const toml = fs.readFileSync(new URL("../worker/wrangler.toml", import.meta.url), "utf8");
   assert.ok(/database_id = ""/.test(toml), "database_id stays empty until [확인]");
-  assert.ok(!/CC_WRITE_TOKEN\s*=/.test(toml), "write token is a secret, never a var");
+  assert.ok(!/(CC_WRITE_TOKEN|CC_DECIDE_TOKEN|NOTION_TOKEN)\s*=/.test(toml), "tokens are secrets, never vars");
   assert.ok(!/ghp_|github_pat_|\bsk-|ntn_|AIza/.test(toml));
 });
 

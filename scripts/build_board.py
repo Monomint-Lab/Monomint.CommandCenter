@@ -392,6 +392,64 @@ def read_ideas(db_id: str, token: str, opener=None) -> dict:
     return {"ok": True, "why": "", "rows": rows[:IDEA_MAX]}
 
 
+# v4.6 수박이 연동: 맥미니 스크립트(AI 아님)가 고치는 「수박이·올라마 상황 (자동)」 페이지를 읽는다 — 확인 시각 · 담당 상태 · 서비스 점검.
+SUBAK_AGENT_COLS = {"who": "담당", "state": "상태", "last": "마지막으로 한 일"}
+SUBAK_KV_COLS = {"k": "항목", "v": "내용"}
+_SUBAK_KEYS = {"round": "이번 바퀴", "last": "마지막 점검", "broken": "고장 난 서비스"}
+
+
+def read_subak(page_id: str, token: str, opener=None) -> dict:
+    """「수박이·올라마 상황 (자동)」 → { ok, why, checked, agents:[{who,state,last}], round, last, broken }."""
+    empty = {"checked": "", "agents": [], "round": "", "last": "", "broken": ""}
+    why = _page_check(page_id, token)
+    if why:
+        return dict(_unseen(why), **empty)
+    blocks = notion_blocks(page_id, token, 100, opener)
+    tables = None if blocks is None else tables_in(blocks, token, opener)
+    if tables is None:
+        return dict(_unseen("수박이 상황 페이지를 못 읽음(통합 연결 확인 필요)"), **empty)
+    checked = ""
+    for b in blocks:
+        m = _CHECKED.search(redact(block_text(b)))
+        if m:
+            checked = m.group(1).strip()
+            break
+    agents = pick_table(tables, SUBAK_AGENT_COLS) or []
+    kv = {r["k"]: r["v"] for r in (pick_table(tables, SUBAK_KV_COLS) or [])}
+    out = {"ok": bool(checked or agents or kv), "why": "" if (checked or agents or kv) else "수박이 상황 페이지 모양이 달라 못 읽음",
+           "rows": [], "checked": checked, "agents": agents}
+    for key, word in _SUBAK_KEYS.items():
+        out[key] = kv.get(word, "")[:CELL_MAX * 2]
+    return out
+
+
+# v4.6 결정 반영: 노션 「✅ 대표님 결정함」(작은 서버가 승인·보류를 한 줄씩 씀) → live.decided. 화면은 결정할 일에 '승인함'을 붙인다.
+_DECIDE_KIND = {"승인": "ok", "보류": "hold"}
+
+
+def read_decided(db_id: str, token: str, opener=None) -> dict:
+    """「✅ 대표님 결정함」 → { ok, why, rows:[{ title, kind, at, done }] }."""
+    why = _page_check(db_id, token)
+    if why:
+        return _unseen(why)
+    pages = notion_query(db_id, token, opener)
+    if pages is None:
+        return _unseen("결정함을 못 읽음(통합 연결 확인 필요)")
+    rows = []
+    for pg in pages:
+        if not isinstance(pg, dict) or pg.get("archived") or pg.get("in_trash"):
+            continue
+        title = redact(str(_prop(pg, "항목") or "")).strip()[:CELL_MAX * 2]
+        kind = _DECIDE_KIND.get(_prop(pg, "결정") or "")
+        if not title or not kind:
+            continue
+        props = pg.get("properties") or {}
+        at = ((props.get("결정 시각") or {}).get("date") or {}).get("start") or str(pg.get("created_time") or "")
+        done = bool((props.get("반영됨") or {}).get("checkbox"))
+        rows.append({"title": title, "kind": kind, "at": str(at)[:40], "done": done})
+    return {"ok": True, "why": "", "rows": rows}
+
+
 SVC_DB_MAX = 100
 DIR_MAX = 80
 CATALOG_TIMEOUT = 10.0
@@ -656,6 +714,8 @@ def build(token: str = "", opener=None, app_mod=None, svc_opener=None) -> dict:
     live["decisions"], live["status"] = read_status_page(str(notion.get("statusPageId") or ""), token, opener)
     live["plan"] = read_plan(str(notion.get("planPageId") or ""), token, opener)
     live["ideas"] = read_ideas(str(notion.get("ideasDbId") or ""), token, opener)
+    live["subak"] = read_subak(str(notion.get("subakPageId") or ""), token, opener)
+    live["decided"] = read_decided(str(notion.get("decideDbId") or ""), token, opener)
     catalog = read_catalog(str((app_mod._p().get("directory") or {}).get("catalogUrl") or ""), svc_opener) if svc_opener is not None \
         else _unseen("허브 목록은 판을 만들 때만 읽음")
     svc_db = read_services_db(str(notion.get("servicesDbId") or ""), token, opener)
@@ -709,6 +769,14 @@ def main(argv=None) -> int:
         else "못 봄(%s)" % live["plan"]["why"],
         "%d명 · 지금 하는 일 %d줄" % (len(st["agents"]), len(st["work"])) if st["ok"] else "못 봄(%s)" % st["why"],
         "%d개" % len(live["ideas"]["rows"]) if live["ideas"]["ok"] else "못 봄(%s)" % live["ideas"]["why"]))
+    d, sk, dc = live.get("directory") or {}, live.get("subak") or {}, live.get("decided") or {}
+    src = d.get("sources") or {}
+    print("board.json: 서비스 찾기 %d개(허브 %s · 노션 %s) · 수박이 %s · 결정함 %s" % (
+        len(d.get("rows") or []),
+        "%d개" % (src.get("catalog") or {}).get("n", 0) if (src.get("catalog") or {}).get("ok") else "못 봄",
+        "%d줄" % (src.get("notion") or {}).get("n", 0) if (src.get("notion") or {}).get("ok") else "못 봄",
+        sk.get("checked") or "못 봄(%s)" % sk.get("why", ""),
+        "%d줄" % len(dc.get("rows") or []) if dc.get("ok") else "못 봄(%s)" % dc.get("why", "")))
     return 0
 
 

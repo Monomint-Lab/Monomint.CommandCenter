@@ -1,7 +1,8 @@
 # 지휘본부 실시간 백엔드(모듈4) — Cloudflare Workers + D1
 # 아직 배포하지 않습니다. 계정·API 토큰·D1 생성은 [확인] 대기(노션 모듈4 체크리스트).
 # 배포할 때 채울 칸: database_id(wrangler d1 create 결과), ALLOWED_ORIGIN.
-# 비밀 값(CC_WRITE_TOKEN)은 이 파일에 쓰지 않고 `wrangler secret put CC_WRITE_TOKEN` 으로만 넣습니다.
+# 비밀 값(CC_WRITE_TOKEN · CC_DECIDE_TOKEN · NOTION_TOKEN)은 이 파일에 쓰지 않고 `wrangler secret put 이름` 으로만 넣습니다.
+# CC_DECIDE_TOKEN: 대표님 휴대폰에 한 번 넣는 결정 비밀번호(24자 이상) · NOTION_TOKEN: 「✅ 대표님 결정함」에 연결한 노션 통합 토큰.
 name = "monomint-command-center"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
@@ -9,6 +10,8 @@ compatibility_date = "2026-12-01"
 [vars]
 # 지휘본부 Pages 주소(끝 / 없이). 이 주소에서 온 요청만 CORS 허용.
 ALLOWED_ORIGIN = ""
+# 노션 「✅ 대표님 결정함」 데이터베이스 id(비밀 아님). 승인·보류 버튼이 이곳에 한 줄 씁니다.
+NOTION_DECIDE_DB = "43be8ab3-314b-8106-97d8-f8357d5843a9"
 
 [[d1_databases]]
 binding = "DB"
