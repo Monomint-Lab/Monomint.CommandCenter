@@ -647,10 +647,13 @@
     #screen-home{flex:1 1 auto;min-height:0;padding:0 0 16px}
     .dash{height:100%;grid-template-columns:minmax(0,22fr) minmax(0,45fr) minmax(0,33fr);grid-template-rows:auto auto minmax(0,1fr);
       grid-template-areas:"cmd cmd cmd" "ag kpi chat" "ag board chat";align-items:stretch}
-    .p-cmd{grid-area:cmd;max-height:44vh;overflow-y:auto;overscroll-behavior:contain;padding:2px 4px 4px 2px}
-    .p-cmd .ph{margin:12px 0 8px}
-    .p-cmd > .ph:first-child{margin-top:4px}
-    .p-cmd .cmd-state{margin-bottom:8px}
+    .p-cmd{grid-area:cmd;max-height:32vh;overflow-y:auto;overscroll-behavior:contain;padding:2px 4px 4px 2px}
+    .p-cmd .ph{margin:8px 0 6px}
+    .p-cmd > .ph:first-child{margin-top:2px}
+    .p-cmd .cmd-state{min-height:48px;padding:8px 14px;margin-bottom:8px}
+    .ctile{min-height:76px;padding:10px 12px}
+    .ctile .cv{font-size:24px}
+    .sig{min-height:56px;padding:8px 12px}
     .ctiles{grid-template-columns:repeat(3,minmax(0,1fr))}
     .sigs{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
     .p-agents{grid-area:ag}
@@ -658,7 +661,7 @@
     .p-board{grid-area:board}
     .p-chat{grid-area:chat}
     .p-agents,.p-board,.p-chat{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:2px 4px 8px 2px}
-    .p-kpi{padding:2px 4px 0 2px;max-height:34vh;overflow-y:auto;overscroll-behavior:contain}
+    .p-kpi{padding:2px 4px 0 2px;max-height:24vh;overflow-y:auto;overscroll-behavior:contain}
     .p-board > .ph:first-child{margin-top:12px}
     .p-chat{border-left:1px solid var(--line);padding-left:12px}
     .viewer{left:auto;right:0;top:0;bottom:0;width:min(440px,40vw);max-height:none;border-radius:0;border-width:0 0 0 1px}
