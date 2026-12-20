@@ -215,8 +215,25 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
     check('1280: the services pane scrolls without moving the page', (!sc.can || sc.svc > 0) && sc.page === 0, JSON.stringify(sc));
     const C = await page.evaluate(() => ({ links: document.querySelectorAll('#screen-home a[href^="http"]:not(#svcList a)').length, colors: getComputedStyle(document.documentElement).getPropertyValue('--mint').trim(),
       bg: getComputedStyle(document.body).backgroundColor }));
-    check('1280: no outside links on the dashboard, indigo accent, #FAFAFA background', C.links === 0 && /^#4f46e5$/i.test(C.colors) && C.bg === 'rgb(250, 250, 250)', JSON.stringify(C));
+    check('1280: no outside links on the dashboard, indigo accent, blue-gray background (v4.9)', C.links === 0 && /^#4f46e5$/i.test(C.colors) && C.bg === 'rgb(238, 241, 246)', JSON.stringify(C));
+    // v4.9 에이전트 현황: 한 사람 한 줄(이름 · 지금 하는 일 · 상태가 같은 줄), 대기중은 맨 아래에 작게
+    const A = await page.evaluate(() => [...document.querySelectorAll('#agentList .agent')].map((a) => {
+      const r = (q) => a.querySelector(q).getBoundingClientRect();
+      return { s: a.dataset.s, h: Math.round(a.getBoundingClientRect().height), one: Math.abs(r('.an').top - r('.aj').top) < 6 && Math.abs(r('.aj').top - r('.st').top) < 8 };
+    }));
+    const ord = { review: 0, doing: 1, wait: 2 };
+    check('1280: agents are one line each, review → doing → waiting, waiting rows smaller', A.length > 0 && A.every((a) => a.one && a.h >= 44 && a.h <= 60) &&
+      A.every((a, i) => !i || ord[A[i - 1].s] <= ord[a.s]) && (!A.some((a) => a.s === 'wait') || Math.max(...A.filter((a) => a.s === 'wait').map((a) => a.h)) <= Math.min(...A.filter((a) => a.s !== 'wait').map((a) => a.h)).valueOf()), JSON.stringify(A));
     await page.screenshot({ path: path.join(SHOTS, 'cc-1280-dashboard.png') });
+    await context.close();
+  }
+  {
+    // v4.9 다크 모드: 변수만 바뀐다(어두운 바탕 · 밝은 글자 · 콘솔 오류 없음)
+    const { context, page, errors } = await open({ width: 1280, scheme: 'dark' });
+    const D = await page.evaluate(() => ({ bg: getComputedStyle(document.body).backgroundColor, ink: getComputedStyle(document.body).color,
+      card: getComputedStyle(document.querySelector('.agent')).backgroundColor, over: document.documentElement.scrollWidth - window.innerWidth }));
+    check('1280 dark: dark background, light text, dark cards, no errors', D.bg === 'rgb(11, 15, 26)' && D.ink === 'rgb(231, 234, 243)' && D.over <= 0 && !errors.length, JSON.stringify({ D, errors }));
+    await page.screenshot({ path: path.join(SHOTS, 'cc-1280-dark.png') });
     await context.close();
   }
   {

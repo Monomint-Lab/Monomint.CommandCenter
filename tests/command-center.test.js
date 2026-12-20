@@ -14,7 +14,7 @@ const readme = read('command-center/README.md');
 const changelog = read('CHANGELOG.md');
 const ci = read('.github/workflows/ci.yml');
 const rules = read('command-center/alerts.py');
-const VERSION = '4.8.0';
+const VERSION = '4.9.0';
 const profileText = read('command-center/profile.json');
 
 let failed = 0;
@@ -29,8 +29,8 @@ test('page head: lang, data-wide, data-pane, viewport-fit=cover', () => {
   assert.ok(/<meta name="viewport" content="[^"]*viewport-fit=cover/.test(html));
 });
 
-test('one light theme, breakpoints 899 / 900 / 1280, 100dvh', () => {
-  assert.ok(!/prefers-color-scheme: dark/.test(css), 'no dark block: one calm light theme');
+test('light theme + dark block (v4.9), breakpoints 899 / 900 / 1280, 100dvh', () => {
+  assert.ok(/color-scheme: light dark;/.test(css) && /@media \(prefers-color-scheme: dark\)\{\s*:root\{[^}]*--bg:#0B0F1A/.test(css), 'v4.9: the dark block only swaps variables');
   assert.ok(css.includes('@media (max-width:899px)') && css.includes('@media (min-width:900px)') && css.includes('@media (min-width:1280px)'), 'breakpoints');
   assert.ok(/min-height:100dvh/.test(css), '100dvh');
   assert.ok(/env\(safe-area-inset-bottom\)/.test(css), 'safe area');
@@ -237,7 +237,9 @@ test('settings: basic / team / projects, advanced profile.json folded away', () 
   assert.ok(/컨트롤타워/.test(by('쪼꼬').role) && /배분/.test(by('쪼꼬').role) && /50분/.test(by('쪼꼬').role), '쪼꼬 = 컨트롤타워 · 배분 (50분)');
   assert.ok(/12:40/.test(kk.role) && /20:40/.test(kk.role), '꼬망 작업 기록 정리 하루 2번');
   assert.ok(/QA/.test(by('햄찌').role) && /머지/.test(by('햄찌').role), '햄찌 = 게이트');
-  ['소피1', '소피2', '소피3'].forEach((n) => assert.ok(/15분/.test(by(n).role), n + ' 착수 15분'));
+  // 12-20 대표님: 소피1·2·3 을 소피 한 명으로 합침 — 세 저장소를 맡고 착수 매시 15분.
+  assert.ok(/15분/.test(by('소피').role) && ['studyquest', 'global', 'mintdungeon'].every((k) => by('소피').repos.includes(k)), '소피 한 명 · 세 저장소 · 착수 15분');
+  assert.ok(!prof.profile.agents.some((a) => /^소피\d$/.test(a.name)) && !/"owner": "소피\d"/.test(profileText), '소피1·2·3 이름이 남지 않음');
   assert.ok(/정각/.test(by('여왕1').role) && /30분/.test(by('여왕2').role), '여왕1 정각 · 여왕2 30분, 1시간 1건');
   assert.ok(prof.profile.notion.items >= 60, '노션 줄을 넉넉히 읽어야 번호 장부의 완료 줄(중단·재개 줄 아래)까지 닿는다');
 });
@@ -834,13 +836,15 @@ test('mobile scroll: one scroller (the viewport) on phones; the 3-pane shell onl
 
 test('Linear-style theme: spec palette, one indigo accent, three status colors, flat cards', () => {
   const root = (css.match(/:root\{([\s\S]*?)\}/) || [])[1] || '';
-  for (const v of ['--bg:#FAFAFA', '--card:#FFFFFF', '--line:#E6E6E6', '--ink:#1A1D21', '--dim:#6B7280', '--mint:#4F46E5', '--ok:#16A34A', '--warnc:#D97706', '--bad:#DC2626']) {
+  // v4.9 색감: 푸른 회색 바탕 · 흰 카드 · 진한 남색 머리줄 · 칸마다 제목 색 · 상태 바탕색(대표님 12-20 "너무 다 하얘")
+  for (const v of ['--bg:#EEF1F6', '--card:#FFFFFF', '--line:#DCE1EA', '--ink:#141824', '--dim:#525C70', '--mint:#4F46E5', '--ok:#16A34A', '--warnc:#D97706', '--bad:#DC2626', '--hdr:#1E1B4B', '--bad-bg:#FEF2F2', '--warn-bg:#FFFBEB']) {
     assert.ok(root.toUpperCase().includes(v.toUpperCase()), v);
   }
   assert.ok(/--shadow:0 1px 2px rgba\(0,0,0,0\.04\)/.test(root), 'one soft shadow');
   assert.ok(!/#00E5A8|#00C896|#2EE6B5/i.test(css), 'old mint green is gone');
   assert.ok(js.includes('DEFAULT_ACCENT = "#4F46E5"'), 'default accent matches');
-  assert.ok(/<meta name="theme-color" content="#FAFAFA">/.test(html));
+  assert.ok(/<meta name="theme-color" content="#1E1B4B">/.test(html) && /<meta name="theme-color" content="#111633" media="\(prefers-color-scheme: dark\)">/.test(html));
+  assert.ok(!/#F7F7F8|#F1F1F3|#FFFBFB/i.test(css), 'v4.9: hover and track colors come from variables, so the dark block covers them');
   assert.ok(/font-family:Pretendard/.test(css), 'Pretendard first');
   assert.ok(/\.card\{[^}]*border-radius:12px[^}]*padding:16px\}/.test(css), 'cards 12px, 16px inside');
   assert.ok(/\.st\{[^}]*border-radius:999px[^}]*font-size:11px/.test(css), 'badges: pill, 11px');
@@ -982,10 +986,17 @@ test('v4.5 서비스 찾기: 허브 목록 + 노션 서비스 현황 + 점검 �
   assert.strictEqual(JSON.stringify(rows.map(f.dirStateText)), JSON.stringify(['열림 · 0.1초', '안 열림(404)', '주소 없음', '확인 안 함']));
   const all = f.dirView({ ok: true, rows }, '', 'all', 'all');
   assert.strictEqual(all.total, 4);
-  assert.strictEqual(JSON.stringify(all.rows.map((r) => r.name)), JSON.stringify(['시험지 메이커', '닷지 러시', 'Orbit Merge', '계약서 독소조항 체커']), 'broken first, then games, then tools');
+  assert.strictEqual(JSON.stringify(all.rows.map((r) => r.name)), JSON.stringify(['시험지 메이커', '닷지 러시', 'Orbit Merge']), 'broken first, then games, then tools');
+  // v4.9: 주소가 없는 서비스는 「준비 중」 묶음으로 따로, 노션엔 라이브인데 주소가 비면 확인 문구
+  assert.strictEqual(JSON.stringify(all.prep.map((r) => r.name + '|' + r.prepNote)), JSON.stringify(['계약서 독소조항 체커|노션엔 라이브인데 주소 칸이 비어 있어요']));
   assert.strictEqual(JSON.stringify(all.types.map((x) => x.t + x.n)), JSON.stringify(['게임2', '도구2']));
-  assert.strictEqual(JSON.stringify([all.counts.ok, all.counts.bad, all.counts.none]), JSON.stringify([1, 1, 2]));
-  assert.strictEqual(JSON.stringify(f.dirView({ ok: true, rows }, '', '도구', 'all').rows.map((r) => r.name).sort()), JSON.stringify(['계약서 독소조항 체커', '시험지 메이커'].sort()));
+  assert.strictEqual(JSON.stringify([all.counts.ok, all.counts.bad, all.counts.none, all.counts.prep]), JSON.stringify([1, 1, 1, 1]));
+  assert.strictEqual(JSON.stringify(f.dirView({ ok: true, rows }, '', '도구', 'all').rows.map((r) => r.name)), JSON.stringify(['시험지 메이커']));
+  assert.strictEqual(f.dirView({ ok: true, rows }, '', '도구', 'all').prep.length, 1, 'type filter keeps the 준비 중 group');
+  const pv = f.dirView({ ok: true, rows }, '', 'all', 'prep');
+  assert.ok(pv.rows.length === 0 && pv.prep.length === 1, '준비 중 filter shows only that group');
+  assert.strictEqual(f.dirView({ ok: true, rows }, '', 'all', 'ok').prep.length, 0, 'other state filters hide the group');
+  assert.strictEqual(f.dirView({ ok: true, rows: [{ name: '생활누수진단기', url: '', state: '진행 중' }] }, '', 'all', 'all').prep[0].prepNote, '', 'not live yet → no warning');
   assert.strictEqual(JSON.stringify(f.dirView({ ok: true, rows }, '', 'all', 'bad').rows.map((r) => r.name)), JSON.stringify(['시험지 메이커']));
   assert.strictEqual(JSON.stringify(f.dirView({ ok: true, rows }, 'web-arcade 소피3', 'all', 'all').rows.map((r) => r.name)), JSON.stringify(['Orbit Merge']), 'every word must match');
   assert.strictEqual(f.dirView({ ok: true, rows }, '없는말', 'all', 'all').rows.length, 0);

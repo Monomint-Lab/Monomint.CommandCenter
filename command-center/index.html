@@ -3,24 +3,40 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#FAFAFA">
+<meta name="theme-color" content="#1E1B4B">
+<meta name="theme-color" content="#111633" media="(prefers-color-scheme: dark)">
 <meta name="robots" content="noindex, nofollow">
 <!-- 모듈4: Cloudflare Worker 주소(https://…/). 비어 있으면 지금처럼 api/load·board.json 만 쓴다. -->
 <meta name="cc-api" content="">
 <title>지휘본부</title>
 <style>
   :root{
-    color-scheme: light;
-    /* v4.1: Linear/Notion 스타일 — 배경 #FAFAFA · 카드 #FFFFFF · 경계선 #E6E6E6 · 본문 #1A1D21 · 보조 #6B7280.
-       포인트는 인디고 #4F46E5 하나. 상태색은 초록(정상·완료) · 주황(확인필요) · 빨강(이상)만. 그라데이션 없음.
-       변수 이름(--mint*)은 예전 그대로 두고 값만 인디고로 둔다(브랜드 강조색 덮어쓰기와 호환). */
-    --bg:#FAFAFA;
+    color-scheme: light dark;
+    /* v4.9 색감(대표님 12-20 "너무 다 하얘"): 바탕은 푸른 회색 #EEF1F6, 카드는 흰색으로 띄우고, 머리줄은 진한 남색.
+       포인트는 인디고 #4F46E5. 상태색 넷 — 작업중 인디고 · 대기 슬레이트 · 확인필요/막힘 주황 · 고장 빨강(완료·정상 초록).
+       변수 이름(--mint*)은 예전 그대로 두고 값만 인디고로 둔다(브랜드 강조색 덮어쓰기와 호환). 다크 모드는 맨 아래 블록. */
+    --bg:#EEF1F6;
     --card:#FFFFFF;
-    --card2:#F4F4F5;
-    --ink:#1A1D21;
-    --dim:#6B7280;
-    --line:#E6E6E6;
-    --line2:#EFEFEF;
+    --card2:#F4F6FA;
+    --ink:#141824;
+    --dim:#525C70;
+    --line:#DCE1EA;
+    --line2:#E7EAF0;
+    --hover:#F2F4F9;
+    --surf:#E4E8F0;
+    --hdr:#1E1B4B;
+    --hdr-ink:#FFFFFF;
+    --hdr-dim:#C7D2FE;
+    --wait:#475569;
+    --wait-soft:rgba(100,116,139,.14);
+    --bad-bg:#FEF2F2;
+    --warn-bg:#FFFBEB;
+    --ok-bg:#F0FDF4;
+    --c-cmd:#4F46E5;
+    --c-ag:#0D9488;
+    --c-kpi:#D97706;
+    --c-board:#2563EB;
+    --c-svc:#16A34A;
     --mint:#4F46E5;
     --mint-ink:#4338CA;
     --mint-soft:rgba(79,70,229,.1);
@@ -35,7 +51,7 @@
     --ok:#16A34A;
     --warnc:#D97706;
     --bad:#DC2626;
-    --bar-bg:rgba(250,250,250,.94);
+    --bar-bg:rgba(238,241,246,.94);
     --tab-bg:rgba(255,255,255,.96);
     --shadow:0 1px 2px rgba(0,0,0,0.04);
     --shadow-lg:0 1px 2px rgba(0,0,0,0.04);
@@ -443,7 +459,7 @@
   .bar-t span{font-size:11px;letter-spacing:.02em;text-transform:none}
   .icon-btn{width:44px;height:44px;border-radius:10px;color:var(--ink);background:var(--card);transition:background .12s ease}
   .icon-btn + .icon-btn{margin-left:0}
-  .icon-btn:hover{background:#F4F4F5}
+  .icon-btn:hover{background:var(--hover)}
   .card{border-radius:12px;padding:16px;box-shadow:var(--shadow)}
   .card-h h2,.sec-h h2{font-size:15px;font-weight:600;letter-spacing:-.01em}
   .sec{margin-top:24px}
@@ -452,7 +468,7 @@
   .btn-primary,.btn-ghost{min-height:44px;border-radius:10px;font-size:14px;font-weight:600;transition:background .12s ease,border-color .12s ease}
   .btn-primary:hover{background:#4338CA}
   .btn-ghost{background:var(--card);border:1px solid var(--line);color:var(--ink)}
-  .btn-ghost:hover{background:#F4F4F5}
+  .btn-ghost:hover{background:var(--hover)}
   .btn-primary:active,.btn-ghost:active,.icon-btn:active{transform:none}
 
   .dash{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
@@ -463,11 +479,11 @@
   .ph .cnt{font-size:12px;color:var(--dim);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .ph .ph-x{margin-left:auto;font-size:12px;padding:0 12px}
   .empty-note{margin:0;padding:24px 12px;border:1px dashed var(--line);border-radius:12px;background:var(--card);text-align:center;font-size:13px;line-height:1.5;color:var(--dim)}
-  .sk{display:block;height:56px;border-radius:12px;background:#F1F1F3;list-style:none}
+  .sk{display:block;height:56px;border-radius:12px;background:var(--surf);list-style:none}
 
   /* 배지: 상태색 10% 배경 + 진한 글자 · radius 999 · 11px */
   .st{display:inline-flex;align-items:center;gap:5px;flex:0 0 auto;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:600;line-height:16px;
-    background:rgba(107,114,128,.1);color:#4B5563;white-space:nowrap}
+    background:var(--wait-soft);color:var(--wait);white-space:nowrap}
   .st::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
   .st[data-s="doing"]{background:var(--mint-soft);color:var(--mint-ink)}
   .st[data-s="review"]{background:var(--amber-soft);color:var(--amber)}
@@ -478,7 +494,7 @@
   .aglist{display:grid;gap:8px}
   .agent{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center;width:100%;min-height:64px;padding:12px 14px;border-radius:12px;
     border:1px solid var(--line);background:var(--card);box-shadow:var(--shadow);color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:background .12s ease,border-color .12s ease}
-  .agent:hover{background:#F7F7F8}
+  .agent:hover{background:var(--hover)}
   .agent[aria-pressed="true"]{border-color:var(--mint);box-shadow:0 0 0 1px var(--mint)}
   .agent .an{font-size:14px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .agent .aj{grid-column:1 / -1;font-size:12px;color:var(--dim);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -488,7 +504,7 @@
   .kpi{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;min-height:104px;padding:16px;border-radius:12px;
     border:1px solid var(--line);background:var(--card);box-shadow:var(--shadow);color:var(--ink);font:inherit;text-align:left}
   button.kpi{cursor:pointer;transition:background .12s ease}
-  button.kpi:hover{background:#F7F7F8}
+  button.kpi:hover{background:var(--hover)}
   .kpi .kl{font-size:12px;font-weight:500;color:var(--dim)}
   .kpi .kv{font-size:28px;font-weight:700;line-height:1.15;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
   .kpi .ks{max-width:100%;min-width:0;font-size:12px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -501,7 +517,7 @@
   .parts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
   .part{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:6px;min-width:0;min-height:76px;padding:10px 12px;border-radius:12px;
     border:1px solid var(--line);background:var(--card);box-shadow:var(--shadow);color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:background .12s ease}
-  .part:hover{background:#F7F7F8}
+  .part:hover{background:var(--hover)}
   .part .pn{font-size:15px;font-weight:600;line-height:1.35;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .part .pr{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden}
   .part .pd{font-size:11px;font-weight:600;color:var(--amber);white-space:nowrap}
@@ -524,8 +540,8 @@
   /* v4.5 관리 한눈에 — 전체 상태 1줄 · 관리 숫자 6칸 · 담당 신호등(노션 일 현황표의 거울, 누르면 서랍에서 자세히) */
   .cmd-state{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;align-items:center;width:100%;min-height:56px;padding:12px 14px;margin:0 0 12px;
     border-radius:12px;border:1px solid var(--line);background:var(--card);box-shadow:inset 4px 0 0 #9CA3AF,var(--shadow);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
-  .cmd-state:hover{background:#F7F7F8}
-  .cmd-state .cs-l{padding:2px 10px;border-radius:999px;font-size:13px;font-weight:700;line-height:20px;white-space:nowrap;background:rgba(107,114,128,.1);color:#4B5563}
+  .cmd-state:hover{background:var(--hover)}
+  .cmd-state .cs-l{padding:2px 10px;border-radius:999px;font-size:13px;font-weight:700;line-height:20px;white-space:nowrap;background:var(--wait-soft);color:var(--wait)}
   .cmd-state .cs-t{font-size:16px;font-weight:600;line-height:1.45;min-width:0;overflow-wrap:anywhere;word-break:keep-all}
   .cmd-state[data-s="done"]{box-shadow:inset 4px 0 0 var(--green),var(--shadow)}
   .cmd-state[data-s="done"] .cs-l{background:var(--green-soft);color:var(--green)}
@@ -536,7 +552,7 @@
   .ctiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
   .ctile{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0;min-height:92px;padding:12px 14px;border-radius:12px;
     border:1px solid var(--line);background:var(--card);box-shadow:var(--shadow);color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:background .12s ease}
-  .ctile:hover{background:#F7F7F8}
+  .ctile:hover{background:var(--hover)}
   .ctile .cl{font-size:13px;font-weight:600;color:var(--dim)}
   .ctile .cv{font-size:28px;font-weight:700;line-height:1.15;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
   .ctile .cs{max-width:100%;min-width:0;font-size:13px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -548,12 +564,12 @@
   .sigs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
   .sig{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 8px;align-items:center;width:100%;min-height:60px;padding:10px 12px;border-radius:12px;
     border:1px solid var(--line);background:var(--card);box-shadow:var(--shadow);color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:background .12s ease;min-width:0}
-  .sig:hover{background:#F7F7F8}
+  .sig:hover{background:var(--hover)}
   .sig .sn{font-size:16px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .sig .sa{grid-column:1 / -1;font-size:12px;color:var(--dim);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
   .sig .sw{grid-column:1 / -1;font-size:13px;color:var(--dim);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .sig .sw b{font-weight:700;color:var(--red)}
-  .sig[data-s="bad"]{border-color:rgba(220,38,38,.35);background:#FFFBFB}
+  .sig[data-s="bad"]{border-color:rgba(220,38,38,.35);background:var(--bad-bg)}
   .sig[data-s="review"]{border-color:rgba(217,119,6,.35)}
   .sigs .empty-note{grid-column:1 / -1;padding:12px}
   @media (max-width:359px){ .sigs{grid-template-columns:minmax(0,1fr)} }
@@ -563,16 +579,16 @@
   .ideas .empty-note{padding:12px}
 
   /* 할 일 보드 */
-  .btabs{display:flex;gap:4px;margin:0 0 12px;padding:4px;border-radius:10px;background:#F1F1F3}
+  .btabs{display:flex;gap:4px;margin:0 0 12px;padding:4px;border-radius:10px;background:var(--surf)}
   .btab{flex:1 1 0;min-width:0;min-height:44px;padding:0 8px;border:0;border-radius:8px;background:transparent;color:var(--dim);font:inherit;font-size:13px;font-weight:600;
     cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background .12s ease}
-  .btab:hover{background:rgba(255,255,255,.6)}
+  .btab:hover{background:var(--hover)}
   .btab[aria-selected="true"]{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
   .btab .n{margin-left:6px;font-variant-numeric:tabular-nums;color:var(--dim)}
   .tlist{display:grid;gap:8px;min-width:0}
   .trow{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;align-items:center;width:100%;min-height:64px;padding:12px 14px;border-radius:12px;
     border:1px solid var(--line);background:var(--card);box-shadow:var(--shadow);color:var(--ink);font:inherit;text-align:left;cursor:pointer;min-width:0;transition:background .12s ease}
-  .trow:hover{background:#F7F7F8}
+  .trow:hover{background:var(--hover)}
   .trow .st{grid-row:1 / span 2;align-self:start;margin-top:2px}
   .trow .tt{font-size:14px;font-weight:500;line-height:1.45;min-width:0;overflow-wrap:anywhere;word-break:keep-all;
     display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -583,7 +599,7 @@
 
   /* 통합 채팅 · 피드 */
   .mchip{min-height:44px;padding:0 12px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:12px;font-weight:600;transition:background .12s ease}
-  .mchip:hover{background:#F4F4F5}
+  .mchip:hover{background:var(--hover)}
   .mchip[aria-pressed="true"]{background:var(--mint-soft);border-color:var(--mint);color:var(--mint-ink)}
   .feed-h{margin:24px 0 12px;font-size:13px;font-weight:600;color:var(--dim)}
   .tb-msg{gap:4px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);box-shadow:var(--shadow)}
@@ -600,7 +616,7 @@
   .vw-h{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:8px;align-items:start}
   .vw-h h3{margin:8px 0 0;font-size:15px;font-weight:600;line-height:1.45;overflow-wrap:anywhere}
   .vw-x{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:15px;cursor:pointer;transition:background .12s ease}
-  .vw-x:hover{background:#F4F4F5}
+  .vw-x:hover{background:var(--hover)}
   .vw-meta{margin:8px 0 0;font-size:12px;color:var(--dim);overflow-wrap:anywhere}
   .vw-body{margin:12px 0 0;padding:12px;border-radius:10px;background:var(--card2);font-size:13.5px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;word-break:keep-all}
   .vw-btns{flex:0 0 auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px 16px;border-top:1px solid var(--line);background:var(--card)}
@@ -708,6 +724,70 @@
   .svc-f .mchip{font-size:13px}
   .ph h2{display:flex;align-items:center;gap:8px}
   .ph h2::before{content:"";flex:0 0 auto;width:4px;height:14px;border-radius:2px;background:var(--mint);opacity:.85}
+
+  /* ── v4.9 색감 · 한 줄 에이전트 목록 · 준비 중 묶음 ─────────────────────
+     머리줄은 진한 남색 띠(화면 가득), 칸 제목 표시는 칸마다 색(관리 인디고 · 에이전트 청록 · 결정 주황 · 할 일 파랑 · 서비스 초록),
+     관리 숫자는 상태에 맞춰 옅은 바탕색, 에이전트는 한 사람 한 줄(이름 · 지금 하는 일 · 상태), 대기중은 작고 옅게. */
+  .bar{margin:0 -14px;padding:10px 14px;background:var(--hdr);color:var(--hdr-ink)}
+  .bar-t span{color:var(--hdr-dim)}
+  .bar .logo{background:#6366F1}
+  .bar .icon-btn{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.2);color:var(--hdr-ink)}
+  .bar .icon-btn:hover{background:rgba(255,255,255,.18)}
+  .bar .icon-btn .spin{border-color:var(--hdr-ink);border-top-color:transparent}
+  .p-cmd .ph h2::before{background:var(--c-cmd)}
+  .p-agents .ph h2::before{background:var(--c-ag)}
+  .p-kpi .ph h2::before{background:var(--c-kpi)}
+  .p-board .ph h2::before{background:var(--c-board)}
+  .p-svc .ph h2::before{background:var(--c-svc)}
+  .ph h2::before{opacity:1}
+  .ctile[data-tone="bad"],.sig[data-s="bad"]{background:var(--bad-bg)}
+  .ctile[data-tone="warn"],.sig[data-s="review"]{background:var(--warn-bg)}
+  .ctile[data-tone="ok"]{background:var(--ok-bg)}
+  .cmd-state[data-s="bad"]{background:var(--bad-bg)}
+  .cmd-state[data-s="review"]{background:var(--warn-bg)}
+  .cmd-state[data-s="done"]{background:var(--ok-bg)}
+  .st{font-weight:700}
+  .st[data-s="wait"]{background:var(--wait-soft);color:var(--wait)}
+  .aglist{gap:6px}
+  .agent{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"an aj st";gap:10px;min-height:48px;padding:8px 12px;
+    box-shadow:inset 3px 0 0 var(--wait),var(--shadow)}
+  .agent .an{grid-area:an;font-size:14px}
+  .agent .aj{grid-area:aj;grid-column:auto;font-size:13px}
+  .agent .st{grid-area:st}
+  .agent[data-s="doing"]{box-shadow:inset 3px 0 0 var(--mint),var(--shadow)}
+  .agent[data-s="review"]{box-shadow:inset 3px 0 0 var(--warnc),var(--shadow);background:var(--warn-bg)}
+  .agent[data-s="wait"]{min-height:44px;padding:4px 12px;background:transparent;border-color:var(--line);box-shadow:none}
+  .agent[data-s="wait"] .an{font-size:13px;font-weight:500;color:var(--dim)}
+  .agent[data-s="wait"] .aj{font-size:12px}
+  .agent[data-s="wait"] .st{font-size:11px;padding:1px 7px}
+  .agent[data-s="wait"]:hover{background:var(--card)}
+  .agent[aria-pressed="true"]{border-color:var(--mint);box-shadow:0 0 0 1px var(--mint)}
+  .svc-row[data-s="prep"]{background:var(--card2);border-style:dashed}
+  .svc-row[data-s="prep"] .svc-n::before{background:transparent;border:2px solid #9CA3AF;width:6px;height:6px}
+  .svc-pn{font-size:13px;font-weight:600;color:var(--amber)}
+  .svc-prep{margin-top:4px;min-width:0}
+  .svc-prep summary{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 4px;font-size:14px;font-weight:600;color:var(--dim);cursor:pointer}
+  .svc-prep > .svc-row{margin-top:8px}
+  .svc-pw{padding:1px 8px;border-radius:999px;font-size:12px;font-weight:700;background:var(--warn-bg);border:1px solid var(--amber-soft);color:var(--amber)}
+  @media (min-width:900px){
+    .bar{margin:0 -20px;padding:10px 20px}
+    .p-svc{border-left-color:var(--line)}
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0B0F1A; --card:#151B2B; --card2:#1A2134; --ink:#E7EAF3; --dim:#A3ACC1; --line:#2A3350; --line2:#222A42;
+      --hover:#1D2539; --surf:#1A2133; --hdr:#111633; --hdr-dim:#A5B4FC;
+      --mint:#818CF8; --mint-ink:#A5B4FC; --mint-soft:rgba(129,140,248,.16); --btn-bg:#4F46E5; --btn-ink:#FFFFFF;
+      --amber:#FBBF24; --amber-soft:rgba(251,191,36,.14); --red:#F87171; --red-soft:rgba(248,113,113,.15);
+      --green:#4ADE80; --green-soft:rgba(74,222,128,.13); --ok:#22C55E; --warnc:#F59E0B; --bad:#EF4444;
+      --wait:#A3ACC1; --wait-soft:rgba(148,163,184,.16);
+      --bad-bg:rgba(248,113,113,.09); --warn-bg:rgba(251,191,36,.07); --ok-bg:rgba(74,222,128,.06);
+      --c-cmd:#818CF8; --c-ag:#2DD4BF; --c-kpi:#FBBF24; --c-board:#60A5FA; --c-svc:#4ADE80;
+      --bar-bg:rgba(11,15,26,.94); --tab-bg:rgba(21,27,43,.96);
+      --shadow:0 1px 2px rgba(0,0,0,.35); --shadow-lg:0 1px 2px rgba(0,0,0,.35);
+    }
+    .settings{background:rgba(0,0,0,.6)}
+  }
 </style>
 </head>
 <body>
@@ -913,7 +993,7 @@
             <span id="infoSrc">source —</span>
             <span id="infoSync">마지막 확인 —</span>
             <span>읽기 전용</span>
-            <span id="ccVersion">v4.8.0</span>
+            <span id="ccVersion">v4.9.0</span>
           </div>
           <p class="note" id="infoNote"></p>
         </div>
@@ -3115,13 +3195,18 @@
       var tone = cmdTone(r.state).s;
       return { name: a.name, state: tone === "done" ? "doing" : tone === "wait" ? "wait" : "review", job: String(r.now || "").trim() || a.job, item: null };
     });
-    txt($("#agCount"), ag.length ? "작업중 " + ag.filter(function (a) { return a.state === "doing"; }).length + " · " + ag.length + "명" : "");
+    // v4.9 한 줄 목록: 확인필요 → 작업중 → 대기중 순(같으면 원래 순서). 대기중은 작게.
+    var AG_ORDER = { review: 0, doing: 1, wait: 2 };
+    ag = ag.map(function (a, i) { a.i = i; return a; }).sort(function (a, b) { return (AG_ORDER[a.state] || 0) - (AG_ORDER[b.state] || 0) || a.i - b.i; });
+    var agN = function (st) { return ag.filter(function (a) { return a.state === st; }).length; };
+    txt($("#agCount"), ag.length ? "작업중 " + agN("doing") + (agN("review") ? " · 확인필요 " + agN("review") : "") + " · " + ag.length + "명" : "");
     if (box) {
       if (!ag.length) box.appendChild(el("p", "empty-note", "등록된 에이전트가 없어요 — 설정에서 추가할 수 있어요"));
       ag.forEach(function (a) {
         var b = el("button", "agent"), em = (agentByName(a.name) || {}).emoji || "";
         b.type = "button";
         b.setAttribute("data-agent", a.name);
+        b.setAttribute("data-s", a.state);
         b.setAttribute("aria-pressed", agentSel === a.name ? "true" : "false");
         b.appendChild(el("span", "an", (em ? em + " " : "") + a.name));
         var s = el("span", "st", HOME_STATUS[a.state]); s.setAttribute("data-s", a.state);
@@ -3328,25 +3413,34 @@
     return "안 열림" + (r.live.status ? "(" + r.live.status + ")" : "(연결 실패)");
   }
   function dirView(d, q, type, state) {
-    if (!d || !d.ok || !Array.isArray(d.rows)) return { ok: false, why: (d && d.why) || "서비스 목록을 아직 받지 못했어요", rows: [], total: 0, types: [], counts: {} };
+    if (!d || !d.ok || !Array.isArray(d.rows)) return { ok: false, why: (d && d.why) || "서비스 목록을 아직 받지 못했어요", rows: [], prep: [], total: 0, types: [], counts: {} };
     var all = d.rows.filter(function (r) { return r && r.name; });
-    var counts = { all: all.length, ok: 0, bad: 0, none: 0 };
-    all.forEach(function (r) { var s = dirState(r); counts[s === "nourl" ? "none" : s]++; });
+    var counts = { all: all.length, ok: 0, bad: 0, none: 0, prep: 0 };
+    all.forEach(function (r) { var s = dirState(r); counts[s === "nourl" ? "prep" : s]++; });
     var types = DIR_TYPES.map(function (k) { return { t: k, n: all.filter(function (r) { return (r.type || "기타") === k; }).length }; })
       .filter(function (x) { return x.n > 0; });
     var words = String(q || "").toLowerCase().split(/\s+/).filter(Boolean);
-    var rows = all.filter(function (r) {
+    // v4.9: 주소가 없는 서비스(허브 목록 · 노션 둘 다 주소 칸이 빔)는 「준비 중」 묶음(prep)으로 따로 — 열 수 있는 것만 위에.
+    var hit = all.filter(function (r) {
       if (type && type !== "all" && (r.type || "기타") !== type) return false;
-      var s = dirState(r); if (s === "nourl") s = "none";
-      if (state && state !== "all" && s !== state) return false;
       var hay = [r.name, r.repo, r.type, r.owner, r.model, r.state].join(" ").toLowerCase();
       return words.every(function (w) { return hay.indexOf(w) >= 0; });
+    });
+    var prep = hit.filter(function (r) { return dirState(r) === "nourl"; }).map(function (r) {
+      return { r: r, note: /라이브/.test(String(r.state || "")) ? "노션엔 라이브인데 주소 칸이 비어 있어요" : "" };
+    }).sort(function (a, b) { return (a.note ? 0 : 1) - (b.note ? 0 : 1) || String(a.r.name).localeCompare(String(b.r.name), "ko"); })
+      .map(function (x) { x.r.prepNote = x.note; return x.r; });
+    if (state && state !== "all" && state !== "prep") prep = [];
+    var rows = hit.filter(function (r) {
+      var s = dirState(r);
+      if (s === "nourl") return false;
+      return !(state && state !== "all" && s !== state);
     }).sort(function (a, b) {
       var ba = dirState(a) === "bad" ? 0 : 1, bb = dirState(b) === "bad" ? 0 : 1;
       var ta = DIR_TYPES.indexOf(a.type || "기타"), tb = DIR_TYPES.indexOf(b.type || "기타");
       return ba - bb || ta - tb || String(a.name).localeCompare(String(b.name), "ko");
     });
-    return { ok: true, why: "", rows: rows, total: all.length, types: types, counts: counts };
+    return { ok: true, why: "", rows: state === "prep" ? [] : rows, prep: prep, total: all.length, types: types, counts: counts };
   }
   function dirMeta(r) {
     return [r.type, r.repo, r.version ? (/^v/i.test(r.version) ? r.version : "v" + r.version) : "", r.state && r.state !== "라이브" ? r.state : "",
@@ -3358,7 +3452,8 @@
     var box = clear($("#svcList"));
     if (!box) return;
     var d = live && live.directory, v = dirView(d, dirQ, dirType, dirSt);
-    txt($("#svcCount"), v.ok ? (v.rows.length === v.total ? "모두 " + v.total + "개" : v.rows.length + " / " + v.total + "개") : "");
+    var shown = v.rows.length + v.prep.length;
+    txt($("#svcCount"), v.ok ? (shown === v.total ? "모두 " + v.total + "개" : shown + " / " + v.total + "개") : "");
     var src = d && d.sources, bits = [];
     if (src && src.catalog) bits.push(src.catalog.ok ? "허브 목록 " + src.catalog.n + "개" : "허브 목록 못 봄");
     if (src && src.notion) bits.push(src.notion.ok ? "노션 서비스 현황 " + src.notion.n + "줄" : "노션 서비스 현황 못 봄");
@@ -3376,23 +3471,23 @@
       v.types.forEach(function (x) { chip(tf, x.t + " " + x.n, dirType === x.t, function () { dirType = x.t; renderDir(); }); });
     }
     if (sf && v.ok) {
-      [["all", "모든 상태"], ["ok", "열림 " + v.counts.ok], ["bad", "안 열림 " + v.counts.bad], ["none", "확인 안 함 " + v.counts.none]].forEach(function (p) {
-        if (p[0] === "bad" && !v.counts.bad && dirSt !== "bad") return;
-        if (p[0] === "none" && !v.counts.none && dirSt !== "none") return;
+      [["all", "모든 상태"], ["ok", "열림 " + v.counts.ok], ["bad", "안 열림 " + v.counts.bad], ["none", "확인 안 함 " + v.counts.none], ["prep", "준비 중 " + v.counts.prep]].forEach(function (p) {
+        if (p[0] !== "all" && p[0] !== "ok" && !v.counts[p[0]] && dirSt !== p[0]) return;
         chip(sf, p[1], dirSt === p[0], function () { dirSt = p[0]; renderDir(); });
       });
     }
     var broken = sk && sk.ok && /^[1-9]/.test(String(sk.broken || "")) ? sk.broken : "";
     if (broken) box.appendChild(el("p", "svc-warn", "자동 점검: 고장 " + broken));
     if (!v.ok) { box.appendChild(el("p", "empty-note", v.why)); return; }
-    if (!v.rows.length) { box.appendChild(el("p", "empty-note", "맞는 서비스가 없어요")); return; }
-    v.rows.forEach(function (r) {
+    if (!v.rows.length && !v.prep.length) { box.appendChild(el("p", "empty-note", "맞는 서비스가 없어요")); return; }
+    function svcRow(r, holder) {
       var row = el("div", "svc-row"), h = el("div", "svc-h"), s = dirState(r);
-      row.setAttribute("data-s", s === "nourl" ? "none" : s);
+      row.setAttribute("data-s", s === "nourl" ? "prep" : s);
       h.appendChild(el("b", "svc-n", r.name));
       h.appendChild(el("span", "svc-st", dirStateText(r)));
       row.appendChild(h);
       row.appendChild(el("div", "svc-m", dirMeta(r)));
+      if (r.prepNote) row.appendChild(el("div", "svc-pn", r.prepNote));
       var a = el("div", "svc-a"), u = dirLink(r.url), g = dirLink(r.guide);
       [[u, "열기", r.name + " 열기"], [g, "가이드", r.name + " 가이드"]].forEach(function (p) {
         if (!p[0]) return;
@@ -3400,8 +3495,19 @@
         a.appendChild(l);
       });
       if (a.children.length) row.appendChild(a);
-      box.appendChild(row);
-    });
+      holder.appendChild(row);
+    }
+    v.rows.forEach(function (r) { svcRow(r, box); });
+    if (v.prep.length) {
+      // 「준비 중」 묶음: 주소가 생기면(노션 「서비스 현황」 URL 칸이나 허브 목록) 다음 판에서 위로 올라간다.
+      var dt = el("details", "svc-prep"), sm = el("summary", "", "준비 중 · 주소 없음 " + v.prep.length + "개");
+      var odd = v.prep.filter(function (r) { return r.prepNote; }).length;
+      if (odd) sm.appendChild(el("span", "svc-pw", "확인 " + odd));
+      dt.appendChild(sm);
+      if (dirSt === "prep" || !v.rows.length) dt.open = true;
+      v.prep.forEach(function (r) { svcRow(r, dt); });
+      box.appendChild(dt);
+    }
   }
   (function () {
     var q = $("#svcQ"); if (q) q.addEventListener("input", function () { dirQ = q.value; renderDir(); });

@@ -97,20 +97,20 @@
           "name": "Monomint.StudyQuest",
           "short": "학습 퀘스트",
           "kind": "신규",
-          "owner": "소피1",
+          "owner": "소피",
           "accent": "lab",
           "blurb": "React+PWA · Supabase · 게이미피케이션",
           "live": "",
           "abbr": "StudyQuest",
           "note": "학습 퀘스트 · React+PWA · Supabase",
-          "ask": "지휘본부에서 봤어. StudyQuest 오픈 PR 검수·머지하고 소피1 다음 미션 하나 정해줘"
+          "ask": "지휘본부에서 봤어. StudyQuest 오픈 PR 검수·머지하고 소피 다음 미션 하나 정해줘"
         },
         {
           "key": "global",
           "name": "Monomint.Global",
           "short": "글로벌 도구",
           "kind": "신규",
-          "owner": "소피2",
+          "owner": "소피",
           "accent": "lab",
           "blurb": "해외 프리랜서 세금·수당 계산기",
           "live": "",
@@ -123,7 +123,7 @@
           "name": "Monomint.MintDungeon",
           "short": "민트 던전",
           "kind": "신규",
-          "owner": "소피3",
+          "owner": "소피",
           "accent": "lab",
           "blurb": "장기 게임 프로젝트 Phase 1~2",
           "live": "",
@@ -211,73 +211,27 @@
         "reportsTo": ""
       },
       {
-        "id": "sophie1",
+        "id": "sophie",
         "emoji": "🌸",
-        "name": "소피1",
+        "name": "소피",
         "engine": "Claude Duet",
-        "role": "StudyQuest 전담 — 화면 · 진도 · 저장 · 착수·제작 매시 15분",
+        "role": "StudyQuest · Global · MintDungeon · 지휘본부 주인 · 착수·제작 매시 15분 (12-20 소피1·2·3을 한 명으로)",
         "repos": [
-          "studyquest"
-        ],
-        "home": "studyquest",
-        "state": "가동",
-        "chips": [
-          "StudyQuest",
-          "$500 · ~01/08"
-        ],
-        "mention": true,
-        "preset": "지휘본부에서 불렀어. StudyQuest 진행 상황 확인하고 다음 미션 하나만 정해서 착수해줘",
-        "ask": {
-          "label": "다음 미션 지시",
-          "text": "지휘본부에서 봤어. 소피1 StudyQuest 진행 상황 확인하고 다음 미션 하나만 지시해줘"
-        },
-        "queue": "notion",
-        "reportsTo": "kkomang"
-      },
-      {
-        "id": "sophie2",
-        "emoji": "🌸",
-        "name": "소피2",
-        "engine": "Claude Duet",
-        "role": "Global · Studio · 지휘본부 주인 · 착수·제작 매시 15분",
-        "repos": [
-          "global"
+          "studyquest",
+          "global",
+          "mintdungeon"
         ],
         "home": "global",
         "state": "가동",
         "chips": [
-          "Monomint.Global",
+          "StudyQuest · Global · MintDungeon",
           "$500 · ~01/08"
         ],
         "mention": true,
-        "preset": "지휘본부에서 불렀어. Monomint.Global 오픈 PR 검수해서 머지하고 다음 호 스펙 이어서 진행해줘",
+        "preset": "지휘본부에서 불렀어. StudyQuest · Global · MintDungeon 중 가장 급한 일 하나만 골라 착수해줘",
         "ask": {
-          "label": "다음 호 지시",
-          "text": "지휘본부에서 봤어. 소피2한테 Global 다음 호 스펙 주고 PR 올리게 해줘"
-        },
-        "queue": "notion",
-        "reportsTo": "kkomang"
-      },
-      {
-        "id": "sophie3",
-        "emoji": "🌸",
-        "name": "소피3",
-        "engine": "Claude Duet",
-        "role": "MintDungeon Phase 2 진행 · 착수·제작 매시 15분",
-        "repos": [
-          "mintdungeon"
-        ],
-        "home": "mintdungeon",
-        "state": "가동",
-        "chips": [
-          "MintDungeon",
-          "$500 · ~01/08"
-        ],
-        "mention": true,
-        "preset": "지휘본부에서 불렀어. MintDungeon 남은 단계 확인하고 다음 Phase 진행해줘",
-        "ask": {
-          "label": "Phase 이어가기",
-          "text": "지휘본부에서 봤어. 소피3 MintDungeon 남은 단계 확인하고 하나 더 진행시켜줘"
+          "label": "다음 미션 지시",
+          "text": "지휘본부에서 봤어. 소피 진행 상황 확인하고 다음 미션 하나만 지시해줘"
         },
         "queue": "notion",
         "reportsTo": "kkomang"
@@ -455,7 +409,7 @@
         },
         {
           "label": "소피 사용량·다음 미션",
-          "text": "지휘본부에서 봤어. 소피1·2·3 사용량과 다음 미션 정리해서 알려줘"
+          "text": "지휘본부에서 봤어. 소피 사용량과 다음 미션 정리해서 알려줘"
         },
         {
           "label": "신규 앱 하나 기획",
