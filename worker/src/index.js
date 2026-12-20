@@ -1,12 +1,14 @@
 // 지휘본부 실시간 백엔드(모듈4) — Cloudflare Workers + D1.
 // 응답 모양은 Flask(command-center/app.py)의 /api/load · /api/live 와 같다 → 화면은 주소만 바꿔 쓴다.
 // 읽기: GET /api/health · /api/load · /api/live · /api/orders · /api/assign(노션 배정상황판을 요청 때 바로 읽음 · v4.10.1)
+//       · /api/log(노션 「뮤즈 작업 기록」 맨 위 100줄을 요청 때 바로 읽음 · v4.10.2)
 // 쓰기(CC_WRITE_TOKEN 필요): POST /api/orders(Task v1) · PUT /api/snapshot/{load|live}(Actions 가 board.json 칸을 올림)
 // 대표님 결정(CC_DECIDE_TOKEN 필요): POST /api/decide → 노션 「✅ 대표님 결정함」에 한 줄(NOTION_TOKEN · NOTION_DECIDE_DB).
 //   화면의 승인·보류 버튼이 부른다. 다른 노션 페이지는 건드리지 않는다(데이터베이스 한 곳에 줄 추가만).
 // 저장값이 없거나 DB 가 없으면 503 → 화면은 board.json 으로 자동 폴백(모듈1).
 import { validateTask } from "./task.js";
 import { readAssign } from "./assign.js";
+import { readLog } from "./log.js";
 
 const JSON_TYPE = "application/json; charset=utf-8";
 const MAX_BODY = 512 * 1024;
@@ -135,6 +137,10 @@ export async function handle(req, env) {
     if (path === "/api/assign" && req.method === "GET") {
       const asg = await readAssign(env || {}, env && env.__fetch);
       return json({ ok: asg.ok, assign: asg }, asg.ok ? 200 : 503, h);
+    }
+    if (path === "/api/log" && req.method === "GET") {
+      const log = await readLog(env || {}, env && env.__fetch);
+      return json({ ok: log.ok, log }, log.ok ? 200 : 503, h);
     }
     if (path === "/api/orders" && req.method === "GET") {
       if (!env || !env.DB) return json({ ok: false, error: "no database" }, 503, h);

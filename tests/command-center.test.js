@@ -14,7 +14,7 @@ const readme = read('command-center/README.md');
 const changelog = read('CHANGELOG.md');
 const ci = read('.github/workflows/ci.yml');
 const rules = read('command-center/alerts.py');
-const VERSION = '4.10.1';
+const VERSION = '4.10.2';
 const profileText = read('command-center/profile.json');
 
 let failed = 0;
