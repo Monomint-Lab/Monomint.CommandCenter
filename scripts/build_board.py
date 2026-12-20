@@ -78,27 +78,37 @@ def block_text(block: dict) -> str:
 
 
 def notion_blocks(page_id: str, token: str, limit: int, opener=None):
-    """노션 페이지 맨 위 블록 limit 개. 실패하면 None."""
+    """노션 페이지 맨 위 블록 limit 개(100개를 넘으면 next_cursor 로 다음 쪽도 이어 읽는다). 실패하면 None."""
     opener = opener or urllib.request.urlopen
-    url = "%s/blocks/%s/children?page_size=%d" % (NOTION_API, page_id, max(1, min(100, limit)))
-    req = urllib.request.Request(url, headers={
-        "Authorization": "Bearer " + token,
-        "Notion-Version": NOTION_VERSION,
-        "Accept": "application/json",
-    })
-    try:
-        with opener(req, timeout=NOTION_TIMEOUT) as res:
-            body = json.loads(res.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        # 원인 진단용 1줄(상태 코드만, 토큰·본문 출력 없음). 404 = 통합이 페이지에 연결되지 않음, 401 = 토큰 무효.
-        hint = {401: "토큰 무효", 403: "권한 없음", 404: "통합이 페이지에 연결되지 않음"}.get(e.code, "")
-        print("노션 API 실패: HTTP %d %s" % (e.code, hint), file=sys.stderr)
-        return None
-    except (urllib.error.URLError, OSError, ValueError) as e:
-        print("노션 API 실패: %s" % type(e).__name__, file=sys.stderr)
-        return None
-    results = body.get("results") if isinstance(body, dict) else None
-    return results if isinstance(results, list) else None
+    out, cursor = [], None
+    while len(out) < limit:
+        url = "%s/blocks/%s/children?page_size=%d" % (NOTION_API, page_id, max(1, min(100, limit - len(out))))
+        if cursor:
+            url += "&start_cursor=" + urllib.parse.quote(str(cursor), safe="")
+        req = urllib.request.Request(url, headers={
+            "Authorization": "Bearer " + token,
+            "Notion-Version": NOTION_VERSION,
+            "Accept": "application/json",
+        })
+        try:
+            with opener(req, timeout=NOTION_TIMEOUT) as res:
+                body = json.loads(res.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            # 원인 진단용 1줄(상태 코드만, 토큰·본문 출력 없음). 404 = 통합이 페이지에 연결되지 않음, 401 = 토큰 무효.
+            hint = {401: "토큰 무효", 403: "권한 없음", 404: "통합이 페이지에 연결되지 않음"}.get(e.code, "")
+            print("노션 API 실패: HTTP %d %s" % (e.code, hint), file=sys.stderr)
+            return None
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            print("노션 API 실패: %s" % type(e).__name__, file=sys.stderr)
+            return None
+        results = body.get("results") if isinstance(body, dict) else None
+        if not isinstance(results, list):
+            return None
+        out.extend(results)
+        cursor = body.get("next_cursor") if isinstance(body, dict) else None
+        if not (isinstance(body, dict) and body.get("has_more") and cursor) or not results:
+            break
+    return out[:limit]
 
 
 def make_notion_fetcher(app_mod, token: str, opener=None):
@@ -716,6 +726,495 @@ def load_app(data_dir: str):
     return app_mod
 
 
+# ── v4.9.1 실시간 관리(대표님 12-20 "실시간관리방안 짜서 실행시켜") ─────────────────────────────
+# 노션 「일 현황표」의 확인 시각이 80분(cmdFresh 와 같은 기준) 넘게 그대로면 그 표의 담당 상태 · 지금 하는 일 ·
+# 결정할 일은 옛값이다. 이때는 최신 소스 — ① 「뮤즈 작업 기록」 최신 줄, ② 「수박이·올라마 상황 (자동)」,
+# ③ GitHub 최신 커밋·머지 시각 — 으로 담당 상태 · 지금 하는 일 · 막힌 일 · 결정할 일 · 오늘 한눈에를 다시 채운다.
+# 짐작은 넣지 않고, 어느 소스로 채웠는지 status.refreshed 에 남긴다(화면은 「현황표 늦음 · 최신 소스로 반영」).
+STATUS_STALE_MIN = 80
+_EMO = "🟢🟡🔴⚪"
+_LOG_TAG = re.compile(r"^\s*\[([^\]]{1,40})\]\s*(.*)$", re.S)
+_LOG_NO = re.compile(r"(^|[^\d-])(\d{4}-\d{1,3})(?![\d-])")
+_LOG_TIME = re.compile(r"(?:^|[^\d])((?:20\d\d-)?)(\d\d)-(\d\d) (\d{1,2}):(\d\d)")
+_LOG_NOISE = {"규칙", "상시", "상시규칙", "지시문붙여넣기", "정기배정대상", "정기정리기준", "테스트",
+              "메모", "개선점", "계획", "긴급중단", "재개", "확인끝"}
+_LEDGER_KIND = {"착수": "started", "넘김": "started", "완료": "done", "검토": "review", "머지": "merged",
+                "막힘": "blocked", "변경": "change", "취소": "cancel"}
+_LEDGER_ORDER = {"blocked": 0, "review": 1, "done": 2, "started": 3, "assigned": 4, "wait": 5}
+_WORK_STATE = {"blocked": "막힘", "review": "검토 기다림", "done": "검토 기다림", "started": "하는 중",
+               "assigned": "기다림", "wait": "기다림"}
+_JOB_PREFIX = {"started": "하는 중 · ", "blocked": "막힘 · ", "assigned": "착수 전 · ", "wait": "대기 · ",
+               "review": "검토 · ", "done": "검토 기다림 · ", "merged": "머지 · ", "cancel": "취소 · "}
+_OWN_ACTION = ("착수", "완료", "검토", "머지", "막힘")
+_ARCHIVE_CLOSED = re.compile(r"^((?:\d{4}-)?\d{1,3}(?:\s*[·,]\s*(?:\d{4}-)?\d{1,3})*).*?(?:끝남|취소|해제)")
+_ARCHIVE_PENDING = re.compile(r"(\d{4}-\d{1,3})\(([^()]{2,80}?(?:대표님|대표)\s*(?:결정|확인)\s*필요[^()]*)\)")
+ARCHIVE_BLOCKS = 12
+LOG_DEEP = 200
+
+
+def _log_clean(text) -> str:
+    """작업 기록 한 줄에서 마크다운 링크·노션 이스케이프를 걷어 낸다."""
+    s = re.sub(r"\[([^\]]+)\]\((?:https?:)?[^)]*\)", r"\1", str(text or ""))
+    for a, b in (("\\~", "~"), ("\\[", "["), ("\\]", "]"), ("\\*", "*"), ("\\_", "_"), ("\\$", "$")):
+        s = s.replace(a, b)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _name_at(text: str, names) -> str:
+    """글에서 가장 먼저 나오는 담당 이름(같은 자리면 긴 이름). 없으면 ''. """
+    best, at = "", -1
+    for n in names or []:
+        if not n:
+            continue
+        i = str(text or "").find(n)
+        if i >= 0 and (at < 0 or i < at or (i == at and len(n) > len(best))):
+            at, best = i, n
+    return best
+
+
+def _when_dt(text: str, now):
+    """글 속 「MM-DD HH:MM」(또는 「YYYY-MM-DD HH:MM」) → (KST datetime, 「MM-DD HH:MM」). 없으면 (None, '')."""
+    m = _LOG_TIME.search(str(text or ""))
+    if not m:
+        return None, ""
+    mo, d, h, mi = int(m.group(2)), int(m.group(3)), int(m.group(4)), int(m.group(5))
+    stamp = "%02d-%02d %02d:%02d" % (mo, d, h, mi)
+    try:
+        dt = datetime(now.year, mo, d, h, mi, tzinfo=KST)
+    except ValueError:
+        return None, ""
+    if not m.group(1) and dt - now > timedelta(days=2):
+        try:
+            dt = dt.replace(year=now.year - 1)
+        except ValueError:
+            return None, ""
+    return dt, stamp
+
+
+def _iso_dt(s):
+    t = str(s or "").strip()
+    if not t:
+        return None
+    try:
+        return datetime.fromisoformat(t.replace("Z", "+00:00")).astimezone(KST)
+    except ValueError:
+        return None
+
+
+def _mmdd(dt) -> str:
+    return "%02d-%02d %02d:%02d" % (dt.month, dt.day, dt.hour, dt.minute) if dt else ""
+
+
+def _short(text, n=None) -> str:
+    n = n or 40
+    s = re.sub(r"\s+", " ", str(text or "")).strip(" ·—")
+    return s if len(s) <= n else s[:n - 1] + "…"
+
+
+def _head_part(what: str) -> str:
+    """「일 현황표 최신화 대조(대표님 직접 지시…): …」 → 앞 제목만."""
+    s = str(what or "")
+    for sep in (" (", "(", " / ", " — "):
+        i = s.find(sep)
+        if i > 0:
+            s = s[:i]
+    return s.strip(" ·")
+
+
+def _skip_tag(tag: str) -> bool:
+    t = str(tag or "").split("→")[0].split("/")[0]
+    return t in _LOG_NOISE or t.startswith(("규칙", "점검", "개선점", "프롬프트", "메모", "테스트", "상시"))
+
+
+def _log_no(text: str) -> str:
+    m = _LOG_NO.search(str(text or ""))
+    return m.group(2) if m else ""
+
+
+def log_event(item, names, now, ord_: int = 0):
+    """작업 기록 한 줄 → 번호 장부 사건(배정·대기·착수·완료·검토·머지·막힘·변경·취소) 또는 None(번호 장부와 무관한 줄)."""
+    text = _log_clean((item or {}).get("text"))
+    m = _LOG_TAG.match(text)
+    if not m:
+        return None
+    tag, rest = re.sub(r"\s+", "", m.group(1)), m.group(2).strip()
+    kind, to = "", ""
+    arrow = re.match(r"^(배정|대기|보류)→(.+)$", tag)
+    if arrow:
+        kind = "assigned" if arrow.group(1) == "배정" else "wait"
+        to = _name_at(arrow.group(2), names) or arrow.group(2).strip()
+    elif tag in _LEDGER_KIND:
+        kind = _LEDGER_KIND[tag]
+    if not kind:
+        return None
+    segs = rest.split(" · ")
+    head = " · ".join(segs[:4])
+    no = _log_no(head)
+    if not no:
+        return None
+    who = _name_at(segs[0], names) if segs else ""
+    at, when = _when_dt(head, now)
+    if not at:
+        at = _iso_dt((item or {}).get("edited_at"))
+        when = _mmdd(at)
+    if kind == "change":
+        ch = re.search(r"→\s*([^·]+)", rest)
+        to = (_name_at(ch.group(1), names) or ch.group(1).strip()) if ch else ""
+        if not to:
+            return None
+    idx = -1
+    for i, x in enumerate(segs):
+        if idx < 0 and _log_no(x) == no and i < 4:
+            idx = i
+    if 0 <= idx and idx + 1 < len(segs) and _STAMP.match(segs[idx + 1].strip()):
+        idx += 1
+    what = segs[idx + 1] if 0 <= idx and idx + 1 < len(segs) else ""
+    if what and " " not in what and idx + 2 < len(segs):
+        what += " · " + segs[idx + 2]
+    what = what.split(" / ")[0]
+    if kind not in ("assigned", "wait", "started", "blocked"):  # 막힘 줄도 무슨 일이 막혔는지 남긴다(깊은 읽기로만 들어온 막힘 줄이 제목 없이 남지 않게)
+        what = ""
+    gate = kind in ("done", "review") and bool(re.search(
+        r'대표님\s*"?머지해"?\s*(필요|대기)|대표님\s*결정|대표님\s*확인\s*필요', rest))
+    return {"no": no, "kind": kind, "who": who, "to": to, "at": at, "when": when,
+            "what": what[:80], "gate": gate, "ord": ord_, "text": text}
+
+
+def log_jobs(notion, names, now, closed=()):
+    """작업 기록 줄들 → 번호별 장부 [{no, to, stage, what, gate, when, since}]. closed 번호는 끝난 것(보관함)으로 닫는다.
+    command-center/index.html 의 ledgerJobs 와 같은 규칙(단계 우선순위 · since = 단계가 바뀐 시각)."""
+    evs = [e for e in (log_event(it, names, now, i) for i, it in enumerate(notion or [])) if e]
+    evs.sort(key=lambda e: (e["at"] or datetime.min.replace(tzinfo=KST), -e["ord"]))
+    jobs, order = {}, []
+    for e in evs:
+        j = jobs.get(e["no"])
+        if j is None:
+            j = jobs[e["no"]] = {"no": e["no"], "to": "", "stage": "", "what": "", "gate": False,
+                                 "when": "", "since": ""}
+            order.append(j)
+        if e["when"]:
+            j["when"] = e["when"]
+        if not j["what"] and e["what"]:
+            j["what"] = e["what"]
+        if j["stage"] in ("merged", "cancel"):
+            continue
+        prev, prev_to = j["stage"], j["to"]
+        settled = j["stage"] == "done"
+        k = e["kind"]
+        if k in ("assigned", "wait"):
+            if not j["to"] or not j["stage"] or j["stage"] in ("wait", "assigned"):
+                j["to"] = e["to"]
+                if j["stage"] != "assigned" or k == "assigned":
+                    j["stage"] = k
+        elif k == "change":
+            j["to"] = e["to"]
+            if not settled:
+                j["stage"] = "assigned"
+        elif k in ("started", "blocked"):
+            if not j["to"]:
+                j["to"] = e["who"]
+            if (e["who"] == j["to"] or not e["who"]) and not settled:
+                j["stage"] = k
+                if k == "started":
+                    j["gate"] = False
+        elif k == "done":
+            if j["stage"] != "review":
+                j["stage"] = "done"
+            if not j["to"]:
+                j["to"] = e["who"]
+            if e["gate"]:
+                j["gate"] = True
+        elif k == "review":
+            j["stage"] = "review"
+            if e["gate"]:
+                j["gate"] = True
+        elif k == "merged":
+            j["stage"] = "merged"
+        elif k == "cancel":
+            j["stage"] = "cancel"
+        if j["stage"] != prev or j["to"] != prev_to:
+            j["since"] = e["when"]
+    for no in closed or ():
+        j = jobs.get(str(no))
+        if j and j["stage"] not in ("merged", "cancel"):
+            j["stage"] = "cancel"
+    return order
+
+
+def _job_num(no) -> int:
+    p = str(no or "").split("-")
+    try:
+        return int(p[0]) * 1000 + int(p[1])
+    except (ValueError, IndexError):
+        return 0
+
+
+def log_open(jobs):
+    """아직 열린 일(끝·취소·머지 아님) — 막힘 → 검토 → 검토 기다림 → 하는 중 → 배정 → 대기 순, 같은 단계면 번호 큰 것부터."""
+    return sorted([j for j in jobs if j["stage"] in _LEDGER_ORDER],
+                  key=lambda j: (_LEDGER_ORDER[j["stage"]] - (0.5 if j.get("gate") else 0), -_job_num(j["no"])))
+
+
+def _acts_by_agent(notion, names, now):
+    """작업 기록에서 담당별 가장 최근 기록 1줄 { at, stamp, label, no, text }."""
+    out = {}
+    for i, it in enumerate(notion or []):
+        text = _log_clean((it or {}).get("text"))
+        m = _LOG_TAG.match(text)
+        if not m:
+            continue
+        tag, rest = re.sub(r"\s+", "", m.group(1)), m.group(2).strip()
+        if _skip_tag(tag):
+            continue
+        arrow = re.match(r"^(배정|대기|보류|지시|확인)→(.+)$", tag)
+        if arrow:
+            who, label = _name_at(arrow.group(2), names), arrow.group(1)
+        else:
+            # 쓴이는 첫 칸(「[완료] 이름 · …」)에서만 찾는다 — 본문에 이름이 나온다고 그 사람 일이 아니다(예: 「[완료] 맥미니 클로드 · … 햄찌 …」).
+            who, label = _name_at(rest.split(" · ")[0], names), tag.split("/")[0]
+        if not who:
+            continue
+        dt, stamp = _when_dt(rest[:60], now)
+        if dt is None or dt > now:
+            dt = _iso_dt((it or {}).get("edited_at"))
+            stamp = _mmdd(dt)
+        if dt is None:
+            continue
+        if dt > now:
+            dt, stamp = now, _mmdd(now)
+        rec = {"at": dt, "stamp": stamp, "label": label, "no": _log_no(" · ".join(rest.split(" · ")[:4])),
+               "text": text, "ord": i}
+        cur = out.get(who)
+        if cur is None or dt > cur["at"] or (dt == cur["at"] and i < cur["ord"]):
+            out[who] = rec
+    return out
+
+
+def _github_activity(repos, repos_meta, now):
+    """GitHub 최신 커밋·머지 시각 → 담당별 { at, stamp, text }. 담당은 프로젝트 카드의 owner."""
+    meta = {k: v for k, v in ((r.get("key"), r) for r in (repos_meta or []) if isinstance(r, dict)) if k}
+    out = {}
+    for r in repos or []:
+        if not isinstance(r, dict):
+            continue
+        m = meta.get(r.get("key")) or {}
+        owner = str(m.get("owner") or "")
+        if not owner:
+            continue
+        label = str(m.get("short") or m.get("abbr") or r.get("name") or r.get("key") or "")
+        for field, word in (("last_merged_at", "GitHub 머지 · "), ("committed_at", "GitHub 커밋 · ")):
+            dt = _iso_dt(r.get(field))
+            if dt and dt <= now and (owner not in out or dt > out[owner]["at"]):
+                out[owner] = {"at": dt, "stamp": _mmdd(dt), "text": word + label}
+    return out
+
+
+def _subak_activity(subak, names, now):
+    """「수박이·올라마 상황 (자동)」 → 담당별 { at, stamp, desc, state }."""
+    out = {}
+    if not isinstance(subak, dict) or not subak.get("ok"):
+        return out
+    checked_dt, checked_stamp = _when_dt(subak.get("checked") or "", now)
+    for r in subak.get("agents") or []:
+        if not isinstance(r, dict):
+            continue
+        who = _name_at(str(r.get("who") or ""), names)
+        if not who:
+            continue
+        last = str(r.get("last") or "").strip()
+        dt, stamp = _when_dt(last, now)
+        desc = last
+        if dt and stamp and stamp in last:
+            desc = last[last.find(stamp) + len(stamp):].strip(" ·-—")
+        if dt is None and checked_dt is not None:
+            dt, stamp = checked_dt, checked_stamp
+        state = next((c for c in _EMO if c in str(r.get("state") or "")), "")
+        out[who] = {"at": dt, "stamp": stamp, "desc": _short(desc, CELL_LIMIT), "state": state}
+    return out
+
+
+def read_archive(page_id: str, token: str, opener=None) -> dict:
+    """「보관함 (지난 기록)」 맨 위 → { ok, why, closed:[번호], pending:[{no, raw}] }.
+    「취소/정리」 줄에서 끝난 번호, 「완료」 줄의 「…대표님 결정 필요」에서 아직 대표님이 정할 일을 줍는다."""
+    empty = {"closed": [], "pending": []}
+    why = _page_check(page_id, token)
+    if why:
+        return dict(_unseen(why), **empty)
+    blocks = notion_blocks(page_id, token, ARCHIVE_BLOCKS, opener)
+    if blocks is None:
+        return dict(_unseen("보관함을 못 읽음(통합 연결 확인 필요)"), **empty)
+    closed, pending = [], []
+    for b in blocks or []:
+        text = redact(block_text(b)).strip()
+        if not text:
+            continue
+        if text.startswith("[취소"):
+            body = re.sub(r"^\[[^\]]*\]\s*", "", text)
+            for seg in body.split(" · "):
+                m = _ARCHIVE_CLOSED.search(seg.strip())
+                if not m:
+                    continue
+                for no in re.split(r"\s*[·,]\s*", m.group(1)):
+                    if _WORK_NO_CELL.match(no) and no not in closed:
+                        closed.append(no)
+        for m in _ARCHIVE_PENDING.finditer(text):
+            no = m.group(1)
+            if _WORK_NO_CELL.match(no) and all(x["no"] != no for x in pending):
+                pending.append({"no": no, "raw": _log_clean(m.group(2))[:80]})
+    return {"ok": True, "why": "", "closed": closed, "pending": pending}
+
+
+def refresh_stale_live(live: dict, profile: dict, repos_meta=None, archive=None, now=None, deep=None) -> dict:
+    """일 현황표 확인 시각이 80분 넘게 그대로면 최신 소스로 status(담당·지금 하는 일·오늘 한눈에)와 decisions 를 다시 채운다.
+    표가 싱싱하면(80분 이내) 아무것도 바꾸지 않는다(화면은 현황표의 거울).
+    deep 으로 작업 기록 깊은 줄(상단 100줄 + 그 밖으로 밀려난 [막힘] 줄)을 넘기면 그걸로 장부를 만든다."""
+    now = now or datetime.now(KST)
+    st = live.get("status") or {}
+    dec = live.get("decisions") or {}
+    if not st.get("ok"):
+        return live
+    checked_dt, _ = _when_dt(st.get("checked") or "", now)
+    if checked_dt is None:
+        return live
+    age_min = (now - checked_dt).total_seconds() / 60
+    if age_min <= STATUS_STALE_MIN:
+        return live
+    agents_p = [a for a in (profile.get("agents") or []) if isinstance(a, dict) and a.get("name")]
+    names = [a["name"] for a in agents_p]
+    notion = deep if deep else (live.get("notion") or [])
+    arc = archive if isinstance(archive, dict) and archive.get("ok") else {}
+    jobs = log_jobs(notion, names, now, arc.get("closed") or ())
+    jobs_by_no = {j["no"]: j for j in jobs}
+    opened = log_open(jobs)
+    acts = _acts_by_agent(notion, names, now)
+    gh = _github_activity(live.get("repos") or [], repos_meta or [], now)
+    sub = _subak_activity(live.get("subak") or {}, names, now)
+    stalls = {}
+    for j in opened:
+        if j["stage"] not in ("assigned", "started") or j["to"] not in names:
+            continue
+        dt, _s = _when_dt(j["since"] or "", now)
+        if not dt:
+            continue
+        ms = (now - dt).total_seconds() * 1000
+        if ms >= 120 * 60000 and (j["to"] not in stalls or ms > stalls[j["to"]]["ms"]):
+            stalls[j["to"]] = {"no": j["no"], "what": _head_part(j["what"]),
+                               "kind": "착수 없음" if j["stage"] == "assigned" else "결과 없음", "ms": ms}
+    jobs_to = {}
+    for j in opened:
+        jobs_to.setdefault(j["to"], []).append(j)
+    rows = []
+    for a in agents_p:
+        name = a["name"]
+        cands = []
+        if name in acts:
+            cands.append((acts[name]["at"], "작업 기록", acts[name]))
+        if name in gh:
+            cands.append((gh[name]["at"], "GitHub", gh[name]))
+        if name in sub and sub[name].get("at"):
+            cands.append((sub[name]["at"], "수박이·올라마 상황 (자동)", sub[name]))
+        cands.sort(key=lambda x: x[0])
+        top = cands[-1] if cands else None
+        last_stamp = _mmdd(top[0]) if top else ""
+        js = jobs_to.get(name) or []
+        job = (next((j for j in js if j["stage"] in ("started", "blocked")), None)
+               or next((j for j in js if j["stage"] == "assigned"), None))
+        recent = bool(top and (now - top[0]).total_seconds() <= 120 * 60)
+        own = acts.get(name)
+        own_recent = bool(own and own["label"] in _OWN_ACTION and (now - own["at"]).total_seconds() <= 120 * 60)
+        stl = stalls.get(name)
+        if sub.get(name, {}).get("state"):
+            emoji = sub[name]["state"]
+        elif stl and not recent:
+            emoji = "🔴" if stl["ms"] >= 240 * 60000 else "🟡"
+        elif recent or own_recent:
+            emoji = "🟢"
+        elif stl and stl["ms"] >= 120 * 60000:
+            emoji = "🟡"
+        else:
+            emoji = "⚪"
+        now_text = ""
+        if job:
+            now_text = _JOB_PREFIX.get(job["stage"], "") + _head_part(job["what"] or job["no"])
+        elif own:
+            jw = jobs_by_no.get(own["no"]) if own.get("no") else None
+            what = _head_part(jw["what"]) if jw and jw["stage"] not in ("cancel",) else ""
+            pre = {"완료": "최근 완료 · ", "머지": "최근 머지 · ", "검토": "최근 검토 · "}.get(own["label"], own["label"] + " · ")
+            now_text = pre + (what or own["stamp"])
+            if not what and jw and jw["stage"] == "cancel":
+                now_text = "지금 맡은 일 없음"
+        elif name in sub:
+            now_text = sub[name]["desc"] or ""
+        rows.append({"who": name, "state": emoji, "now": _short(now_text, CELL_LIMIT), "last": last_stamp})
+    # 막힌 일 · 지금 하는 일: 번호 장부의 열린 일에서 다시 채운다.
+    work = []
+    for j in opened[:WORK_ROWS]:
+        work.append({"no": j["no"], "what": _short(j["what"], CELL_LIMIT), "who": j["to"],
+                     "state": _WORK_STATE.get(j["stage"], "기다림"),
+                     "next": "대표님 결정" if j.get("gate") else j["to"],
+                     "at": j["when"] if _STAMP.match(j["when"] or "") else ""})
+    # 결정할 일: 현황표 줄 중 최신 기록이 이미 정한 것(「결정 1·2·4 반영」)은 빼고, 보관함의 「대표님 결정 필요」를 더한다.
+    rows_dec = [dict(r) for r in (dec.get("rows") or []) if isinstance(r, dict)]
+    resolved = set()
+    for it in notion:
+        text = _log_clean((it or {}).get("text"))
+        if "결정" not in text or "반영" not in text:
+            continue
+        dt = _iso_dt((it or {}).get("edited_at"))
+        if not dt or dt <= checked_dt:
+            continue
+        m = re.search(r"결정\s*([0-9]+(?:\s*[·,]\s*[0-9]+)*)\s*반영", text)
+        if m:
+            resolved.update(int(x) for x in re.findall(r"\d+", m.group(1)))
+        else:
+            for ch in text:
+                if ch in "①②③④⑤⑥⑦⑧⑨⑩":
+                    resolved.add("①②③④⑤⑥⑦⑧⑨⑩".index(ch) + 1)
+    if resolved:
+        rows_dec = [r for r in rows_dec if str(r.get("order") or "").strip() not in {str(x) for x in resolved}]
+    for p in arc.get("pending") or []:
+        if any(p["no"] in str(r.get("why") or "") or p["no"] in str(r.get("what") or "") for r in rows_dec):
+            continue
+        raw = re.sub(r"\s*(?:대표님|대표)\s*(?:결정|확인)\s*필요\s*$", "", p.get("raw") or "").strip(" ,·")
+        rows_dec.append({"order": "", "what": _short(raw or (p["no"] + " 대표님 결정 필요"), CELL_LIMIT),
+                         "why": "보관함(지난 기록) 완료 줄에 대표님 결정 필요로 적힘"})
+    for i, r in enumerate(rows_dec):
+        r["order"] = str(i + 1)
+    # 오늘 한눈에 3줄.
+    blocked = [w for w in work if w["state"] == "막힘"]
+    bad = [r["who"] for r in rows if r["state"] == "🔴"]
+    warn = [r["who"] for r in rows if r["state"] == "🟡"]
+    bits = []
+    if blocked:
+        bits.append("막힌 일 %d개(%s %s)" % (len(blocked), blocked[0]["no"], _short(_head_part(blocked[0]["what"]), 24)))
+    if bad:
+        bits.append("멈춤 %d명(%s)" % (len(bad), "·".join(bad)))
+    if warn:
+        bits.append("확인 필요 %d명(%s)" % (len(warn), "·".join(warn)))
+    if bad:
+        head = "🔴 멈춤 · "
+    elif bits:
+        head = "🟡 확인 필요 · "
+    else:
+        head = "🟢 잘 돌아가고 있음 · "
+    overall = head + (" · ".join(bits) if bits else "막힌 일 없음 · 확인 필요 담당 없음")
+    sk = live.get("subak") if isinstance(live.get("subak"), dict) else {}
+    broken = ""
+    if sk.get("ok") and sk.get("broken"):
+        broken = "고장 " + str(sk["broken"]) + (" (" + str(sk.get("checked") or "") + " 자동 점검)" if sk.get("checked") else "")
+    bl = (("%d개(%s %s)" % (len(blocked), blocked[0]["no"], _short(_head_part(blocked[0]["what"]), 28))) if blocked else "막힌 일 없음")
+    mine = (("%d개 · 가장 급한 것: %s" % (len(rows_dec), str(rows_dec[0].get("what") or ""))) if rows_dec else "0개 · 결정할 일 없음")
+    live["status"] = {"ok": True, "rows": [], "why": st.get("why", ""), "checked": st.get("checked") or "",
+                     "glance": {"overall": _short(overall, CELL_MAX * 2), "mine": _short(mine, CELL_MAX),
+                                "blocked": _short(" · ".join(x for x in (bl, broken) if x), CELL_MAX * 2)},
+                     "agents": rows, "work": work,
+                     "refreshed": {"at": _mmdd(now), "table_checked": st.get("checked") or "",
+                                   "table_age_min": int(age_min), "sources": ["뮤즈 작업 기록", "수박이·올라마 상황 (자동)", "GitHub 최신 커밋·머지 시각"]}}
+    live["decisions"] = {"ok": True, "rows": rows_dec, "why": "", "checked": dec.get("checked") or st.get("checked") or "",
+                        "refreshed": True}
+    return live
+
+
 # ── v4.9 작업 끝 토큰 점검(대표님 12-20 11:56 "작업 종료 시 완료 줄과 함께 토큰 사용량") ──────────────
 # 작업 기록의 완료 줄 끝에 붙는 「· 토큰 확인 이번 주 45%」 · 「· 토큰 확인 남은 61.5달러」 · 「· 토큰 못 봄 · 일 크기 보통」을 긁어
 # 담당별 가장 최근 1줄을 「토큰 점검표」 줄보다 새것이면 덮어쓴다(표에 없는 담당은 새 줄). 판정은 초기화 요일·시각으로 지난 시간 %를 다시 재서 정한다.
@@ -728,14 +1227,19 @@ _DAYS = {"월": 0, "화": 1, "수": 2, "목": 3, "금": 4, "토": 5, "일": 6}
 
 
 def token_from_line(text: str) -> dict:
-    """작업 기록 한 줄 → { seen, pct, usd, size, text } 또는 None(토큰 꼬리가 없음)."""
-    t = str(text or "")
-    m = _TOKEN.search(t)
-    if not m:
+    """작업 기록 한 줄 → { seen, pct, usd, size, text } 또는 None(토큰 꼬리가 없음).
+    v4.9.1: 토큰 꼬리는 「[완료]」 줄 끝에만 붙는다. 배정·대기·지시 줄에 적힌 「토큰 사용량 표기」 같은 지시문을
+    작업 끝 점검으로 잘못 읽지 않도록 완료 줄만 보고, 줄의 마지막 「토큰」 꼬리만 해석한다."""
+    t = str(text or "").strip()
+    if not re.match(r"^\[\s*완료", t):
         return None
-    tail = t[m.start():m.start() + 120]
-    pct, usd, size = _PCT.search(tail), _USD.search(tail), _SIZE.search(tail)
-    unseen = bool(m.group(1) and m.group(1).startswith("못")) or "미확인" in tail[:30]
+    at = t.rfind("토큰")
+    if at < 0:
+        return None
+    tail = t[at:at + 120]
+    pct, usd = _PCT.search(tail), _USD.search(tail)
+    size = _SIZE.search(tail) or re.search(r"\(\s*(작음|보통|큼)\s*\)", tail)
+    unseen = bool(re.search(r"못\s*봄|미확인", tail[:40]))
     seen = bool(pct or usd) and not unseen
     return {"seen": seen, "pct": float(pct.group(1)) if seen and pct else None, "usd": float(usd.group(1)) if seen and usd else None,
             "size": size.group(1) if size else "", "text": redact(tail.split("\n")[0])[:80]}
@@ -804,7 +1308,7 @@ def merge_token_log(live: dict, names, now=None) -> dict:
                 row["verdict"] = row.get("verdict") or ""
         else:
             row["used"], row["verdict"] = "못 봄", "미확인"
-        row["checked"] = rec["at"] + " (작업 끝)" + (" · 일 크기 " + rec["size"] if rec["size"] else "")
+        row["checked"] = (rec["at"] + " " if rec["at"] else "") + "(작업 끝)" + (" · 일 크기 " + rec["size"] if rec["size"] else "")
         row["src"] = "작업 기록"
     live["usage"] = {"ok": True, "rows": rows, "why": usage.get("why", "") if usage.get("ok") else "토큰 점검표 못 봄 · 작업 끝 기록만"}
     return live
@@ -958,6 +1462,17 @@ def build(token: str = "", opener=None, app_mod=None, svc_opener=None) -> dict:
         directory = build_directory(catalog, svc_db, load.get("live_apps") or [], checks)
         directory["checked_at"] = live.get("services_checked_at") or ""
     live["directory"] = directory
+    live["archive"] = read_archive(str(notion.get("archivePageId") or ""), token, opener)
+    # 실시간 관리: 작업 기록 상단 100줄 밖으로 밀려난 [막힘] 줄까지 본다(예: 1220-4 — 새 줄 10개만 생겨도 100줄 밖으로 나감).
+    deep = list(live.get("notion") or [])
+    if token and notion.get("logPageId"):
+        blocks = notion_blocks(str(notion["logPageId"]), token, LOG_DEEP, opener)
+        if blocks and len(blocks) > len(deep):
+            for b in blocks[len(deep):]:
+                text = redact(block_text(b)).strip()
+                if text.startswith("[막힘"):
+                    deep.append({"text": text, "edited_at": str(b.get("last_edited_time") or "")})
+    refresh_stale_live(live, app_mod._p(), load.get("repos") or [], live["archive"], deep=deep)
     merge_token_log(live, [a.get("name") for a in app_mod._p().get("agents") or []])
     global FORMAT_RULES_PAGE
     FORMAT_RULES_PAGE = str(notion.get("formatRulesPageId") or FORMAT_RULES_PAGE)
@@ -997,7 +1512,7 @@ def main(argv=None) -> int:
         "%d건" % len(live["decisions"]["rows"]) if live["decisions"]["ok"] else "못 봄(%s)" % live["decisions"]["why"],
         "%d개 · 일정 %d줄" % (len(live["plan"]["parts"]), len(live["plan"]["schedule"])) if live["plan"]["ok"]
         else "못 봄(%s)" % live["plan"]["why"],
-        "%d명 · 지금 하는 일 %d줄" % (len(st["agents"]), len(st["work"])) if st["ok"] else "못 봄(%s)" % st["why"],
+        ("%d명 · 지금 하는 일 %d줄" % (len(st["agents"]), len(st["work"])) + (" · 최신 소스로 갱신(현황표 %s 확인)" % (st.get("refreshed") or {}).get("table_checked", "") if st.get("refreshed") else "")) if st["ok"] else "못 봄(%s)" % st["why"],
         "%d개" % len(live["ideas"]["rows"]) if live["ideas"]["ok"] else "못 봄(%s)" % live["ideas"]["why"]))
     d, sk, dc = live.get("directory") or {}, live.get("subak") or {}, live.get("decided") or {}
     src = d.get("sources") or {}
