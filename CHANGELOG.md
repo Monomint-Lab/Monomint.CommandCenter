@@ -2,6 +2,14 @@
 
 지휘본부(command center)는 2026-12-13 `Monomint-Lab/Monomint.Global`의 `command-center/` 폴더에서 이 전용 저장소로 옮겨 왔습니다. 3.5.0 이하 기록은 이관 전 그 저장소의 CHANGELOG에서 command-center 절만 그대로 가져왔습니다.
 
+## [command-center 4.10.2] - 2026-12-20
+소피 1220-133(1220-116 후속, 꼬망 지시 12-20 22:05): 배정상황판은 접속 즉시 바뀌지만 「뮤즈 작업 기록」 줄(보드·지연·완료·할 일)은 여전히 board.json 빌드 간격만큼 늦었다.
+### Added
+- `GET /api/log`(`worker/src/log.js` · `readLog`): 요청 때 노션 「뮤즈 작업 기록」 맨 위 100줄을 바로 읽어 `{ ok, log:{ ok, why, items, read_at } }` 를 준다. 줄 모양은 `command-center/app.py` 의 `_parse_notion_item` 과 같다(`text` 400자 · `type` · `kind` 확인 필요/긴급/완료/착수/진행 · `when` 날짜+시각 · `edited_at`). 이메일·전화·토큰은 `assign.js` 의 `redact` 로 가린다. 읽기만 하고 노션에 쓰지 않는다. `NOTION_TOKEN` 이 없거나 못 읽으면 503 + 이유.
+- 화면: `api/assign` 을 부르는 같은 때(Cloudflare 배포·Worker 주소만) `api/log` 도 함께 불러 `live.notion` 을 바꿔 끼우고, 둘 다 끝난 뒤 한 번만 다시 그린다. `who` 는 화면에서 프로필 에이전트 이름(앞 90자, 가장 긴 이름)으로 채운다. 실패한 쪽은 board.json 값을 그대로 둔다. `live.status`·`live.format` 같은 서버 계산 칸은 board.json 값 그대로다.
+### Tests
+- `tests/worker.test.mjs`: 가짜 노션 응답으로 작업 기록 페이지 id · kind/when 읽기 · 공백 정리 · 전화 가림 · 짧은 줄·구분선 건너뛰기 · 토큰 없음/못 읽음 503.
+
 ## [command-center 4.10.1] - 2026-12-20
 햄찌 1220-116(꼬망 지시 12-20 20:00): 커맨드센터에 접속해도 배정상황판이 늦게 바뀌던 것 — board.json 은 Actions 빌드(수동 실행 30분 간격 · push)에서만 새로 만들어져 노션을 고쳐도 최대 30분 늦었다.
 ### Added

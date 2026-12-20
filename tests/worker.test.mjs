@@ -301,5 +301,40 @@ await test("worker: GET /api/assign reads the Notion 배정상황판 at request 
   assert.strictEqual(bad.status, 503);
 });
 
+await test("worker: GET /api/log reads the Notion 뮤즈 작업 기록 top lines at request time (v4.10.2 · 1220-133)", async () => {
+  const rt = (t) => [{ plain_text: t }];
+  const page = { results: [
+    { type: "bulleted_list_item", bulleted_list_item: { rich_text: rt("[완료] 2026-12-20 22:30 · 햄찌 · CommandCenter · PR 머지") }, last_edited_time: "2026-12-20T13:30:00Z" },
+    { type: "paragraph", paragraph: { rich_text: rt("[착수]   소피 · 1220-133 · 010-1234-5678") }, last_edited_time: "2026-12-20T13:07:00Z" },
+    { type: "paragraph", paragraph: { rich_text: rt("짧음") } },
+    { type: "divider" },
+    { type: "to_do", to_do: { rich_text: rt("[꼬망확인필요] 결제 결정 · 2026-12-20 21:00") } },
+  ] };
+  const seen = [];
+  const fake = async (url, opts) => {
+    seen.push(url);
+    assert.strictEqual(opts.headers.Authorization, "Bearer " + "n".repeat(20));
+    assert.ok(!opts.method || opts.method === "GET", "read only");
+    return { ok: true, json: async () => page };
+  };
+  const res = await handle(req("GET", "/api/log"), { NOTION_TOKEN: "n".repeat(20), __fetch: fake });
+  assert.strictEqual(res.status, 200);
+  assert.strictEqual(res.headers.get("Cache-Control"), "no-store");
+  const d = await res.json();
+  assert.ok(d.ok && d.log.ok && d.log.read_at);
+  assert.ok(seen[0].includes("/blocks/433e8ab3-314b-8104-8b55-c4bcd966a8d1/children"), "reads the work-log page");
+  assert.strictEqual(d.log.items.length, 3, "short line and divider skipped");
+  assert.deepStrictEqual(d.log.items[0], { text: "[완료] 2026-12-20 22:30 · 햄찌 · CommandCenter · PR 머지", type: "bulleted_list_item", who: "", kind: "완료", when: "2026-12-20 22:30", edited_at: "2026-12-20T13:30:00Z" });
+  assert.strictEqual(d.log.items[1].kind, "착수");
+  assert.ok(!/010-1234/.test(d.log.items[1].text) && /\[가림\]/.test(d.log.items[1].text), "phone redacted");
+  assert.ok(!/ {2}/.test(d.log.items[1].text), "spaces collapsed");
+  assert.strictEqual(d.log.items[2].kind, "확인 필요");
+  const none = await handle(req("GET", "/api/log"), {});
+  assert.strictEqual(none.status, 503);
+  assert.strictEqual((await none.json()).log.ok, false);
+  const bad = await handle(req("GET", "/api/log"), { NOTION_TOKEN: "x".repeat(20), __fetch: async () => ({ ok: false, status: 404 }) });
+  assert.strictEqual(bad.status, 503);
+});
+
 if (failed) { console.log(`\n${failed} test(s) FAILED`); process.exit(1); }
 console.log("\nAll worker tests passed");

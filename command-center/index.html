@@ -1071,7 +1071,7 @@
             <span id="infoSrc">source —</span>
             <span id="infoSync">마지막 확인 —</span>
             <span>읽기 전용</span>
-            <span id="ccVersion">v4.10.1</span>
+            <span id="ccVersion">v4.10.2</span>
           </div>
           <p class="note" id="infoNote"></p>
         </div>
@@ -4655,18 +4655,42 @@
     if (API) return API + "api/assign";
     return /(^|\.)pages\.dev$/i.test(String(location.hostname || "")) ? "api/assign" : "";
   }
+  // v4.10.2 접속 즉시 갱신 2(1220-133): 같은 때에 GET api/log 로 노션 「뮤즈 작업 기록」 맨 위 100줄도 바로 읽어 live.notion 을
+  // 바꿔 끼운다(보드·지연·완료·할 일이 즉시 최신). 둘 다 끝난 뒤 한 번만 다시 그린다. 실패한 쪽은 board.json 값을 그대로 둔다.
+  function freshGet(u) {
+    return fetch(u + "?t=" + Date.now(), { headers: { "Accept": "application/json" }, cache: "no-store", credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; });
+  }
+  function logWho(text) {
+    var head = String(text || "").slice(0, 90), best = "";
+    agents().forEach(function (a) {
+      var n = a && a.name ? String(a.name) : "";
+      if (n && n.length > best.length && head.indexOf(n) >= 0) best = n;
+    });
+    return best;
+  }
   function fetchAssign() {
     var u = assignUrl();
     if (!u || !live) return;
-    fetch(u + "?t=" + Date.now(), { headers: { "Accept": "application/json" }, cache: "no-store", credentials: "same-origin" })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (d) {
-        if (!d || !d.ok || !d.assign || !d.assign.ok || !live) return;
-        live.assign = d.assign;
-        markSynced();
-        renderAll();
-      })
-      .catch(function () {});
+    var lu = u.replace(/api\/assign$/, "api/log");
+    Promise.all([freshGet(u), freshGet(lu)]).then(function (got) {
+      if (!live) return;
+      var a = got[0], l = got[1], changed = false;
+      if (a && a.ok && a.assign && a.assign.ok) { live.assign = a.assign; changed = true; }
+      if (l && l.ok && l.log && l.log.ok && Array.isArray(l.log.items) && l.log.items.length) {
+        live.notion = l.log.items.map(function (it) {
+          var o = {}, k;
+          for (k in it) { if (Object.prototype.hasOwnProperty.call(it, k)) o[k] = it[k]; }
+          if (!o.who) o.who = logWho(o.text);
+          return o;
+        });
+        changed = true;
+      }
+      if (!changed) return;
+      markSynced();
+      renderAll();
+    });
   }
   var rb = $("#refreshBtn");
   if (rb) rb.addEventListener("click", function () { fetchLive(true); });
