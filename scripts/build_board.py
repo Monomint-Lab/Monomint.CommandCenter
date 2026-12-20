@@ -749,6 +749,13 @@ _OWN_ACTION = ("착수", "완료", "검토", "머지", "막힘")
 _ARCHIVE_CLOSED = re.compile(r"^((?:\d{4}-)?\d{1,3}(?:\s*[·,]\s*(?:\d{4}-)?\d{1,3})*).*?(?:끝남|취소|해제)")
 _ARCHIVE_PENDING = re.compile(r"(\d{4}-\d{1,3})\(([^()]{2,80}?(?:대표님|대표)\s*(?:결정|확인)\s*필요[^()]*)\)")
 ARCHIVE_BLOCKS = 12
+_ARCHIVE_DONE_TAG = re.compile(r"^\[(?:머지|완료)")
+_ARCHIVE_DONE_NO = re.compile(r"(?<![→\d-])(\d{4}-\d{1,3})(?=\()")  # 「여왕2 1219-28(루트 허브 PR 51 머지)」 — 「→ 1220-78)」 같은 후속 번호는 빼기
+_VAULT_LEAD_NOS = re.compile(r"^((?:\d{4}-\d{1,3}\s*[·,]\s*)*\d{4}-\d{1,3})(?![\d-])")
+VAULT_PAGE_PREFIXES = ("작업 기록 이동분", "뮤즈 작업 기록 보관")
+VAULT_TOP_BLOCKS = 100
+VAULT_PAGES = 6
+VAULT_BLOCKS = 200
 LOG_DEEP = 200
 
 
@@ -861,7 +868,11 @@ def log_event(item, names, now, ord_: int = 0):
         ch = re.search(r"→\s*([^·]+)", rest)
         to = (_name_at(ch.group(1), names) or ch.group(1).strip()) if ch else ""
         if not to:
-            return None
+            # v4.9.3: 「[변경] 쪼꼬 · 시각 · 1220-66 · 꼬망 배정 해제, 바깥 트랙 일로 돌림」 — 받는 담당 없이 풀린 일은 닫는다.
+            if not ch and re.search(r"해제|취소", rest):
+                kind = "cancel"
+            else:
+                return None
     idx = -1
     for i, x in enumerate(segs):
         if idx < 0 and _log_no(x) == no and i < 4:
@@ -876,14 +887,20 @@ def log_event(item, names, now, ord_: int = 0):
         what = ""
     gate = kind in ("done", "review") and bool(re.search(
         r'대표님\s*"?머지해"?\s*(필요|대기)|대표님\s*결정|대표님\s*확인\s*필요', rest))
+    also = []
+    if kind in ("change", "cancel") and 0 <= idx:
+        # v4.9.3: 「[변경] 12-20 15:50 · 1220-70·1220-72 · 수박이 → 햄찌」 — 한 칸에 묶인 번호 모두에 같은 변경을 건다.
+        lead = _VAULT_LEAD_NOS.match(segs[idx if _log_no(segs[idx]) == no else max(0, idx - 1)].strip())
+        also = [x for x in re.findall(r"\d{4}-\d{1,3}", lead.group(1)) if x != no] if lead else []
     return {"no": no, "kind": kind, "who": who, "to": to, "at": at, "when": when,
-            "what": what[:80], "gate": gate, "ord": ord_, "text": text}
+            "what": what[:80], "gate": gate, "ord": ord_, "text": text, "also": also}
 
 
 def log_jobs(notion, names, now, closed=()):
     """작업 기록 줄들 → 번호별 장부 [{no, to, stage, what, gate, when, since}]. closed 번호는 끝난 것(보관함)으로 닫는다.
     command-center/index.html 의 ledgerJobs 와 같은 규칙(단계 우선순위 · since = 단계가 바뀐 시각)."""
     evs = [e for e in (log_event(it, names, now, i) for i, it in enumerate(notion or [])) if e]
+    evs += [dict(e, no=x, also=[]) for e in list(evs) for x in e.get("also") or []]
     evs.sort(key=lambda e: (e["at"] or datetime.min.replace(tzinfo=KST), -e["ord"]))
     jobs, order = {}, []
     for e in evs:
@@ -1132,7 +1149,7 @@ def read_archive(page_id: str, token: str, opener=None, names=None) -> dict:
     blocks = notion_blocks(page_id, token, ARCHIVE_BLOCKS, opener)
     if blocks is None:
         return dict(_unseen("보관함을 못 읽음(통합 연결 확인 필요)"), **empty)
-    closed, pending, owners = [], [], {}
+    closed, pending, owners, done = [], [], {}, []
     who_list = [str(n).strip() for n in (names or []) if str(n or "").strip()]
     for b in blocks or []:
         text = redact(block_text(b)).strip()
@@ -1153,14 +1170,76 @@ def read_archive(page_id: str, token: str, opener=None, names=None) -> dict:
                 for no in re.split(r"\s*[·,]\s*", m.group(1)):
                     if _WORK_NO_CELL.match(no) and no not in closed:
                         closed.append(no)
+        if _ARCHIVE_DONE_TAG.match(text):
+            for no in _ARCHIVE_DONE_NO.findall(text):
+                if no not in done:
+                    done.append(no)
         for m in _ARCHIVE_PENDING.finditer(text):
             no = m.group(1)
             if _WORK_NO_CELL.match(no) and all(x["no"] != no for x in pending):
                 pending.append({"no": no, "raw": _log_clean(m.group(2))[:80]})
-    return {"ok": True, "why": "", "closed": closed, "pending": pending, "owners": owners}
+    return {"ok": True, "why": "", "closed": closed, "pending": pending, "owners": owners, "done": done}
 
 
-def refresh_stale_live(live: dict, profile: dict, repos_meta=None, archive=None, now=None, deep=None, recent=None, activity_repos=None) -> dict:
+def _vault_closers(text: str, names, now) -> list:
+    """「[풀 3] 완료 보관소」 한 줄 → 끝난 번호들. [완료]·[머지]·[취소] 머리 번호, [취소] 줄 앞쪽 번호 묶음, 요약 줄의 「번호(…)」."""
+    out = []
+    ev = log_event({"text": text}, names, now)
+    if ev and ev["kind"] in ("done", "merged", "cancel"):
+        out.append(ev["no"])
+    clean = _log_clean(text)
+    if clean.startswith("[취소"):
+        for seg in re.sub(r"^\[[^\]]*\]\s*", "", clean).split(" · ")[:3]:
+            m = _VAULT_LEAD_NOS.match(seg.strip())
+            if m:
+                out.extend(re.findall(r"\d{4}-\d{1,3}", m.group(1)))
+    if _ARCHIVE_DONE_TAG.match(clean):
+        out.extend(_ARCHIVE_DONE_NO.findall(clean))
+    return out
+
+
+def read_vault(page_id: str, token: str, opener=None, names=None, now=None) -> dict:
+    """V3.1 「[풀 3] 완료 보관소」 → { ok, why, done:[번호], lines:[{text, edited_at}] }.
+    작업 기록의 끝난 줄은 이 페이지 아래 「작업 기록 이동분 · MM-DD」(또는 「뮤즈 작업 기록 보관 · …」) 하위 페이지로 옮겨진다.
+    옮겨진 [완료]·[머지]·[취소] 줄을 못 읽으면 작업 기록에 남은 [배정] 줄 때문에 끝난 일이 다시 '착수 전'으로 열린다(12-20 여왕2 1219-32 점검)."""
+    empty = {"done": [], "lines": []}
+    why = _page_check(page_id, token)
+    if why:
+        return dict(_unseen(why), **empty)
+    top = notion_blocks(page_id, token, VAULT_TOP_BLOCKS, opener)
+    if top is None:
+        return dict(_unseen("완료 보관소를 못 읽음(통합 연결 확인 필요)"), **empty)
+    now = now or datetime.now(KST)
+    kids = [b for b in top if (b or {}).get("type") == "child_page"
+            and str(((b or {}).get("child_page") or {}).get("title") or "").startswith(VAULT_PAGE_PREFIXES)]
+    done, lines = [], []
+    for kid in kids[-VAULT_PAGES:]:
+        blocks = notion_blocks(str(kid.get("id") or ""), token, VAULT_BLOCKS, opener) or []
+        for b in blocks:
+            text = redact(block_text(b)).strip()
+            if not text:
+                continue
+            lines.append({"text": text, "edited_at": str((b or {}).get("last_edited_time") or "")})
+            for no in _vault_closers(text, names, now):
+                if no not in done:
+                    done.append(no)
+    return {"ok": True, "why": "", "rows": [], "done": done, "lines": lines}
+
+
+def merge_closed(archive: dict, vault: dict) -> dict:
+    """보관함의 [취소/정리] 번호 + 보관함 완료 요약 번호 + 완료 보관소 끝난 번호 → archive.closed 하나로(화면 번호 장부도 같은 칸을 씀)."""
+    if not isinstance(archive, dict):
+        return archive
+    closed = list(archive.get("closed") or [])
+    for no in list(archive.get("done") or []) + list((vault or {}).get("done") or []):
+        if no not in closed:
+            closed.append(no)
+    archive["closed"] = closed
+    return archive
+
+
+def refresh_stale_live(live: dict, profile: dict, repos_meta=None, archive=None, now=None, deep=None, recent=None, activity_repos=None,
+                       moved=None) -> dict:
     """일 현황표 확인 시각이 80분 넘게 그대로면 최신 소스로 status(담당·지금 하는 일·오늘 한눈에)와 decisions 를 다시 채운다.
     표가 싱싱하면(80분 이내) 아무것도 바꾸지 않는다(화면은 현황표의 거울).
     deep 으로 작업 기록 깊은 줄(상단 100줄 + 그 밖으로 밀려난 [막힘] 줄)을 넘기면 그걸로 장부를 만든다.
@@ -1262,7 +1341,8 @@ def refresh_stale_live(live: dict, profile: dict, repos_meta=None, archive=None,
     # 결정할 일: 현황표 줄 중 최신 기록이 이미 정한 것(「결정 1·2·4 반영」)은 빼고, 보관함의 「대표님 결정 필요」를 더한다.
     rows_dec = [dict(r) for r in (dec.get("rows") or []) if isinstance(r, dict)]
     resolved = set()
-    for it in notion:
+    # moved = 「[풀 3] 완료 보관소」로 옮겨진 줄 — 「결정 1·2·4 반영」 줄이 작업 기록에서 빠져도 정해진 결정은 다시 살아나지 않게.
+    for it in list(notion) + list(moved or []):
         text = _log_clean((it or {}).get("text"))
         if "결정" not in text or "반영" not in text:
             continue
@@ -1627,6 +1707,10 @@ def build(token: str = "", opener=None, app_mod=None, svc_opener=None) -> dict:
     prof = app_mod._p()
     names = [a.get("name") for a in prof.get("agents") or [] if isinstance(a, dict) and a.get("name")]
     live["archive"] = read_archive(str(notion.get("archivePageId") or ""), token, opener, names)
+    vault = read_vault(str(notion.get("vaultPageId") or ""), token, opener, names)
+    merge_closed(live["archive"], vault)
+    live["vault"] = {"ok": vault.get("ok"), "why": vault.get("why", ""), "done": len(vault.get("done") or []),
+                     "lines": len(vault.get("lines") or [])}
     # 실시간 관리: 작업 기록 상단 100줄 밖으로 밀려난 [막힘] 줄까지 본다(예: 1220-4 — 새 줄 10개만 생겨도 100줄 밖으로 나감).
     # v4.9.2: 200줄(LOG_DEEP)까지는 담당별 최신 기록 시각(_acts_by_agent)에도 넘긴다 — 상단 100줄 밖 줄(배정→여왕2 1219-32 등)이
     #         '기록 시각 없음'으로 남지 않게. 번호 장부(deep)는 전처럼 상단 100줄 + [막힘] 줄만.
@@ -1644,7 +1728,7 @@ def build(token: str = "", opener=None, app_mod=None, svc_opener=None) -> dict:
                     deep.append(item)
     act_repos = fetch_activity_repos(prof, getattr(app_mod, "_run", None))
     refresh_stale_live(live, prof, (load.get("repos") or []) + activity_repo_meta(prof), live["archive"],
-                       deep=deep, recent=recent, activity_repos=act_repos)
+                       deep=deep, recent=recent, activity_repos=act_repos, moved=vault.get("lines") or [])
     refresh_plan_live(live)  # 파트별 진행표의 옛 정적 숫자(라이브 12종 · v4.3.0) → 실제 서비스 수 · ccVersion
     merge_token_log(live, names)
     global FORMAT_RULES_PAGE
