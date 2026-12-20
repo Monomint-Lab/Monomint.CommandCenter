@@ -559,5 +559,51 @@ class Tidy(unittest.TestCase):
         self.assertEqual(f["checked"], 2 + 3 + 1 + 2)
 
 
+class TokenLog(unittest.TestCase):
+    """v4.9 작업 끝 토큰 점검: 완료 줄 끝 「· 토큰 확인 …」을 긁어 토큰 점검표보다 새것이면 덮어쓴다."""
+
+    def test_merge(self):
+        from datetime import datetime
+        now = datetime(2026, 12, 20, 12, 0, tzinfo=bb.KST)
+        live = {"usage": {"ok": True, "rows": [
+                    {"who": "햄찌·클로드", "used": "75%", "elapsed": "48%", "verdict": "아끼기", "reset": "일요일 01:00", "checked": "12-16 09:40"},
+                    {"who": "여왕1", "used": "8%", "elapsed": "37%", "verdict": "더 쓰기", "reset": "일요일 19:00", "checked": "12-20 12:30"},
+                    {"who": "꼬망 (하루 한도)", "used": "오늘 54%", "elapsed": "", "verdict": "아끼기", "reset": "매일 04:00", "checked": "12-16 오전"}]},
+                "notion": [{"who": "햄찌", "text": "[완료] 햄찌 · 12-20 11:40 · 1220-39 · 점검 끝 · 토큰 확인 이번 주 20%"},
+                           {"who": "햄찌", "text": "[완료] 햄찌 · 12-20 09:00 · 토큰 확인 90%"},
+                           {"who": "여왕1", "text": "[완료] 여왕1 · 12-20 11:10 · 토큰 확인 50%"},
+                           {"who": "꼬망", "text": "[완료] 꼬망 · 2026-12-20 11:30 · 정리 · 토큰 못 봄 · 일 크기 보통"},
+                           {"who": "소피", "text": "[완료] 소피 · 12-20 10:00 · 토큰 확인 남은 61.5달러"},
+                           {"who": "쪼꼬", "text": "[완료] 쪼꼬 · 12-20 10:00 · 배정 끝"}]}
+        bb.merge_token_log(live, [], now)
+        by = {r["who"]: r for r in live["usage"]["rows"]}
+        h = by["햄찌·클로드"]
+        self.assertEqual((h["used"], h["elapsed"], h["verdict"], h["src"]), ("20%", "6.5%", "아끼기", "작업 기록"), "newest line wins, verdict from reset time")
+        self.assertTrue(h["checked"].startswith("12-20 11:40"))
+        self.assertEqual(by["여왕1"]["used"], "8%", "the sheet is newer → kept")
+        k = by["꼬망 (하루 한도)"]
+        self.assertEqual((k["used"], k["verdict"]), ("못 봄", "미확인"))
+        self.assertIn("일 크기 보통", k["checked"])
+        self.assertEqual(by["소피"]["used"], "61.5달러 남음", "a Duet balance becomes a new row")
+        self.assertNotIn("쪼꼬", by, "no token tail → nothing")
+        self.assertEqual(len(live["token_log"]["rows"]), 4)
+
+    def test_no_sheet_still_shows_log(self):
+        live = {"usage": {"ok": False, "why": "표를 못 읽음", "rows": []},
+                "notion": [{"who": "여왕1", "text": "[완료] 여왕1 · 12-20 11:10 · 토큰 확인 50%"}]}
+        bb.merge_token_log(live, [])
+        self.assertTrue(live["usage"]["ok"])
+        self.assertEqual(live["usage"]["rows"][0]["used"], "50%")
+        self.assertIn("작업 끝 기록만", live["usage"]["why"])
+
+    def test_elapsed(self):
+        from datetime import datetime
+        now = datetime(2026, 12, 20, 12, 0, tzinfo=bb.KST)  # 일요일
+        self.assertEqual(bb.elapsed_pct("일요일 01:00", now), 6.5)
+        self.assertEqual(bb.elapsed_pct("매일 04:00", now), 33.3)
+        self.assertEqual(bb.elapsed_pct("금요일 08:50", now), round((2 * 24 + 3 + 10 / 60) / 168 * 100, 1))
+        self.assertIsNone(bb.elapsed_pct("미확인", now))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

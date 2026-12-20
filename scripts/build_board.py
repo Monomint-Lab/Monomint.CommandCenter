@@ -716,6 +716,100 @@ def load_app(data_dir: str):
     return app_mod
 
 
+# ── v4.9 작업 끝 토큰 점검(대표님 12-20 11:56 "작업 종료 시 완료 줄과 함께 토큰 사용량") ──────────────
+# 작업 기록의 완료 줄 끝에 붙는 「· 토큰 확인 이번 주 45%」 · 「· 토큰 확인 남은 61.5달러」 · 「· 토큰 못 봄 · 일 크기 보통」을 긁어
+# 담당별 가장 최근 1줄을 「토큰 점검표」 줄보다 새것이면 덮어쓴다(표에 없는 담당은 새 줄). 판정은 초기화 요일·시각으로 지난 시간 %를 다시 재서 정한다.
+_TOKEN = re.compile(r"토큰\s*[:：]?\s*(확인|못\s*봄)?\s*([^·\n]{0,60})")
+_PCT = re.compile(r"(\d{1,3}(?:\.\d+)?)\s*%")
+_USD = re.compile(r"(\d{1,4}(?:\.\d+)?)\s*달러")
+_SIZE = re.compile(r"일\s*크기\s*[:：]?\s*(작음|보통|큼)")
+_LOG_AT = re.compile(r"(?:20\d\d-)?(\d\d)-(\d\d)\s+(\d{1,2}):(\d\d)")
+_DAYS = {"월": 0, "화": 1, "수": 2, "목": 3, "금": 4, "토": 5, "일": 6}
+
+
+def token_from_line(text: str) -> dict:
+    """작업 기록 한 줄 → { seen, pct, usd, size, text } 또는 None(토큰 꼬리가 없음)."""
+    t = str(text or "")
+    m = _TOKEN.search(t)
+    if not m:
+        return None
+    tail = t[m.start():m.start() + 120]
+    pct, usd, size = _PCT.search(tail), _USD.search(tail), _SIZE.search(tail)
+    unseen = bool(m.group(1) and m.group(1).startswith("못")) or "미확인" in tail[:30]
+    seen = bool(pct or usd) and not unseen
+    return {"seen": seen, "pct": float(pct.group(1)) if seen and pct else None, "usd": float(usd.group(1)) if seen and usd else None,
+            "size": size.group(1) if size else "", "text": redact(tail.split("\n")[0])[:80]}
+
+
+def _stamp_key(s: str):
+    m = _LOG_AT.search(str(s or ""))
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4))) if m else None
+
+
+def elapsed_pct(reset: str, now) -> float:
+    """「일요일 01:00」 · 「매일 04:00」 → 지난 시간 %(168시간, 매일은 24시간). 모르면 None."""
+    r = str(reset or "")
+    tm = re.search(r"(\d{1,2}):(\d\d)", r)
+    if not tm:
+        return None
+    h, mi = int(tm.group(1)), int(tm.group(2))
+    if "매일" in r:
+        last = now.replace(hour=h, minute=mi, second=0, microsecond=0)
+        if last > now:
+            last -= timedelta(days=1)
+        return round((now - last).total_seconds() / 864, 1)
+    day = next((v for k, v in _DAYS.items() if r.startswith(k)), None)
+    if day is None:
+        return None
+    last = now.replace(hour=h, minute=mi, second=0, microsecond=0) - timedelta(days=(now.weekday() - day) % 7)
+    if last > now:
+        last -= timedelta(days=7)
+    return round((now - last).total_seconds() / (168 * 36), 1)
+
+
+def merge_token_log(live: dict, names, now=None) -> dict:
+    """live['notion'](작업 기록 위쪽 줄)의 토큰 꼬리 → live['usage'] 에 합치고 live['token_log'] 에 담당별 최근 줄을 남긴다."""
+    now = now or datetime.now(KST)
+    latest = {}
+    for item in live.get("notion") or []:
+        who = str((item or {}).get("who") or "")
+        tok = token_from_line((item or {}).get("text"))
+        if not who or not tok:
+            continue
+        key = _stamp_key(item.get("text"))
+        if who not in latest or (key and (latest[who]["key"] or (0,)) < key):
+            m = _LOG_AT.search(item.get("text") or "")
+            latest[who] = dict(tok, who=who, key=key, at="%s-%s %02d:%s" % (m.group(1), m.group(2), int(m.group(3)), m.group(4)) if m else "")
+    rows_out = [{k: v for k, v in r.items() if k != "key"} for r in latest.values()]
+    live["token_log"] = {"ok": True, "rows": rows_out}
+    if not latest:
+        return live
+    usage = live.get("usage") or {}
+    rows = list(usage.get("rows") or []) if usage.get("ok") else []
+    for who, rec in latest.items():
+        row = next((r for r in rows if re.split(r"[\s·(]", str(r.get("who") or ""))[0] == who), None)
+        if row is not None and rec["key"] and _stamp_key(row.get("checked")) and _stamp_key(row.get("checked")) >= rec["key"]:
+            continue  # 표가 더 새것
+        if row is None:
+            row = {"who": who, "used": "", "elapsed": "", "verdict": "", "reset": "", "checked": ""}
+            rows.append(row)
+        if rec["seen"]:
+            row["used"] = ("%g%%" % rec["pct"]) if rec["pct"] is not None else "%g달러 남음" % rec["usd"]
+            el = elapsed_pct(row.get("reset"), now)
+            if rec["pct"] is not None and el is not None:
+                row["elapsed"] = "%g%%" % el
+                gap = rec["pct"] - el
+                row["verdict"] = "아끼기" if gap > 10 else "더 쓰기" if gap < -10 else "알맞음"
+            elif rec["pct"] is None:
+                row["verdict"] = row.get("verdict") or ""
+        else:
+            row["used"], row["verdict"] = "못 봄", "미확인"
+        row["checked"] = rec["at"] + " (작업 끝)" + (" · 일 크기 " + rec["size"] if rec["size"] else "")
+        row["src"] = "작업 기록"
+    live["usage"] = {"ok": True, "rows": rows, "why": usage.get("why", "") if usage.get("ok") else "토큰 점검표 못 봄 · 작업 끝 기록만"}
+    return live
+
+
 # ── v4.9 문구 정리층(대표님 12-20 "어색한 문구까지 규칙 정해서 알아보기 좋게 · 앞으로 그 양식으로") ──────────────
 # 규칙 원본: 노션 「커맨드센터 문구 규칙 v1」(FORMAT_RULES_PAGE). 판을 만들 때마다(10분마다) 노션 줄을 읽어
 # ① 대표님 눈에 걸리는 기록 문법(일 번호 · 노션 이스케이프 \~ · 창고 코드)을 걷어 낸 문장으로 바꾸고 원문은 raw 로 둔다.
@@ -864,6 +958,7 @@ def build(token: str = "", opener=None, app_mod=None, svc_opener=None) -> dict:
         directory = build_directory(catalog, svc_db, load.get("live_apps") or [], checks)
         directory["checked_at"] = live.get("services_checked_at") or ""
     live["directory"] = directory
+    merge_token_log(live, [a.get("name") for a in app_mod._p().get("agents") or []])
     global FORMAT_RULES_PAGE
     FORMAT_RULES_PAGE = str(notion.get("formatRulesPageId") or FORMAT_RULES_PAGE)
     tidy_live(live)
