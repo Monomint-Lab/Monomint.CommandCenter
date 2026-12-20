@@ -755,6 +755,10 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
           { name: '시험지 메이커', type: '도구', repo: 'Monomint.Services', url: 'https://monomint-lab.github.io/Monomint.Services/apps/06-exam-maker/', version: '', guide: '', state: '라이브', model: '유입', owner: '소피1', src: ['허브', '노션'], live: { ok: false, status: 404, ms: 80 } },
           { name: '계약서 독소조항 체커', type: '도구', repo: '', url: '', version: '', guide: '', state: '라이브', model: '유료팩', owner: '소피1', src: ['노션'], live: null },
           { name: '닷지 러시', type: '게임', repo: 'Monomint.Web-Arcade', url: 'https://monomint-lab.github.io/Monomint.Web-Arcade/apps/08-dodge-rush/', version: '', guide: '', state: '', model: '', owner: '', src: ['허브'], live: { ok: true, status: 200, ms: 200 } }] },
+      // v4.9 문구 규칙 검사(판 만들 때 build_board.tidy_live 가 채움)
+      format: { ok: true, checked: 40, n: 2, rules: '커맨드센터 문구 규칙 v1', rules_page: '43be8ab3-314b-81b7-b04b-f3ca5b8aa846', issues: [
+        { src: '노션 서비스 현황', row: '계약서 독소조항 체커', why: '라이브인데 URL 칸이 비어 있음', text: '계약서 독소조항 체커' },
+        { src: '일 현황표 · 지금 하는 일', row: '번호 빈칸', why: "번호는 1219-12 처럼, 없으면 '번호 없음'", text: '' }] },
     });
     for (const width of [320, 390, 1024, 1280]) {
       const narrow = width < 900;
@@ -786,6 +790,14 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
       const V = await page.evaluate(() => ({ open: !document.querySelector('#viewer').hidden, ok: document.querySelector('#vwOk').hidden, copy: document.querySelector('#vwCopy').hidden,
         title: document.querySelector('#vwTitle').textContent, body: document.querySelector('#vwBody').textContent }));
       check(`${width}: a signal opens a read-only drawer with the stalled number`, V.open && V.ok && !V.copy && /올라마/.test(V.title) && /1219-13 착수 없음/.test(V.body), JSON.stringify(V));
+      await page.keyboard.press('Escape');
+      // v4.9 형식 확인 필요: 숨기지 않고 세어 보여 주고, 누르면 어디 · 왜 · 규칙 페이지
+      const fb = await page.evaluate(() => { const b = document.querySelector('#fmtBtn'); return { shown: !b.hidden, text: b.textContent, h: b.getBoundingClientRect().height }; });
+      check(`${width}: 형식 확인 필요 count shows in 관리 한눈에 (≥ 44px)`, fb.shown && fb.text === '형식 확인 필요 2' && fb.h >= 44, JSON.stringify(fb));
+      await page.click('#fmtBtn');
+      const FV = await page.evaluate(() => ({ open: !document.querySelector('#viewer').hidden, title: document.querySelector('#vwTitle').textContent, body: document.querySelector('#vwBody').textContent,
+        link: document.querySelector('#vwLink').getAttribute('href'), shown: !document.querySelector('#vwLink').hidden }));
+      check(`${width}: 형식 확인 필요 drawer lists where and why, with the rules page`, FV.open && /2줄/.test(FV.title) && /라이브인데 URL 칸이 비어 있음/.test(FV.body) && /40줄 중 2줄/.test(FV.body) && FV.shown && /^https:\/\/www\.notion\.so\/[0-9a-f]{32}$/.test(FV.link || ''), JSON.stringify(FV));
       await page.keyboard.press('Escape');
       if (width === 390 || width === 1280) {
         const I = await page.evaluate(() => ({ rows: [...document.querySelectorAll('#ideaList .trow .tt')].map((e) => e.textContent).join(','), count: document.querySelector('#idCount').textContent,

@@ -514,5 +514,50 @@ class GraphQLPartial(unittest.TestCase):
         self.assertEqual(mod._run(["gh", "pr", "list"], 1).returncode, 1)
 
 
+class Tidy(unittest.TestCase):
+    """v4.9 문구 정리층: 기록 문법을 걷어 낸 문장 + 양식에서 벗어난 줄을 숨기지 않고 센다."""
+
+    def test_tidy_text(self):
+        t = bb.tidy_text
+        self.assertEqual(t("1219-36\\~40 숫자·정리 5건"), "숫자·정리 5건")
+        self.assertEqual(t("부를 때만, 1219-12 완료·머지"), "부를 때만, 완료·머지")
+        self.assertEqual(t("1219-6 완료, 창고 N16, 확정 뒤 개발 배정"), "완료, 아이디어 창고, 확정 뒤 개발 배정")
+        self.assertEqual(t("열리면 유지, 안 열리면 제거 PR(1219-34)"), "열리면 유지, 안 열리면 제거 PR")
+        self.assertEqual(t("여왕2 1219-28·올라마 1219-13 착수 기록 없음"), "여왕2·올라마 착수 기록 없음")
+        self.assertEqual(t("배정 관리 22:50 회차"), "배정 관리 22:50 회차", "times stay")
+        self.assertEqual(t("1219-28·올라마", drop_numbers=False), "1219-28·올라마")
+
+    def test_tidy_live_cleans_and_counts(self):
+        live = {
+            "status": {"ok": True, "glance": {"overall": "🟡 확인 필요 · 여왕2 1219-28"},
+                       "agents": [{"who": "꼬망", "state": "🟢", "now": "1219-36\\~40 숫자·정리 5건", "last": "12-19 22:45"},
+                                  {"who": "여왕2", "state": "바쁨", "now": "허브 확인", "last": "어제"}],
+                       "work": [{"no": "1219-34", "what": "Tools 외부 링크 확인 막힘", "who": "햄찌", "state": "막힘", "next": "대표님 확인", "at": "12-19 22:30"},
+                                {"no": "1216-27·31\\~33", "what": "대기: 점검", "who": "여왕2", "state": "기다림", "next": "", "at": "12-18 13:50"},
+                                {"no": "", "what": "번호 빈 줄", "who": "쪼꼬", "state": "진행중", "next": "", "at": "12-18 13:50"}]},
+            "decisions": {"ok": True, "rows": [{"order": "1", "what": "시그널 경매전 계획서 확정할지 결정", "why": "1218-34 완료, 확정 뒤 개발 배정"}]},
+            "directory": {"rows": [{"name": "계약서 독소조항 체커", "url": "", "state": "라이브", "src": ["노션"]},
+                                   {"name": "생활누수진단기", "url": "", "state": "진행 중", "src": ["노션"]}]},
+            "notion": [{"text": "[완료] 소피 · 12-19 18:21 · 1219-12 머지"}, {"text": "그냥 메모 한 줄"}],
+        }
+        bb.tidy_live(live)
+        st = live["status"]
+        self.assertEqual(st["agents"][0]["now"], "숫자·정리 5건")
+        self.assertEqual(st["agents"][0]["raw"], "1219-36\\~40 숫자·정리 5건", "original kept")
+        self.assertEqual(st["work"][1]["no"], "1216-27·31~33", "notion escape removed")
+        self.assertEqual(live["decisions"]["rows"][0]["why"], "완료, 확정 뒤 개발 배정")
+        self.assertEqual(st["glance"]["overall"], "🟡 확인 필요 · 여왕2 1219-28", "glance keeps numbers")
+        f = live["format"]
+        whys = sorted(i["src"] + "|" + i["row"] + "|" + i["why"].split(" ")[0] for i in f["issues"])
+        self.assertEqual(f["n"], len(f["issues"]))
+        self.assertTrue(any("여왕2|상태" in w for w in whys) and any("여왕2|마지막" in w for w in whys), whys)
+        self.assertTrue(any(w.startswith("일 현황표 · 지금 하는 일|번호 빈칸|번호") for w in whys), whys)
+        self.assertIn("일 현황표 · 지금 하는 일|번호 빈칸|상태는", whys)
+        self.assertTrue(any(w.startswith("노션 서비스 현황|계약서 독소조항 체커") for w in whys), whys)
+        self.assertFalse(any("생활누수진단기" in w for w in whys), "not live yet → not an issue")
+        self.assertTrue(any(w.startswith("뮤즈 작업 기록|그냥 메모") for w in whys), whys)
+        self.assertEqual(f["checked"], 2 + 3 + 1 + 2)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

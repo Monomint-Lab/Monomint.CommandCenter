@@ -765,6 +765,7 @@
   .svc-row[data-s="prep"]{background:var(--card2);border-style:dashed}
   .svc-row[data-s="prep"] .svc-n::before{background:transparent;border:2px solid #9CA3AF;width:6px;height:6px}
   .svc-pn{font-size:13px;font-weight:600;color:var(--amber)}
+  .fmt-btn{color:var(--amber);border-color:var(--amber-soft);background:var(--warn-bg)}
   .svc-prep{margin-top:4px;min-width:0}
   .svc-prep summary{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 4px;font-size:14px;font-weight:600;color:var(--dim);cursor:pointer}
   .svc-prep > .svc-row{margin-top:8px}
@@ -813,7 +814,8 @@
       <div class="dash" id="dash">
 
         <section class="pane p-cmd" id="cmdPane" aria-labelledby="cmdTitle">
-          <div class="ph"><h2 id="cmdTitle">관리 한눈에</h2><span class="cnt" id="cmdFresh"></span></div>
+          <div class="ph"><h2 id="cmdTitle">관리 한눈에</h2><span class="cnt" id="cmdFresh"></span>
+            <button class="btn-ghost ph-x fmt-btn" id="fmtBtn" type="button" aria-haspopup="dialog" data-view="fmt" hidden>형식 확인 필요</button></div>
           <button class="cmd-state" id="cmdState" type="button" data-s="wait" aria-haspopup="dialog"><span class="cs-l" id="cmdStateL">확인 중</span><span class="cs-t" id="cmdStateT">현황을 불러오는 중이에요</span></button>
           <div class="ctiles" id="cmdTiles"></div>
           <div class="ph"><h2 id="sigTitle">담당 신호등</h2><span class="cnt" id="sigCount"></span></div>
@@ -3240,7 +3242,20 @@
     var mb = $("#mineBadge"); if (mb) { mb.hidden = !k.mine; mb.textContent = String(k.mine); }
     renderGlance(items, jobs, svc);
     renderCmd(jobs, svc, dec, names, k);
+    renderFmt();
     renderBoard(items);
+  }
+  // v4.9 문구 규칙 검사: 판 만들 때 양식에서 벗어난 노션 줄(live.format)을 숨기지 않고 세어, 누르면 어디 · 무엇이 · 왜를 서랍에.
+  function renderFmt() {
+    var f = live && live.format, b = $("#fmtBtn");
+    if (!b) return;
+    var n = f && f.ok ? (+f.n || 0) : 0;
+    b.hidden = !n;
+    if (!n) return;
+    b.textContent = "형식 확인 필요 " + n;
+    var lines = (f.issues || []).map(function (x) { return "· " + x.src + " — " + x.row + ": " + x.why + (x.text && x.text !== x.row ? "\n   원문: " + x.text : ""); });
+    var body = "판을 만들 때(10분마다) 노션 줄을 「" + (f.rules || "커맨드센터 문구 규칙") + "」에 맞춰 봤어요. " + f.checked + "줄 중 " + n + "줄이 양식과 달라요. 화면에는 그대로 보여 주고, 원본에서 고치면 다음 판부터 사라져요.\n\n" + lines.join("\n");
+    cmdView("fmt", "형식 확인 필요 " + n + "줄", { s: "review", label: "형식 확인" }, body, f.rules_page ? { link: "https://www.notion.so/" + String(f.rules_page).replace(/-/g, "") } : null);
   }
   // ⓪ 관리 한눈에(v4.5) — 전체 상태 1줄 · 관리 숫자 6칸 · 담당 신호등. 원본은 노션 「일 현황표」와 작업 기록, 화면은 거울(누르면 서랍에서 읽기·지시 복사만).
   function cmdView(id, title, chip, body, extra) {

@@ -716,6 +716,107 @@ def load_app(data_dir: str):
     return app_mod
 
 
+# ── v4.9 문구 정리층(대표님 12-20 "어색한 문구까지 규칙 정해서 알아보기 좋게 · 앞으로 그 양식으로") ──────────────
+# 규칙 원본: 노션 「커맨드센터 문구 규칙 v1」(FORMAT_RULES_PAGE). 판을 만들 때마다(10분마다) 노션 줄을 읽어
+# ① 대표님 눈에 걸리는 기록 문법(일 번호 · 노션 이스케이프 \~ · 창고 코드)을 걷어 낸 문장으로 바꾸고 원문은 raw 로 둔다.
+# ② 양식에서 벗어난 줄은 숨기지 않고 format.issues 에 어디 · 무엇이 · 왜 를 남긴다(화면은 「형식 확인 필요 N」).
+FORMAT_RULES_PAGE = ""  # profile.notion.formatRulesPageId 가 있으면 그것을 쓴다
+STATUS_WORDS = ("기다림", "하는 중", "검토 기다림", "머지 기다림", "막힘", "끝")
+LIGHTS = ("🟢", "🟡", "🔴", "⚪")
+_WORK_NO = re.compile(r"(?<![\d-])\d{4}-\d{1,3}(?:\s*[~·,]\s*\d{1,3})*(?![\d-])")
+_WORK_NO_CELL = re.compile(r"^(\d{4}-\d{1,3}(?:[~·,]\d{1,3})*|번호 없음)$")
+_STAMP = re.compile(r"^(20\d\d-)?\d\d-\d\d \d{1,2}:\d\d$")
+_LOG_LINE = re.compile(r"^\[[^\]]{1,30}\]\s*\S")
+CELL_LIMIT = 40
+ISSUE_MAX = 40
+
+
+def tidy_text(text: str, drop_numbers: bool = True) -> str:
+    """기록 문법을 걷어 낸 한 줄. 일 번호(1219-36~40)는 drop_numbers 면 빼고, 남는 쉼표·가운뎃점·빈 괄호를 정리한다."""
+    s = str(text or "").replace("\\~", "~").replace("\\$", "$")
+    s = re.sub(r"창고\s+[A-Z]\d{1,3}", "아이디어 창고", s)
+    if drop_numbers:
+        s = _WORK_NO.sub("", s)
+        s = re.sub(r"\(\s*\)", "", s)
+    s = re.sub(r"\s{2,}", " ", s)
+    s = re.sub(r"([,·])\s*(?=[,·])", "", s)  # 번호를 뺀 자리에 남은 겹친 구분점
+    s = re.sub(r"\s+,", ",", s)
+    s = re.sub(r"(\S)\s+·(?=\S)", r"\1·", s).strip(" ,·")
+    return s
+
+
+def _issue(out: list, src: str, row: str, why: str, text: str = ""):
+    if len(out) < ISSUE_MAX:
+        out.append({"src": src, "row": str(row)[:30], "why": why, "text": redact(str(text or ""))[:80]})
+
+
+def tidy_live(live: dict) -> dict:
+    """노션에서 읽은 칸들을 화면용 문장으로 다듬고 양식 검사 결과를 live['format'] 에 싣는다. 원문은 각 줄의 raw 에."""
+    issues, seen = [], 0
+    st = live.get("status") or {}
+    for r in st.get("agents") or []:
+        seen += 1
+        who = r.get("who") or "?"
+        if not any(x in str(r.get("state") or "") for x in LIGHTS):
+            _issue(issues, "일 현황표 · 담당별 상태", who, "상태 칸은 🟢🟡🔴⚪ 중 하나", r.get("state"))
+        if r.get("last") and not _STAMP.match(str(r["last"]).strip()):
+            _issue(issues, "일 현황표 · 담당별 상태", who, "마지막 기록은 MM-DD HH:MM", r.get("last"))
+        if len(str(r.get("now") or "")) > CELL_LIMIT:
+            _issue(issues, "일 현황표 · 담당별 상태", who, "지금 하는 일은 40자 안", r.get("now"))
+        raw = str(r.get("now") or "")
+        nice = tidy_text(raw)
+        if nice != raw:
+            r["raw"], r["now"] = raw, nice or raw
+    for r in st.get("work") or []:
+        seen += 1
+        no = str(r.get("no") or "").replace("\\~", "~").strip()
+        label = no or "번호 빈칸"
+        if not _WORK_NO_CELL.match(no):
+            _issue(issues, "일 현황표 · 지금 하는 일", label, "번호는 1219-12 처럼, 없으면 '번호 없음'", r.get("no"))
+        if str(r.get("state") or "").strip() not in STATUS_WORDS:
+            _issue(issues, "일 현황표 · 지금 하는 일", label, "상태는 " + " · ".join(STATUS_WORDS) + " 중 하나", r.get("state"))
+        if r.get("at") and not _STAMP.match(str(r["at"]).strip()):
+            _issue(issues, "일 현황표 · 지금 하는 일", label, "바뀐 시각은 MM-DD HH:MM", r.get("at"))
+        if len(str(r.get("what") or "")) > CELL_LIMIT:
+            _issue(issues, "일 현황표 · 지금 하는 일", label, "일 칸은 40자 안", r.get("what"))
+        r["no"] = no
+        raw = str(r.get("what") or "")
+        nice = tidy_text(raw)
+        if nice != raw:
+            r["raw"], r["what"] = raw, nice or raw
+    dec = live.get("decisions") or {}
+    for r in dec.get("rows") or []:
+        seen += 1
+        order = str(r.get("order") or "").strip()
+        if order and not order.isdigit():
+            _issue(issues, "일 현황표 · 대표님이 할 것", order, "순서는 1, 2, 3 숫자", order)
+        if len(str(r.get("what") or "")) > CELL_LIMIT:
+            _issue(issues, "일 현황표 · 대표님이 할 것", order or "?", "할 것은 40자 안", r.get("what"))
+        for k in ("what", "why"):
+            raw = str(r.get(k) or "")
+            nice = tidy_text(raw)
+            if nice != raw:
+                r.setdefault("raw", {})[k] = raw
+                r[k] = nice or raw
+    glance = st.get("glance") or {}
+    for k in list(glance):
+        glance[k] = tidy_text(glance[k], drop_numbers=False)
+    d = live.get("directory") or {}
+    for r in d.get("rows") or []:
+        if "노션" in (r.get("src") or []) and not r.get("url") and "라이브" in str(r.get("state") or ""):
+            _issue(issues, "노션 서비스 현황", r.get("name") or "?", "라이브인데 URL 칸이 비어 있음", r.get("name"))
+    for item in live.get("notion") or []:
+        text = str((item or {}).get("text") or "").strip()
+        if not text:
+            continue
+        seen += 1
+        if not _LOG_LINE.match(text):
+            _issue(issues, "뮤즈 작업 기록", text[:20], "줄 맨 앞은 [완료] 같은 꼬리표 · 이름 · 시각", text)
+    live["format"] = {"ok": True, "checked": seen, "n": len(issues), "issues": issues,
+                      "rules": "커맨드센터 문구 규칙 v1", "rules_page": FORMAT_RULES_PAGE}
+    return live
+
+
 def scrub_live(live: dict) -> dict:
     """live 응답의 노션 줄과 경고 문구를 한 번 더 가린다(공개 페이지)."""
     for item in live.get("notion") or []:
@@ -763,6 +864,9 @@ def build(token: str = "", opener=None, app_mod=None, svc_opener=None) -> dict:
         directory = build_directory(catalog, svc_db, load.get("live_apps") or [], checks)
         directory["checked_at"] = live.get("services_checked_at") or ""
     live["directory"] = directory
+    global FORMAT_RULES_PAGE
+    FORMAT_RULES_PAGE = str(notion.get("formatRulesPageId") or FORMAT_RULES_PAGE)
+    tidy_live(live)
     stamp = datetime.now(KST).replace(microsecond=0).isoformat()
     live["generated_at"] = stamp  # 화면이 '판이 멈췄는지'(1시간 넘게 그대로) 알 수 있게 live 칸에도 싣는다
     return {
@@ -808,6 +912,8 @@ def main(argv=None) -> int:
         "%d줄" % (src.get("notion") or {}).get("n", 0) if (src.get("notion") or {}).get("ok") else "못 봄",
         sk.get("checked") or "못 봄(%s)" % sk.get("why", ""),
         "%d줄" % len(dc.get("rows") or []) if dc.get("ok") else "못 봄(%s)" % dc.get("why", "")))
+    fm = live.get("format") or {}
+    print("board.json: 문구 규칙 검사 %d줄 · 형식 확인 필요 %d줄" % (fm.get("checked", 0), fm.get("n", 0)))
     return 0
 
 

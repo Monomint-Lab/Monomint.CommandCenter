@@ -374,7 +374,7 @@ test('v4.3 운영 한눈에: token use, promo numbers, PR review, decisions, ser
   assert.strictEqual(f.glanceSvc({ total: 3, ok: 0, fail: 0, unknown: 3 }, [], '').chip, '확인 전');
   // 화면: KPI 아래 5줄, 누르면 서랍
   assert.ok(html.includes('<div class="tlist glance" id="glanceList" aria-labelledby="glTitle"></div>'), 'markup under the KPIs');
-  assert.ok(/renderGlance\(items, jobs, svc\);\s*renderCmd\(jobs, svc, dec, names, k\);\s*renderBoard\(items\);/.test(js), 'drawn with the dashboard');
+  assert.ok(/renderGlance\(items, jobs, svc\);\s*renderCmd\(jobs, svc, dec, names, k\);\s*renderFmt\(\);\s*renderBoard\(items\);/.test(js), 'drawn with the dashboard (v4.9: + 형식 확인 필요)');
   assert.ok(/glanceUsage\(live && live\.usage, now, off\)/.test(js) && /glancePromo\(live && live\.promo\)/.test(js), 'reads only live.usage / live.promo');
   assert.ok(/"usagePageId": "[0-9a-f-]{36}"/.test(profileText) && /"promoPageId": "[0-9a-f-]{36}"/.test(profileText), 'profile names the two notion tables');
 });
