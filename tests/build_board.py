@@ -788,6 +788,86 @@ class LiveRefresh(unittest.TestCase):
                       [{k: mm.get(k) for k in ("name", "owner")} for mm in bb.activity_repo_meta(real)], "profile names 여왕2's extra repo")
 
 
+class VaultClosers(unittest.TestCase):
+    """v4.9.3 (12-20 여왕2 현황판 숫자 점검): V3.1에서 끝난 줄이 「[풀 3] 완료 보관소」로 옮겨져도 끝난 일·정해진 결정이 다시 열리지 않는다."""
+
+    def setUp(self):
+        from datetime import datetime
+        self.now = datetime(2026, 12, 20, 19, 10, tzinfo=bb.KST)
+        self.names = ["꼬망", "햄찌", "쪼꼬", "여왕2", "소피", "수박이"]
+        self.vault_lines = [
+            "[머지]·[완료] 소피 · 1220-93 · 12-20 14:33 · StudyQuest PR #31 머지(1c089ea)",
+            "[지시→쪼꼬] 12-20 12:54 · 대표님 · 계획서 확정 승인 · [결정] 12-20 11:41 결정 1·2·4 반영(Tools 보험 링크 유지)",
+            "[취소] 12-20 15:50 · 1220-36·1220-55·1220-62 · 쪼꼬 대기 초과분 창고로 · 쪼꼬 대기는 1220-37·53·54만 남김",
+            "[완료] 쪼꼬 · 1220-95 · 12-20 15:50 · 오래된 대기 정리 끝 · 남긴 것: 1220-37 주간회고",
+            "[배정→꼬망] 쪼꼬 · 12-20 14:50 · 1220-66 · 해외 포털 자료 (원문 요약)"]
+
+    def vault_opener(self, seen=None):
+        pages = {"43ce8ab3-314b-8136-b5f7-e79bfa4226eb": [
+                     {"type": "child_page", "id": "a1", "child_page": {"title": "옛 규칙 원문 백업 · 12-20"}},
+                     {"type": "child_page", "id": "v1", "child_page": {"title": "작업 기록 이동분 · 12-20"}}],
+                 "v1": [block("bulleted_list_item", t, "2026-12-20T07:20:00.000Z") for t in self.vault_lines]}
+
+        def opener(req, timeout=None):
+            pid = req.full_url.split("/blocks/")[1].split("/")[0]
+            if seen is not None:
+                seen.append(pid)
+            return FakeRes(json.dumps({"results": pages.get(pid, []), "has_more": False}).encode("utf-8"))
+        return opener
+
+    def test_read_vault_closers_and_lines(self):
+        seen = []
+        out = bb.read_vault("43ce8ab3-314b-8136-b5f7-e79bfa4226eb", TOKEN, self.vault_opener(seen), self.names, self.now)
+        self.assertTrue(out["ok"])
+        self.assertEqual(out["done"], ["1220-93", "1220-36", "1220-55", "1220-62", "1220-95"])
+        self.assertNotIn("1220-37", out["done"], "a 'kept' mention is not a closed number")
+        self.assertNotIn("1220-66", out["done"], "a moved [배정] line closes nothing")
+        self.assertNotIn("a1", seen, "only 작업 기록 이동분 · 뮤즈 작업 기록 보관 pages are read")
+        self.assertEqual(len(out["lines"]), 5)
+        self.assertFalse(bb.read_vault("", TOKEN, self.vault_opener())["ok"])
+        self.assertIn("시크릿", bb.read_vault("43ce8ab3-314b-8136-b5f7-e79bfa4226eb", "", failing_opener)["why"])
+        self.assertFalse(bb.read_vault("43ce8ab3-314b-8136-b5f7-e79bfa4226eb", TOKEN, failing_opener)["ok"])
+
+    def test_archive_done_summary_numbers(self):
+        blocks = [block("bulleted_list_item", "[완료] 꼬망 1220-1~5(1220-4 workflows 403 막힘) / 햄찌 1220-40(닷지 러시 점검 → 1220-78) / 여왕2 1219-28(루트 허브 PR 51 머지)"),
+                  block("bulleted_list_item", "[머지] 12-20 오전: 루트 허브 PR 51(여왕2 1219-28, main 2870fa6)")]
+        out = bb.read_archive("437e8ab3-314b-81fb-9712-f5329634fc01", TOKEN, opener_for(blocks))
+        self.assertEqual(out["done"], ["1220-40", "1219-28"])
+        self.assertEqual(out["closed"], [], "[취소/정리] numbers stay in closed only")
+        arc = bb.merge_closed(dict(out, closed=["1219-32"]), {"done": ["1220-93", "1219-28"]})
+        self.assertEqual(arc["closed"], ["1219-32", "1220-40", "1219-28", "1220-93"])
+
+    def test_moved_lines_keep_jobs_and_decisions_closed(self):
+        notion = [
+            {"text": "[배정→여왕2] 쪼꼬 · 12-19 18:14 · 1219-28 · 루트 허브 PR 47 머지 뒤 라이브·390px 확인", "edited_at": ""},
+            {"text": "[배정→소피] 쪼꼬 · 12-20 14:00 · 1220-93 · StudyQuest XP 검사", "edited_at": ""},
+            {"text": "[착수] 소피 · 1220-93 · 12-20 14:12 · StudyQuest XP 검사 시작", "edited_at": ""},
+            {"text": "[배정→꼬망] 쪼꼬 · 12-20 14:50 · 1220-66 · 해외 포털 자료 정리", "edited_at": ""},
+            {"text": "[변경] 쪼꼬 · 12-20 17:50 · 1220-66 · 꼬망 배정 해제, 바깥 트랙 일로 돌림", "edited_at": ""},
+            {"text": "[배정→수박이] 쪼꼬 · 12-20 11:29 · 1220-72 · 서비스 주소 전수 정리", "edited_at": ""},
+            {"text": "[변경] 12-20 15:50 · 1220-70·1220-72 · 수박이 → 햄찌 대기 뒤순서", "edited_at": ""},
+            {"text": "[대기→쪼꼬] 쪼꼬 · 12-20 01:34 · 1220-37 · 일요일 주간 회고 준비", "edited_at": ""}]
+        rows = [{"order": str(i + 1), "what": w, "why": ""} for i, w in enumerate(["계획서 A 확정", "계획서 B 확정", "광고 사업자", "보험 링크"])]
+        live = {"status": {"ok": True, "checked": "12-19 22:50"}, "decisions": {"ok": True, "rows": rows}, "notion": notion}
+        arc = bb.read_archive("437e8ab3-314b-81fb-9712-f5329634fc01", TOKEN,
+                              opener_for([block("bulleted_list_item", "[완료] 여왕2 1219-28(루트 허브 PR 51 머지)")]))
+        vault = bb.read_vault("43ce8ab3-314b-8136-b5f7-e79bfa4226eb", TOKEN, self.vault_opener(), self.names, self.now)
+        bb.merge_closed(arc, vault)
+        bb.refresh_stale_live(live, {"agents": [{"name": n} for n in self.names]}, [], arc, self.now, moved=vault["lines"])
+        work = {w["no"]: w for w in live["status"]["work"]}
+        self.assertNotIn("1219-28", work, "done in 보관함 summary → not '착수 전' again")
+        self.assertNotIn("1220-93", work, "merged line moved to 완료 보관소 → not '하는 중' again")
+        self.assertNotIn("1220-66", work, "[변경] … 배정 해제 closes the job")
+        self.assertEqual(work["1220-72"]["who"], "햄찌", "a change line with two numbers moves both")
+        self.assertIn("1220-37", work)
+        by = {r["who"]: r for r in live["status"]["agents"]}
+        self.assertNotEqual(by["여왕2"]["state"], "🔴")
+        self.assertEqual([r["what"] for r in live["decisions"]["rows"]], ["광고 사업자"], "결정 1·2·4 반영 moved to the vault still counts")
+
+    def test_profile_points_at_the_vault(self):
+        self.assertEqual(APP._p()["notion"].get("vaultPageId"), "43ce8ab3-314b-8136-b5f7-e79bfa4226eb")
+
+
 class PlanRefresh(unittest.TestCase):
     """v4.9.2 파트별 진행표의 옛 정적 숫자(라이브 12종 · v4.3.0)를 실제 서비스 수 · index.html ccVersion 으로 바꾼다."""
 
