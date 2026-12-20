@@ -2,7 +2,7 @@
 // 응답 모양은 Flask(command-center/app.py)의 /api/load · /api/live 와 같다 → 화면은 주소만 바꿔 쓴다.
 // 읽기: GET /api/health · /api/load · /api/live · /api/orders
 // 쓰기(CC_WRITE_TOKEN 필요): POST /api/orders(Task v1) · PUT /api/snapshot/{load|live}(Actions 가 board.json 칸을 올림)
-// 대표님 결정(CC_DECIDE_TOKEN · Access 로그인 · 비밀번호 창 통과 중 하나): POST /api/decide → 노션 「✅ 대표님 결정함」에 한 줄(NOTION_TOKEN · NOTION_DECIDE_DB).
+// 대표님 결정(CC_DECIDE_TOKEN 필요): POST /api/decide → 노션 「✅ 대표님 결정함」에 한 줄(NOTION_TOKEN · NOTION_DECIDE_DB).
 //   화면의 승인·보류 버튼이 부른다. 다른 노션 페이지는 건드리지 않는다(데이터베이스 한 곳에 줄 추가만).
 // 저장값이 없거나 DB 가 없으면 503 → 화면은 board.json 으로 자동 폴백(모듈1).
 import { validateTask } from "./task.js";
@@ -77,16 +77,6 @@ async function accessEmail(env, req, fetcher) {
   return email || "access";
 }
 export function __resetAccessCache() { CERTS.clear(); }
-// v4.8 비밀번호 창 잠금: Pages 미들웨어를 통과한 요청이면 functions/api/[[path]].js 가 env.__BOARD_GATE = true 를 넣는다.
-// 브라우저는 비밀번호를 다른 사이트에서 온 요청에도 실어 보내므로, 같은 주소에서 온 JSON 요청만 받는다(사이트 간 위조 막기).
-function boardGate(env, req) {
-  if (!env || env.__BOARD_GATE !== true) return false;
-  const origin = req.headers.get("Origin") || "";
-  if (origin !== new URL(req.url).origin) return false;
-  const site = req.headers.get("Sec-Fetch-Site");
-  if (site && site !== "same-origin") return false;
-  return /^application\/json\b/i.test(req.headers.get("Content-Type") || "");
-}
 
 const DECIDE_KINDS = { ok: "승인", hold: "보류" };
 const NOTION_ID = /^[0-9a-f]{32}$|^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -134,7 +124,7 @@ export async function handle(req, env) {
   try {
     if (path === "/api/health" && req.method === "GET") {
       const decide = !!(env && env.NOTION_TOKEN && NOTION_ID.test(String(env.NOTION_DECIDE_DB || "")));
-      const access = !!(env && ((env.ACCESS_AUD && env.ACCESS_TEAM) || env.__BOARD_GATE === true));
+      const access = !!(env && env.ACCESS_AUD && env.ACCESS_TEAM);
       return json({ ok: true, db: !!(env && env.DB), decide, access }, 200, h);
     }
     if ((path === "/api/load" || path === "/api/live") && req.method === "GET") {
@@ -166,7 +156,7 @@ export async function handle(req, env) {
       return json({ ok: true, id: doc.id }, 201, h);
     }
     if (path === "/api/decide" && req.method === "POST") {
-      if (!authed(env, req, "CC_DECIDE_TOKEN") && !boardGate(env, req) && !(await accessEmail(env, req, env.__fetch))) return json({ ok: false, error: "unauthorized" }, 401, h);
+      if (!authed(env, req, "CC_DECIDE_TOKEN") && !(await accessEmail(env, req, env.__fetch))) return json({ ok: false, error: "unauthorized" }, 401, h);
       let doc;
       try { doc = await readJson(req); } catch (e) { return json({ ok: false, error: "bad json" }, 400, h); }
       const out = await decide(env, doc, env.__fetch);

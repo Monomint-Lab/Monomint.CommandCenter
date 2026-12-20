@@ -619,7 +619,7 @@
   .vw-x:hover{background:var(--hover)}
   .vw-meta{margin:8px 0 0;font-size:12px;color:var(--dim);overflow-wrap:anywhere}
   .vw-body{margin:12px 0 0;padding:12px;border-radius:10px;background:var(--card2);font-size:13.5px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;word-break:keep-all}
-  .vw-btns{flex:0 0 auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px 16px;border-top:1px solid var(--line);background:var(--card)}
+  .vw-btns{flex:0 0 auto;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:12px 16px;border-top:1px solid var(--line);background:var(--card)}
   .vw-btns > *{min-width:0;padding:0 8px}
 
   /* 설정 — 상단 모달(데스크톱) · 하단 탭 「설정」 전체 화면(휴대폰) */
@@ -817,6 +817,49 @@
     .ctile,.sig,.trow,.kpi,.part,.cmd-state,.svc-row,.sched{border-color:var(--line)}
     .ph .cnt{background:var(--card2)}
   }
+
+  /* ── v4.9 화려하게(대표님 12-20 03:04 "홈페이지처럼 보기 좋게") ─────────────────
+     요즘 SaaS 대시보드·랜딩의 공통 문법: 그라데이션 머리줄과 히어로(전체 상태) · 숫자 칸마다 아이콘과 상태 색 띠 ·
+     담당마다 고유 색 동그라미 · 부드러운 큰 그림자 · 바탕의 옅은 빛 번짐. 급한 것(전체 상태 → 숫자 8칸 → 결정할 일) 순서는 그대로. */
+  :root{--grad:linear-gradient(120deg,#4338CA 0%,#6D28D9 55%,#1D4ED8 100%);--shadow-pop:0 1px 2px rgba(17,24,39,.05),0 8px 24px -12px rgba(67,56,202,.28)}
+  body{background-image:radial-gradient(900px 420px at 8% -10%,rgba(99,102,241,.16),transparent 60%),radial-gradient(800px 380px at 100% 0%,rgba(14,165,233,.12),transparent 60%);background-attachment:fixed}
+  .bar{background:var(--grad)}
+  .bar .logo{background:rgba(255,255,255,.18);box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
+  .cmd-state,.cmd-state[data-s]{background:var(--grad);border-color:transparent;color:#FFFFFF;box-shadow:var(--shadow-pop);min-height:64px;padding:14px 16px}
+  .cmd-state:hover{background:var(--grad);filter:brightness(1.05)}
+  .cmd-state .cs-t{font-size:17px;color:#FFFFFF}
+  .cmd-state .cs-l,.cmd-state[data-s] .cs-l{background:#FFFFFF;color:#3730A3}
+  .cmd-state[data-s="bad"] .cs-l{color:#B91C1C}
+  .cmd-state[data-s="review"] .cs-l{color:#B45309}
+  .cmd-state[data-s="done"] .cs-l{color:#15803D}
+  .ctile{position:relative;overflow:hidden;border-radius:14px;box-shadow:var(--shadow-pop)}
+  .ctile::after{position:absolute;right:10px;top:8px;font-size:22px;line-height:1;opacity:.85}
+  .ctile[data-cmd="decide"]::after{content:"🗳️"}
+  .ctile[data-cmd="blocked"]::after{content:"⛔"}
+  .ctile[data-cmd="stall"]::after{content:"⏱️"}
+  .ctile[data-cmd="svc"]::after{content:"🌐"}
+  .ctile[data-cmd="done"]::after{content:"✅"}
+  .ctile[data-cmd="pr"]::after{content:"🔀"}
+  .ctile[data-cmd="token"]::after{content:"🔋"}
+  .ctile[data-cmd="due"]::after{content:"📅"}
+  .ctile .cl{padding-right:28px}
+  .ctile .cv{font-size:30px}
+  .ctile[data-tone="bad"]{box-shadow:inset 0 3px 0 var(--red),var(--shadow-pop)}
+  .ctile[data-tone="warn"]{box-shadow:inset 0 3px 0 var(--amber),var(--shadow-pop)}
+  .ctile[data-tone="ok"]{box-shadow:inset 0 3px 0 var(--green),var(--shadow-pop)}
+  .sig,.trow,.part,.svc-row,.kpi,.agent{border-radius:14px}
+  .sig,.trow,.part,.kpi{box-shadow:var(--shadow-pop)}
+  .agent .an{display:flex;align-items:center;gap:8px}
+  .agent .an::before{content:"";flex:0 0 auto;width:10px;height:10px;border-radius:50%;background:var(--ag,var(--mint));box-shadow:0 0 0 3px color-mix(in srgb,var(--ag,var(--mint)) 22%,transparent)}
+  .ph h2{font-size:16px;font-weight:700}
+  .ph h2::before{width:6px;height:18px;border-radius:3px}
+  .btn-primary{background:var(--grad)}
+  .btn-primary:hover{background:var(--grad);filter:brightness(1.08)}
+  @media (min-width:1280px){ .ctile .cv{font-size:28px} }
+  @media (prefers-color-scheme: dark){
+    :root{--grad:linear-gradient(120deg,#3730A3 0%,#5B21B6 55%,#1E40AF 100%);--shadow-pop:0 1px 2px rgba(0,0,0,.4),0 10px 28px -14px rgba(0,0,0,.7)}
+    body{background-image:radial-gradient(900px 420px at 8% -10%,rgba(99,102,241,.18),transparent 60%),radial-gradient(800px 380px at 100% 0%,rgba(14,165,233,.10),transparent 60%)}
+  }
 </style>
 </head>
 <body>
@@ -854,7 +897,7 @@
           <div class="ph"><h2 id="agTitle">에이전트 현황</h2><span class="cnt" id="agCount"></span>
             <button class="btn-ghost ph-x" id="agClear" type="button" hidden>필터 해제</button></div>
           <div class="aglist" id="agentList"><span class="sk"></span><span class="sk"></span><span class="sk"></span><span class="sk"></span></div>
-          <div class="ph"><h2 id="lgTitle">번호별 일</h2><span class="cnt" id="lgCount"></span></div>
+          <div class="ph"><h2 id="lgTitle">진행 중인 일</h2><span class="cnt" id="lgCount"></span></div>
           <div class="tlist" id="ledgerList" aria-labelledby="lgTitle"></div>
           <button class="btn-ghost tmore" id="ledgerMore" type="button" hidden>더 보기</button>
         </section>
@@ -909,19 +952,6 @@
       <div class="set-top"><h2 id="setTitle">설정</h2><button class="icon-btn" id="setClose" type="button" aria-label="설정 닫기">✕</button></div>
 
 
-      <section class="sec" id="decSec" aria-labelledby="decTitle">
-        <div class="sec-h"><h2 id="decTitle">결정 반영</h2><span class="cnt" id="decState">—</span></div>
-        <div class="card">
-          <p class="note" id="decHint">「결정할 일」에서 승인·보류를 누르면 노션 「✅ 대표님 결정함」에 바로 한 줄 들어가요. 작은 서버가 켜져 있고 이 기기에 결정 비밀번호가 있을 때만 그래요. 없으면 지시를 복사해요.</p>
-          <div class="ops-token">
-            <label for="decKey">결정 비밀번호 (이 기기에만 저장)</label>
-            <input id="decKey" type="password" autocomplete="off" spellcheck="false" aria-describedby="decHint">
-            <button class="btn-ghost" id="decSave" type="button">저장</button>
-            <button class="btn-ghost" id="decForget" type="button" hidden>지우기</button>
-          </div>
-          <p class="set-msg" id="decMsg" role="status" aria-live="polite"></p>
-        </div>
-      </section>
 
       <section class="sec" id="opsSec" aria-labelledby="opsTitle">
         <div class="sec-h"><h2 id="opsTitle">운영 스위치</h2><span class="cnt mono" id="opsCount">—</span></div>
@@ -1079,9 +1109,7 @@
     <a class="btn-ghost vw-link" id="vwLink" hidden target="_blank" rel="noopener noreferrer">노션에서 열기</a>
   </div>
   <div class="vw-btns">
-    <button class="btn-primary" id="vwOk" type="button">승인</button>
-    <button class="btn-ghost" id="vwHold" type="button">보류</button>
-    <button class="btn-ghost" id="vwCopy" type="button">지시 복사</button>
+    <button class="btn-primary" id="vwCopy" type="button">지시 복사</button>
   </div>
 </div>
 <noscript><p style="padding:16px">이 화면은 자바스크립트가 필요합니다.</p></noscript>
@@ -1126,7 +1154,16 @@
     if (s < 86400) return Math.floor(s / 3600) + "시간 전";
     return Math.floor(s / 86400) + "일 전";
   }
-  function txt(el, v) { if (el) el.textContent = v; }
+  // v4.9 대표님 12-20 "업무번호는 내게 안 줘도 돼, 업무 내용을": 화면 글자에서 일 번호(1219-36~40)를 걷어 낸다. 복사하는 지시문은 그대로.
+  var WORK_NO = /(^|[^\w-])\d{4}-\d{1,3}(?:\s*(?:~|·|,|\\~)\s*\d{1,3})*(?![\w-])/g;
+  function plainNo(v) {
+    if (typeof v !== "string" || !/\d{4}-\d/.test(v)) return v;
+    var s = v.replace(WORK_NO, "$1").replace(/\(\s*(?:뒤|앞|다음)?\s*(?:순서)?\s*\)/g, "").replace(/\(\s+/g, "(").replace(/·\s*(?=·)/g, "").replace(/,\s*(?=,)/g, "")
+      .replace(/[ \t]{2,}/g, " ").replace(/\s+([,)])/g, "$1").replace(/(\S)\s+·(?=\S)/g, "$1·");
+    s = s.replace(/^[\s,·:]+/, "").replace(/[\s,·]+$/, "");
+    return s || v;
+  }
+  function txt(el, v) { if (el) el.textContent = plainNo(v); }
   function setLed(el, state) {
     if (!el) return;
     el.className = "led" + (state === "success" ? " ok pulse" : state === "failure" ? " fail" : state === "pending" ? " wait" : "");
@@ -2730,7 +2767,9 @@
       }).join("\n") + "\n\n규칙: 맡은 일이 2시간 넘게 그대로면 다른 담당에게 1번 넘겨요(배정 담당 " + (x.ctrl || "컨트롤 타워") + ")." : "2시간 넘게 멈춘 배정이 없어요" });
     tiles.push(!svc.total ? { key: "svc", label: "서비스", value: "–", tone: "unseen", sub: "등록된 서비스 없음", body: "등록된 서비스가 없어요" } :
       svc.unknown === svc.total ? { key: "svc", label: "서비스", value: "–/" + svc.total, tone: "unseen", sub: "상태 확인 전", body: "아직 응답을 확인하지 않았어요" } :
-      { key: "svc", label: "서비스", value: svc.ok + "/" + svc.total, tone: svc.fail ? "bad" : "ok", sub: svc.fail ? "열리지 않는 곳 " + svc.fail + "곳" : "모두 열림", body: (x.svcLines || []).join("\n") || "" });
+      { key: "svc", label: "서비스", value: svc.ok + "/" + svc.total, tone: svc.fail ? "bad" : "ok",
+        sub: (svc.fail ? "안 열림 " + svc.fail : svc.unknown ? "확인 전 " + svc.unknown : "모두 열림") + (svc.prep ? " · 준비 중 " + svc.prep : ""),
+        body: "열리는 서비스 / 주소가 있는 서비스" + (svc.all ? " (서비스 바로가기 " + svc.all + "개 중)" : "") + "\n\n" + ((x.svcLines || []).join("\n") || "") });
     var dn = x.done || [], dN = Math.max(typeof x.doneN === "number" ? x.doneN : 0, dn.length);
     tiles.push({ key: "done", label: "오늘 끝남", value: String(dN), tone: dN ? "ok" : "unseen",
       sub: dn.length ? (dn[0].who ? dn[0].who + " · " : "") + (dn[0].text || dn[0].no) : dN ? "완료 보고·머지 " + dN + "건" : "오늘 끝난 일 아직 없음",
@@ -3234,6 +3273,9 @@
       if (!ag.length) box.appendChild(el("p", "empty-note", "등록된 에이전트가 없어요 — 설정에서 추가할 수 있어요"));
       ag.forEach(function (a) {
         var b = el("button", "agent"), em = (agentByName(a.name) || {}).emoji || "";
+        // 담당마다 고유 색(이름으로 정한 색상환 위치, 채도·밝기 고정)
+        var hue = 0; for (var hi = 0; hi < a.name.length; hi++) hue = (hue * 31 + a.name.charCodeAt(hi)) % 360;
+        b.style.setProperty("--ag", "hsl(" + hue + " 70% 48%)");
         b.type = "button";
         b.setAttribute("data-agent", a.name);
         b.setAttribute("data-s", a.state);
@@ -3293,6 +3335,7 @@
     return v;
   }
   var CMD_CHIP = { ok: "done", warn: "review", bad: "bad", unseen: "wait" };
+  var CMD_WORD = { ok: "정상", warn: "확인 필요", bad: "이상", unseen: "못 봄" };
   // 「지난번 본 뒤」: 이 브라우저에만(localStorage) 마지막으로 본 시각을 둔다. 페이지를 연 뒤 처음 그릴 때의 이전 값이 기준.
   var SEEN_KEY = "monomint.command.seen.v1", SEEN_PREV = null, SEEN_SAVED = false;
   function cmdSeenPrev() {
@@ -3350,6 +3393,13 @@
     var idx = svcIndex(live && live.services), svcLines = ((P && P.liveApps) || []).filter(function (a) { return a && typeof a === "object"; }).map(function (a) {
       var r = idx[a.url], k = svcState(r); return (k === "fail" ? "✗ " : k === "ok" ? "✓ " : "· ") + (a.name || a.url || "") + " · " + (k === "ok" ? "열림" : k === "fail" ? "안 열림" : "확인 전");
     });
+    // v4.9: 서비스 칸은 서비스 바로가기와 같은 수(전체 목록 · 주소 있는 것 기준)로 센다. 목록을 못 읽었을 때만 프로필 12종.
+    var dv = dirView(live && live.directory, "", "all", "all");
+    if (dv.ok && dv.total) {
+      svc = { total: dv.counts.ok + dv.counts.bad + dv.counts.none, ok: dv.counts.ok, fail: dv.counts.bad, unknown: dv.counts.none, prep: dv.counts.prep, all: dv.total };
+      svcLines = dv.rows.map(function (r) { var k = dirState(r); return (k === "bad" ? "✗ " : k === "ok" ? "✓ " : "· ") + r.name + " · " + dirStateText(r); })
+        .concat(dv.prep.length ? ["", "준비 중 · 주소 없음 " + dv.prep.length + "개: " + dv.prep.map(function (r) { return r.name; }).join(", ")] : []);
+    }
     var base = (BASE && BASE.profile) || {}, ms = Array.isArray(P && P.milestones) ? P.milestones : (Array.isArray(base.milestones) ? base.milestones : []);
     var tiles = cmdTiles({ dec: dec, waits: cmdWaits(dec, st, now, off), work: work, agents: agentsList, who: who, ctrl: ctrl, svc: svc, svcLines: svcLines,
       deadlines: cmdDeadlines(ms, now, off), done: cmdDoneToday(texts, now, off), doneN: k ? k.done : undefined, usage: glanceUsage(live && live.usage, now, off),
@@ -3358,7 +3408,7 @@
     var tb = clear($("#cmdTiles"));
     if (tb) tiles.forEach(function (t) {
       var id = "cmd:" + t.key, b = el("button", "ctile");
-      cmdView(id, t.label + " " + t.value, { s: CMD_CHIP[t.tone] || "wait", label: t.value }, t.body);
+      cmdView(id, t.label + " · " + t.value, { s: CMD_CHIP[t.tone] || "wait", label: CMD_WORD[t.tone] || "확인" }, t.sub && t.body && t.body.indexOf(t.sub) < 0 ? t.sub + "\n\n" + t.body : (t.body || t.sub));
       b.type = "button";
       b.setAttribute("data-view", id);
       b.setAttribute("data-cmd", t.key);
@@ -3899,7 +3949,7 @@
   function el(tag, cls, text) {
     var n = document.createElement(tag);
     if (cls) n.className = cls;
-    if (text != null) n.textContent = text;
+    if (text != null) n.textContent = plainNo(text);
     return n;
   }
   // 쉬운 말 등급: 긴급(P0) · 확인 필요(P1) · 연결 끊김(관측 불가) · 참고

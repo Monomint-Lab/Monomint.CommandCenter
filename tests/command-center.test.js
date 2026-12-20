@@ -34,7 +34,7 @@ test('light theme + dark block (v4.9), breakpoints 899 / 900 / 1280, 100dvh', ()
   assert.ok(css.includes('@media (max-width:899px)') && css.includes('@media (min-width:900px)') && css.includes('@media (min-width:1280px)'), 'breakpoints');
   assert.ok(/min-height:100dvh/.test(css), '100dvh');
   assert.ok(/env\(safe-area-inset-bottom\)/.test(css), 'safe area');
-  assert.ok(!/gradient\(/.test(css), 'no gradients');
+  assert.ok(/--grad:linear-gradient\(/.test(css) && (css.match(/gradient\(/g) || []).length <= 12, 'v4.9: gradients only through --grad and the soft background glow');
 });
 
 test('desktop: three panes 22 / 45 / 33, each scrolls on its own, the page does not', () => {
@@ -86,7 +86,7 @@ test('phones: 4 bottom tabs 현황 / 할 일 / 서비스 / 설정, one pane at a
 test('easy Korean: old jargon is gone from what people read', () => {
   const body = html.replace(/<script>[\s\S]*?<\/script>/, '').replace(/<style>[\s\S]*?<\/style>/, '');
   for (const w of ['>REPOS<', '>LIVE<', '>SYNC<', 'PR 검수', '진행중</', '관측 불가', '이상 탐지']) assert.ok(!body.includes(w), 'markup still says ' + w);
-  for (const w of ['에이전트 현황', '내 확인 대기', '진행 중 작업', '오늘 완료', '라이브 서비스', '할 일 보드', '서비스 바로가기', '승인', '보류', '지시 복사', '설정']) assert.ok(body.includes(w), 'markup says ' + w);
+  for (const w of ['에이전트 현황', '내 확인 대기', '진행 중 작업', '오늘 완료', '라이브 서비스', '할 일 보드', '서비스 바로가기', '지시 복사', '설정']) assert.ok(body.includes(w), 'markup says ' + w);
   for (const w of ['"이상 " + act.length', '"P0 " + p0', '"오픈 PR "', '"머지 대기 PR 없음"', '"CI 초록 "']) assert.ok(!js.includes(w), 'script still says ' + w);
   assert.ok(js.includes('badge.textContent = String(vis.length)'), 'tab badge = number of items in the list');
   assert.ok(js.includes('"확인 필요 " + vis.length + "건 — "'), 'banner counts the same list');
@@ -155,14 +155,15 @@ test('dashboard UI: KPI and agent clicks filter the board, rows open the drawer,
 });
 
 
-test('drawer: in-app detail with 승인 / 보류 / 지시 복사 fixed at the bottom, Escape closes, no outside links', () => {
+test('drawer: in-app detail with 지시 복사 fixed at the bottom (v4.9: 승인·보류 버튼 뺌), Escape closes, no outside links', () => {
   assert.ok(/<div class="viewer" id="viewer" role="dialog" aria-modal="false"/.test(html), 'drawer is not modal');
-  for (const id of ['vwState', 'vwTitle', 'vwClose', 'vwMeta', 'vwBody', 'vwOk', 'vwHold', 'vwCopy']) assert.ok(html.includes(`id="${id}"`), id);
+  for (const id of ['vwState', 'vwTitle', 'vwClose', 'vwMeta', 'vwBody', 'vwCopy']) assert.ok(html.includes(`id="${id}"`), id);
+  assert.ok(!html.includes('id="vwOk"') && !html.includes('id="vwHold"') && !html.includes('id="decSec"'), '12-20 대표님: 눌러도 안 되는 승인·보류와 결정 비밀번호 칸은 뺌');
   assert.ok(!html.includes('id="vwReply"'), 'old 지시 button is gone');
   const vw = (html.match(/<div class="viewer" id="viewer"[\s\S]*?<div class="vw-btns">[\s\S]*?<\/div>\s*<\/div>/) || [''])[0];
   assert.ok(vw, 'buttons row inside the drawer');
   assert.ok(/class="vw-scroll"[\s\S]*id="vwBody"[\s\S]*<\/div>\s*<div class="vw-btns">/.test(vw), 'body scrolls, buttons sit below it');
-  assert.ok(/<button class="btn-primary" id="vwOk"/.test(vw) && /class="btn-ghost" id="vwHold"/.test(vw) && /class="btn-ghost" id="vwCopy"/.test(vw), 'only 승인 is filled indigo');
+  assert.ok(/<button class="btn-primary" id="vwCopy"/.test(vw), '지시 복사 is the one button');
   assert.ok((vw.match(/<a /g) || []).length === 1 && /<a class="btn-ghost vw-link" id="vwLink" hidden target="_blank" rel="noopener noreferrer">/.test(vw) && !html.includes('id="vwGh"'),
     'one hidden Notion link in the drawer, no GitHub link');
   assert.ok(/href = \/\^https:\\\/\\\/www\\\.notion\\\.so\\\/\[0-9a-f\]\{32\}\$\/\.test\(String\(x\.link \|\| ""\)\) \? x\.link : ""/.test(js) && /lk\.removeAttribute\("href"\); lk\.hidden = true;/.test(js),
@@ -220,7 +221,7 @@ test('v4.2 ledger: Notion lines grouped by 번호 — 담당 · 단계 · PR · 
   assert.strictEqual(by('1217-5').sha, '4ef137a', 'commit kept for the drawer, not the row');
   assert.ok(!/\(\?<[=!]/.test(block), 'no lookbehind regex (old iOS Safari)');
   const home = html.slice(html.indexOf('id="agentsPane"'), html.indexOf('id="kpiPane"'));
-  assert.ok(/id="agentList"[\s\S]*id="lgTitle"[^>]*>번호별 일<[\s\S]*id="ledgerList"[\s\S]*id="ledgerMore"/.test(home), '번호별 일 under 에이전트 현황');
+  assert.ok(/id="agentList"[\s\S]*id="lgTitle"[^>]*>진행 중인 일<[\s\S]*id="ledgerList"[\s\S]*id="ledgerMore"/.test(home), '번호별 일 under 에이전트 현황');
   assert.ok(/renderLedger\(jobs\)/.test(js) && /ledgerFor\(jobs, a\.name\)/.test(js), 'wired into renderHome');
 });
 
@@ -244,6 +245,18 @@ test('settings: basic / team / projects, advanced profile.json folded away', () 
   assert.ok(prof.profile.notion.items >= 60, '노션 줄을 넉넉히 읽어야 번호 장부의 완료 줄(중단·재개 줄 아래)까지 닿는다');
 });
 
+
+test('v4.9 업무번호 숨기기: 화면 글자에서 일 번호를 걷고 날짜·시각·id·PR 번호는 둔다', () => {
+  const m = js.match(/var WORK_NO = [^\n]*\n  function plainNo[\s\S]*?\n  \}\n/);
+  assert.ok(m, 'plainNo');
+  const f = new Function(m[0] + 'return plainNo;')();
+  assert.strictEqual(f('🟡 확인 필요 · 여왕2 1219-28·올라마 1219-13 착수 기록 없음'), '🟡 확인 필요 · 여왕2·올라마 착수 기록 없음');
+  assert.strictEqual(f('쪼꼬 · 1220-49 · 해외 포털 제출 자료 대조(1220-38 뒤 순서): Orbit'), '쪼꼬 · 해외 포털 제출 자료 대조: Orbit');
+  assert.strictEqual(f('1219-36~40 숫자·정리 5건'), '숫자·정리 5건');
+  for (const keep of ['2026-12-20 11:00 확인', '438e8ab3-314b-8106-97d8-f8357d5843a9', 'PR #20 · 12-20 11:40', '(대기)']) assert.strictEqual(f(keep), keep);
+  assert.ok(/function txt\(el, v\) \{ if \(el\) el\.textContent = plainNo\(v\); \}/.test(js) && /n\.textContent = plainNo\(text\)/.test(js), 'every text the page draws goes through plainNo');
+  assert.ok(/copyText\(text,/.test(js), 'copied orders keep their numbers for the agents');
+});
 
 test('reduced motion stops every animation and transition; keyboard focus ring', () => {
   assert.ok(/@media \(prefers-reduced-motion:reduce\)\{[\s\S]*?\*,\*::before,\*::after\{animation:none !important;transition:none !important/.test(css));
