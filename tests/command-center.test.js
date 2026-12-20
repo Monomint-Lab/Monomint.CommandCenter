@@ -14,7 +14,7 @@ const readme = read('command-center/README.md');
 const changelog = read('CHANGELOG.md');
 const ci = read('.github/workflows/ci.yml');
 const rules = read('command-center/alerts.py');
-const VERSION = '4.10.2';
+const VERSION = '4.10.3';
 const profileText = read('command-center/profile.json');
 
 let failed = 0;
@@ -1022,7 +1022,12 @@ test('v4.4 결정할 일 · 파트 카드 · 향후 일정: Notion status table 
   assert.ok(/"statusPageId": "[0-9a-f-]{36}"/.test(profileText) && /"planPageId": "[0-9a-f-]{36}"/.test(profileText), 'profile names the status table and plan page');
   const ctx2 = {}; vm.runInNewContext((js.match(/\/\* glance:start[\s\S]*?glance:end \*\//) || [''])[0].replace(/^\/\*[\s\S]*?\*\//, '') + '\nthis.g=glanceGate;', ctx2);
   const g = ctx2.g(['a', 'b'], ['1217-6 · x'], '대표님', d);
-  assert.strictEqual(g.chip + '|' + g.line, '3건|현황표 3건 · 가장 급한 것: Services PR 35 약관 머지 결정', 'glance gate follows the table when read');
+  assert.strictEqual(g.chip + '|' + g.line, '3건|일 현황표 기준 3건 · 가장 급한 것: Services PR 35 약관 머지 결정', 'glance gate follows the table when read');
+  // v4.10.3: 옛 일 현황표가 멈추면 판은 배정상황판 기준 — 문구도 그 이름을 따른다(멈춘 표 이름 안 띄움)
+  const v31 = f.planDecide(Object.assign({}, table, { basis: '배정상황판' }));
+  assert.strictEqual(v31.basis, '배정상황판');
+  const gv = ctx2.g([], [], '대표님', v31);
+  assert.ok(/^배정상황판 기준 3건/.test(gv.line) && !/일 현황표/.test(gv.body) && /\[풀 1\] 배정상황판/.test(gv.body), 'V3.1 basis in the glance gate');
   assert.strictEqual(ctx2.g(['a'], ['1217-6 · b'], '대표님', un).line, '결정이 필요한 일 2건 · 머지 결정 1', 'falls back when the table is unseen');
 });
 
@@ -1118,6 +1123,10 @@ test('v4.5 관리 한눈에: 전체 상태 · 관리 숫자 8칸 · 담당 신�
   assert.ok(fr.board.stale && fr.table.stale && fr.board.age === '2시간 전');
   const ok = f.cmdFresh('12-19 22:50', new Date(now - 10 * 60000).toISOString(), now, 540);
   assert.ok(!ok.board.stale && !ok.table.stale);
+  // v4.10.3: 배정상황판 「기준 갱신」 줄(긴 글)도 시각만 떼어 쓰고, 밤 회차(2시간마다)는 140분 기준
+  const v31 = f.cmdFresh('12-19 21:30 쪼꼬 우선 배정. 햄찌 1220-132', new Date(now - 10 * 60000).toISOString(), now, 540, 140);
+  assert.ok(!v31.table.stale && v31.table.at === '12-19 21:30' && v31.table.lim === 140, 'night limit 140 min, stamp only');
+  assert.strictEqual(f.cmdFresh('12-19 21:30', '', now, 540).table.lim, 80, 'default 80 min');
   // 전체 상태: 현황표 줄이 기준, 판이 멈췄으면 그것이 먼저
   const dec = { ok: true, n: 2, rows: [{ rank: 1, what: '경매전 확정', why: '' }, { rank: 2, what: '링크 열어 보기', why: '' }] };
   assert.strictEqual(f.cmdOverall(status, ok, ag, w, dec).s + '|' + f.cmdOverall(status, ok, ag, w, dec).text, 'review|여왕2 1219-28 착수 기록 없음');

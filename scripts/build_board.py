@@ -299,7 +299,7 @@ def read_decisions(page_id: str, token: str, opener=None) -> dict:
 # 머리줄은 앞글자로 맞춘다(예: '타임아웃 기한(야간 정지)'). 담당 칸의 '(호출 전용)' 같은 괄호는 note 로 떼어 이름만 남긴다.
 ASSIGN_COLS = (("who", "담당", True), ("no", "현재 배정", True), ("state", "상태", True), ("repo", "저장소", False), ("timeout", "타임아웃", False))
 ASSIGN_ROWS = 20
-_ASSIGN_BASIS = re.compile(r"^\s*기준\s*[:：]\s*(.+)$")
+_ASSIGN_BASIS = re.compile(r"^\s*기준(?:\s*갱신)?\s*[:：]\s*(.+)$")  # v4.10.3: 쪼꼬가 맨 위에 다는 「기준 갱신: 12-20 22:01 …」 줄이 먼저
 _ASSIGN_NOTE = re.compile(r"\s*[(（]([^)）]*)[)）]\s*")
 _ASSIGN_NONE = ("", "없음", "-", "—", "–")
 
@@ -965,6 +965,29 @@ def log_event(item, names, now, ord_: int = 0):
             "what": what[:80], "gate": gate, "ord": ord_, "text": text, "also": also}
 
 
+_HANDOVER = re.compile(r"이어받")
+
+
+def log_handovers(notion) -> list:
+    """v4.10.3: 「[배정→햄찌] 1220-129 · 1220-4 … 이어받기(…, 대기 1220-96을 배정으로 올림) / …」처럼
+    새 배정 줄이 옛 번호를 이어받으면 그 옛 번호들은 끝난 일(넘겨짐)로 본다 — 옛 [막힘] 줄이 막힌 일로 계속 뜨지 않게.
+    배정 줄의 첫 칸 묶음(' / ' 앞)에 '이어받'이 있을 때만, 그 줄 자기 번호를 뺀 번호들."""
+    out = []
+    for it in notion or []:
+        text = _log_clean((it or {}).get("text"))
+        m = _LOG_TAG.match(text)
+        if not m or not re.match(r"^배정→", re.sub(r"\s+", "", m.group(1))):
+            continue
+        head = m.group(2).split(" / ")[0]
+        if not _HANDOVER.search(head):
+            continue
+        own = _log_no(" · ".join(head.split(" · ")[:4]))
+        for no in re.findall(r"(?<![\d-])(\d{4}-\d{1,3})(?![\d-])", head):
+            if no != own and no not in out:
+                out.append(no)
+    return out
+
+
 def log_jobs(notion, names, now, closed=()):
     """작업 기록 줄들 → 번호별 장부 [{no, to, stage, what, gate, when, since}]. closed 번호는 끝난 것(보관함)으로 닫는다.
     command-center/index.html 의 ledgerJobs 와 같은 규칙(단계 우선순위 · since = 단계가 바뀐 시각)."""
@@ -1307,8 +1330,25 @@ def merge_closed(archive: dict, vault: dict) -> dict:
     return archive
 
 
-def refresh_stale_live(live: dict, profile: dict, repos_meta=None, archive=None, now=None, deep=None, recent=None, activity_repos=None,
-                       moved=None) -> dict:
+# v4.10.3(대표님 12-20 22:13): 옛 「일 현황표」(12-19 22:50에 멈춤) 대신 V3.1 「[풀 1] 배정상황판」의 「기준 갱신」 시각을
+# 화면 신선도의 기준으로 쓴다. 쪼꼬는 낮(08~22시)엔 매시 50분, 밤엔 2시간마다 고치므로 늦음 기준도 낮 80분 · 밤 140분.
+STATUS_BASIS_OLD = "일 현황표"
+STATUS_BASIS_V31 = "배정상황판"
+STATUS_FRESH_NIGHT_MIN = 140
+
+
+def _status_basis(live: dict, now, old_checked: str = ""):
+    """→ (기준 이름, 기준 시각 'MM-DD HH:MM', 늦음 기준 분). 배정상황판을 못 읽었으면 옛 일 현황표 확인 시각 그대로."""
+    a = (live or {}).get("assign") or {}
+    if a.get("ok"):
+        dt, stamp = _when_dt(a.get("checked") or "", now)
+        if dt and dt <= now + timedelta(minutes=5):
+            night = not (8 <= now.hour <= 22)
+            return STATUS_BASIS_V31, stamp, STATUS_FRESH_NIGHT_MIN if night else STATUS_STALE_MIN
+    return STATUS_BASIS_OLD, old_checked, STATUS_STALE_MIN
+
+
+def refresh_stale_live(live: dict, profile: dict, repos_meta=None, archive=None, now=None, deep=None, recent=None, activity_repos=None) -> dict:
     """일 현황표 확인 시각이 80분 넘게 그대로면 최신 소스로 status(담당·지금 하는 일·오늘 한눈에)와 decisions 를 다시 채운다.
     표가 싱싱하면(80분 이내) 아무것도 바꾸지 않는다(화면은 현황표의 거울).
     deep 으로 작업 기록 깊은 줄(상단 100줄 + 그 밖으로 밀려난 [막힘] 줄)을 넘기면 그걸로 장부를 만든다.
@@ -1407,26 +1447,9 @@ def refresh_stale_live(live: dict, profile: dict, repos_meta=None, archive=None,
                      "state": _WORK_STATE.get(j["stage"], "기다림"),
                      "next": "대표님 결정" if j.get("gate") else j["to"],
                      "at": j["when"] if _STAMP.match(j["when"] or "") else ""})
-    # 결정할 일: 현황표 줄 중 최신 기록이 이미 정한 것(「결정 1·2·4 반영」)은 빼고, 보관함의 「대표님 결정 필요」를 더한다.
-    rows_dec = [dict(r) for r in (dec.get("rows") or []) if isinstance(r, dict)]
-    resolved = set()
-    # moved = 「[풀 3] 완료 보관소」로 옮겨진 줄 — 「결정 1·2·4 반영」 줄이 작업 기록에서 빠져도 정해진 결정은 다시 살아나지 않게.
-    for it in list(notion) + list(moved or []):
-        text = _log_clean((it or {}).get("text"))
-        if "결정" not in text or "반영" not in text:
-            continue
-        dt = _iso_dt((it or {}).get("edited_at"))
-        if not dt or dt <= checked_dt:
-            continue
-        m = re.search(r"결정\s*([0-9]+(?:\s*[·,]\s*[0-9]+)*)\s*반영", text)
-        if m:
-            resolved.update(int(x) for x in re.findall(r"\d+", m.group(1)))
-        else:
-            for ch in text:
-                if ch in "①②③④⑤⑥⑦⑧⑨⑩":
-                    resolved.add("①②③④⑤⑥⑦⑧⑨⑩".index(ch) + 1)
-    if resolved:
-        rows_dec = [r for r in rows_dec if str(r.get("order") or "").strip() not in {str(x) for x in resolved}]
+    # 결정할 일(v4.10.3, 대표님 12-20 22:13): 옛 「일 현황표」가 늦었으면 그 표의 「대표님이 할 것」 줄은 싣지 않는다 —
+    # 쪼꼬가 V3.1부터 그 표를 고치지 않아 이미 정한 일(계획서 확정·앱인토스 정산 등)이 남아 있다. 보관함의 「대표님 결정 필요」만 더한다.
+    rows_dec = []
     for p in arc.get("pending") or []:
         if any(p["no"] in str(r.get("why") or "") or p["no"] in str(r.get("what") or "") for r in rows_dec):
             continue
@@ -1459,13 +1482,15 @@ def refresh_stale_live(live: dict, profile: dict, repos_meta=None, archive=None,
         broken = "고장 " + str(sk["broken"]) + (" (" + str(sk.get("checked") or "") + " 자동 점검)" if sk.get("checked") else "")
     bl = (("%d개(%s %s)" % (len(blocked), blocked[0]["no"], _short(_head_part(blocked[0]["what"]), 28))) if blocked else "막힌 일 없음")
     mine = (("%d개 · 가장 급한 것: %s" % (len(rows_dec), str(rows_dec[0].get("what") or ""))) if rows_dec else "0개 · 결정할 일 없음")
-    live["status"] = {"ok": True, "rows": [], "why": st.get("why", ""), "checked": st.get("checked") or "",
+    basis, basis_at, fresh_min = _status_basis(live, now, st.get("checked") or "")
+    live["status"] = {"ok": True, "rows": [], "why": st.get("why", ""), "checked": basis_at,
+                     "basis": basis, "fresh_min": fresh_min,
                      "glance": {"overall": _short(overall, CELL_MAX * 2), "mine": _short(mine, CELL_MAX),
                                 "blocked": _short(" · ".join(x for x in (bl, broken) if x), CELL_MAX * 2)},
                      "agents": rows, "work": work,
                      "refreshed": {"at": _mmdd(now), "table_checked": st.get("checked") or "",
                                    "table_age_min": int(age_min), "sources": ["뮤즈 작업 기록", "보관함 (지난 기록)", "수박이·올라마 상황 (자동)", "GitHub 최신 커밋·PR·리뷰 시각"]}}
-    live["decisions"] = {"ok": True, "rows": rows_dec, "why": "", "checked": dec.get("checked") or st.get("checked") or "",
+    live["decisions"] = {"ok": True, "rows": rows_dec, "why": "", "checked": basis_at, "basis": basis,
                         "refreshed": True}
     return live
 
@@ -1796,9 +1821,12 @@ def build(token: str = "", opener=None, app_mod=None, svc_opener=None) -> dict:
                 recent.append(item)
                 if text.startswith("[막힘"):
                     deep.append(item)
+    for no in log_handovers(recent):  # 이어받은 옛 번호(예: 1220-4 → 1220-129)는 닫힌 일 — 화면 번호 장부도 같은 closed 를 쓴다
+        if no not in live["archive"].setdefault("closed", []):
+            live["archive"]["closed"].append(no)
     act_repos = fetch_activity_repos(prof, getattr(app_mod, "_run", None))
     refresh_stale_live(live, prof, (load.get("repos") or []) + activity_repo_meta(prof), live["archive"],
-                       deep=deep, recent=recent, activity_repos=act_repos, moved=vault.get("lines") or [])
+                       deep=deep, recent=recent, activity_repos=act_repos)
     refresh_plan_live(live)  # 파트별 진행표의 옛 정적 숫자(라이브 12종 · v4.3.0) → 실제 서비스 수 · ccVersion
     merge_token_log(live, names)
     global FORMAT_RULES_PAGE

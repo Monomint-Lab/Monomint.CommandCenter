@@ -260,7 +260,8 @@ await test("pages middleware: source reads BOARD_PASSWORD/BASIC_AUTH_USER, compa
 await test("worker: GET /api/assign reads the Notion 배정상황판 at request time (v4.10.1 · 1220-116)", async () => {
   const rt = (t) => [{ plain_text: t }];
   const page = { results: [
-    { type: "paragraph", paragraph: { rich_text: rt("기준: 12-20 20:00 쪼꼬 재배정") } },
+    { type: "paragraph", paragraph: { rich_text: rt("기준 갱신: 12-20 20:00 쪼꼬 재배정") } },
+    { type: "paragraph", paragraph: { rich_text: rt("기준: 12-20 19:50 쪼꼬 배정 회차") } },
     { id: "tbl", type: "table", has_children: true },
     { type: "heading_3", heading_3: { rich_text: rt("멈춤 장치 (V3.1 §7)") } },
     { type: "bulleted_list_item", bulleted_list_item: { rich_text: rt("B등급 PR 대기 3개 이상이면 멈춤") }, last_edited_time: "2026-12-20T11:00:00Z" },
@@ -286,7 +287,7 @@ await test("worker: GET /api/assign reads the Notion 배정상황판 at request 
   const d = await res.json();
   assert.ok(d.ok && d.assign.ok);
   assert.ok(seen[0].includes("/blocks/43ce8ab3-314b-81f2-880f-ddddc2b1d93d/children"), "reads the assign page");
-  assert.strictEqual(d.assign.checked, "12-20 20:00 쪼꼬 재배정");
+  assert.strictEqual(d.assign.checked, "12-20 20:00 쪼꼬 재배정", "v4.10.3: the newer '기준 갱신' line on top wins");
   assert.deepStrictEqual(d.assign.rows[0], { who: "햄찌", no: "1220-116", repo: "CommandCenter", state: "착수 · 12-20 20:10", timeout: "—", note: "", at: "2026-12-20T11:10:00Z" });
   assert.strictEqual(d.assign.rows[1].who, "여왕2");
   assert.strictEqual(d.assign.rows[1].note, "호출 전용");
