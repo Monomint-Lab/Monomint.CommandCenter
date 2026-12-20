@@ -872,7 +872,7 @@ class PlanRefresh(unittest.TestCase):
     """v4.9.2 파트별 진행표의 옛 정적 숫자(라이브 12종 · v4.3.0)를 실제 서비스 수 · index.html ccVersion 으로 바꾼다."""
 
     def test_read_cc_version_from_index_html(self):
-        self.assertEqual(bb.read_cc_version(), "v4.10.0")
+        self.assertEqual(bb.read_cc_version(), "v4.10.1")
         self.assertEqual(bb.read_cc_version("/nonexistent/index.html"), "")
 
     def test_live_service_count_counts_only_https_urls(self):
@@ -893,8 +893,8 @@ class PlanRefresh(unittest.TestCase):
         p5, p6 = live["plan"]["parts"]
         self.assertEqual(p5["now"], "라이브 43종, 열린 PR 정리 중")
         self.assertEqual(p5["raw"], {"now": "라이브 12종, 열린 PR 정리 중"}, "only the changed cell gets a raw entry")
-        self.assertEqual(p6["now"], "읽기 전용 현황판 v4.10.0")
-        self.assertEqual(p6["next"], "파트별 카드 v4.10.0 개선")
+        self.assertEqual(p6["now"], "읽기 전용 현황판 v4.10.1")
+        self.assertEqual(p6["next"], "파트별 카드 v4.10.1 개선")
         unknown = {"plan": {"ok": True, "parts": [{"part": "6", "now": "현황판 v4.3.0"}]}}
         bb.refresh_plan_live(unknown, cc_version="", count=0)
         self.assertEqual(unknown["plan"]["parts"][0]["now"], "현황판 v4.3.0", "unknown values are left alone")
