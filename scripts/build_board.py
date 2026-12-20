@@ -17,6 +17,8 @@ board.json 한 파일({ load, live })로 씁니다. 화면(index.html)은 서버
   노션 일 현황표가 기준이고 화면은 거울입니다. 못 읽으면 ok=False 와 이유 1줄 — 화면은 '못 봄'(짐작한 숫자 없음).
 - 관리 한눈에(v4.5): 같은 「일 현황표」의 '오늘 한눈에' 3줄 · 「담당별 상태」 · 「지금 하는 일」 표를 live.status 에 넣습니다.
   판이 멈췄는지 화면이 알 수 있게 live.generated_at 도 싣습니다. 「💡 아이디어 뱅크」 데이터베이스(notion.ideasDbId)는 live.ideas.
+- 배정상황판(v4.10): notion.assignPageId(운영 규칙 V3.1 「[풀 1] 배정상황판」)의 담당별 현재 배정 번호 · 저장소 · 상태 · 타임아웃 표와
+  '기준:' 줄 · 「멈춤 장치」 목록을 live.assign 에 넣습니다. 에이전트 카드는 이 표를 먼저 따릅니다. 못 읽으면 ok=False 와 이유 1줄.
 - 서비스 찾기: 루트 허브의 공개 목록 파일(directory.catalogUrl) + 노션 「📦 서비스 현황」(notion.servicesDbId) + 프로필 liveApps 를
   주소로 합쳐 live.directory 에 넣고, 주소마다 응답을 확인합니다(서비스 점검과 같은 방식, 최대 80개).
 - 쓰기 명령은 없습니다(머지·푸시·노션 수정 없음).
@@ -290,6 +292,73 @@ def read_status_page(page_id: str, token: str, opener=None):
 def read_decisions(page_id: str, token: str, opener=None) -> dict:
     """「일 현황표」 → { ok, rows:[{order, what, why}], why, checked }. 못 읽으면 ok=False(화면은 '못 봄')."""
     return read_status_page(page_id, token, opener)[0]
+
+
+# v4.10 배정상황판(1220-112): 운영 규칙 V3.1의 「[풀 1] 배정상황판」 — 담당마다 현재 배정 번호 · 저장소 · 상태 · 타임아웃 한 줄.
+# 모든 담당이 이 표 하나로 일을 고르므로 커맨드센터 에이전트 카드도 이 표를 먼저 따른다(일 현황표보다 앞). 쪼꼬가 매시 50분에 고친다.
+# 머리줄은 앞글자로 맞춘다(예: '타임아웃 기한(야간 정지)'). 담당 칸의 '(호출 전용)' 같은 괄호는 note 로 떼어 이름만 남긴다.
+ASSIGN_COLS = (("who", "담당", True), ("no", "현재 배정", True), ("state", "상태", True), ("repo", "저장소", False), ("timeout", "타임아웃", False))
+ASSIGN_ROWS = 20
+_ASSIGN_BASIS = re.compile(r"^\s*기준\s*[:：]\s*(.+)$")
+_ASSIGN_NOTE = re.compile(r"\s*[(（]([^)）]*)[)）]\s*")
+_ASSIGN_NONE = ("", "없음", "-", "—", "–")
+
+
+def _assign_head(head):
+    """머리줄 → {key: 칸 위치}. 꼭 있어야 하는 칸이 없으면 None."""
+    at = {}
+    for key, word, need in ASSIGN_COLS:
+        hit = [i for i, h in enumerate(head) if str(h).strip().startswith(word)]
+        if hit:
+            at[key] = hit[0]
+        elif need:
+            return None
+    return at
+
+
+def read_assign_board(page_id: str, token: str, opener=None) -> dict:
+    """「[풀 1] 배정상황판」 → { ok, why, checked, rows:[{who, note, no, repo, state, timeout, at}], guard:[{text, at}] }.
+    checked = '기준: …' 줄(쪼꼬가 고친 시각과 한 일), guard = 「멈춤 장치」 제목 아래 목록 줄. 못 읽으면 ok=False 와 이유 1줄(화면은 '못 봄')."""
+    empty = {"checked": "", "guard": []}
+    why = _page_check(page_id, token)
+    if why:
+        return dict(_unseen(why), **empty)
+    blocks = notion_blocks(page_id, token, 100, opener)
+    tables = None if blocks is None else tables_in(blocks, token, opener)
+    if tables is None:
+        return dict(_unseen("노션 배정상황판을 못 읽음(통합 연결 확인 필요)"), **empty)
+    rows = None
+    for t in tables:
+        at = _assign_head(t[0][0]) if t else None
+        if at is None:
+            continue
+        rows = []
+        for cells, edited in t[1:ASSIGN_ROWS + 1]:
+            rec = {k: (cells[i] if i < len(cells) else "").strip() for k, i in at.items()}
+            who = rec.get("who", "")
+            if not who:
+                continue
+            m = _ASSIGN_NOTE.search(who)
+            rec["note"] = m.group(1).strip() if m else ""
+            rec["who"] = _ASSIGN_NOTE.sub(" ", who).strip()
+            if rec.get("no", "") in _ASSIGN_NONE:
+                rec["no"] = ""
+            if rec.get("repo", "") in _ASSIGN_NONE:
+                rec["repo"] = ""
+            for k in ("repo", "timeout"):
+                rec.setdefault(k, "")
+            rec["at"] = edited
+            rows.append(rec)
+        break
+    if rows is None:
+        return dict(_unseen("배정상황판 표 머리줄이 달라 못 읽음(담당 · 현재 배정 번호 · 상태)"), **empty)
+    checked = ""
+    for b in blocks:
+        m = _ASSIGN_BASIS.match(redact(block_text(b)))
+        if m:
+            checked = m.group(1).strip()[:CELL_MAX * 2]
+            break
+    return {"ok": True, "why": "", "checked": checked, "rows": rows, "guard": list_under(blocks, "멈춤") or []}
 
 
 # 파트 카드 · 향후 일정: 노션 「파트별 현황·계획」 페이지의 파트 표(파트 · 지금 단계 · 다음 큰 단계 · 담당 · 대표 결정, 단계 칸은 있으면)와
@@ -1604,6 +1673,7 @@ def build(token: str = "", opener=None, app_mod=None, svc_opener=None) -> dict:
     live["usage"] = read_sheet(str(notion.get("usagePageId") or ""), token, USAGE_COLS, opener)
     live["promo"] = read_sheet(str(notion.get("promoPageId") or ""), token, PROMO_COLS, opener)
     live["decisions"], live["status"] = read_status_page(str(notion.get("statusPageId") or ""), token, opener)
+    live["assign"] = read_assign_board(str(notion.get("assignPageId") or ""), token, opener)
     live["plan"] = read_plan(str(notion.get("planPageId") or ""), token, opener)
     live["ideas"] = read_ideas(str(notion.get("ideasDbId") or ""), token, opener)
     live["subak"] = read_subak(str(notion.get("subakPageId") or ""), token, opener)
@@ -1695,6 +1765,9 @@ def main(argv=None) -> int:
         "%d줄" % (src.get("notion") or {}).get("n", 0) if (src.get("notion") or {}).get("ok") else "못 봄",
         sk.get("checked") or "못 봄(%s)" % sk.get("why", ""),
         "%d줄" % len(dc.get("rows") or []) if dc.get("ok") else "못 봄(%s)" % dc.get("why", "")))
+    asg = live.get("assign") or {}
+    print("board.json: 배정상황판 %s" % ("%d명 · 기준 %s" % (len(asg.get("rows") or []), asg.get("checked") or "없음") if asg.get("ok")
+                                      else "못 봄(%s)" % asg.get("why", "")))
     fm = live.get("format") or {}
     print("board.json: 문구 규칙 검사 %d줄 · 형식 확인 필요 %d줄" % (fm.get("checked", 0), fm.get("n", 0)))
     return 0

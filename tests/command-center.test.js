@@ -14,7 +14,7 @@ const readme = read('command-center/README.md');
 const changelog = read('CHANGELOG.md');
 const ci = read('.github/workflows/ci.yml');
 const rules = read('command-center/alerts.py');
-const VERSION = '4.9.2';
+const VERSION = '4.10.0';
 const profileText = read('command-center/profile.json');
 
 let failed = 0;
@@ -1176,3 +1176,32 @@ test('v4.5 관리 한눈에: 전체 상태 · 관리 숫자 8칸 · 담당 신�
 
 if (failed) { console.log(`\n${failed} test(s) FAILED`); process.exit(1); }
 console.log('\nAll command center tests passed');
+
+test('v4.10 배정상황판(1220-112): live.assign → 담당별 배지 · 기준 시각 · 멈춤 장치, 에이전트 카드가 이 표를 먼저 따름', () => {
+  const block = (js.match(/\/\* cmd:start[\s\S]*?cmd:end \*\//) || [''])[0];
+  const ctx = {}; vm.runInNewContext(block.replace(/^\/\*[\s\S]*?\*\//, '') + '\nthis.f={cmdAssign,cmdSame};', ctx);
+  const f = ctx.f;
+  const off = f.cmdAssign({ ok: false, why: '시크릿 없음' });
+  assert.strictEqual(off.ok, false);
+  assert.strictEqual(off.why, '시크릿 없음');
+  assert.strictEqual(f.cmdAssign(null).rows.length, 0);
+  const a = f.cmdAssign({ ok: true, checked: '12-20 19:10 쪼꼬 배정. 여왕1 완료 1220-101', guard: [{ text: 'B등급 PR 대기 3개 이상이면 배정 중단' }, { text: '' }],
+    rows: [{ who: '햄찌', no: '1220-92', repo: 'Services', state: '완료 · 12-20 19:00 가이드 확인' },
+      { who: '여왕1', no: '1220-105', state: '완료 · 계획서 작성, 대표님 확정 대기(B)' },
+      { who: '소피', note: '호출 전용', no: '1220-112', state: '착수 · 12-20 19:36 연동' },
+      { who: '여왕2', no: '1219-34', state: '막힘 · 권한 없음' },
+      { who: '올라마', no: '1220-73', state: '확인 필요' },
+      { who: '수박이', no: '', state: '' }, { who: '' }] });
+  assert.ok(a.ok);
+  assert.strictEqual(a.at, '12-20 19:10');
+  assert.deepStrictEqual(a.guard, ['B등급 PR 대기 3개 이상이면 배정 중단']);
+  assert.strictEqual(a.rows.length, 6, 'empty who dropped');
+  assert.strictEqual(a.rows.map((r) => r.tone.s).join(','), 'wait,wait,doing,review,review,wait', 'first word of the state decides; 완료 … 대기 is off the agent');
+  assert.strictEqual(a.rows[5].job, '배정 없음');
+  assert.strictEqual(a.rows[2].note, '호출 전용');
+  // 화면: 배정상황판 목록 + 카드 연결
+  assert.ok(html.includes('id="assignList"') && html.includes('id="asTitle">배정상황판<'), 'assign list on the agents pane');
+  assert.ok(/var asg = cmdAssign\(live && live\.assign\)/.test(js) && /renderAssign\(asg\)/.test(js), 'agent cards follow the assign board');
+  assert.ok(/ro: true, ls: r\.tone/.test(js), 'drawer is read-only (no approve/hold)');
+  assert.ok(/"assignPageId": "43ce8ab3-314b-81f2-880f-ddddc2b1d93d"/.test(profileText), 'profile names the 배정상황판 page');
+});
