@@ -560,7 +560,7 @@
   .ctile[data-tone="bad"]{border-color:rgba(220,38,38,.35)}
   .ctile[data-tone="bad"] .cv{color:var(--red)}
   .ctile[data-tone="ok"] .cv{color:var(--green)}
-  .ctile[data-tone="unseen"] .cv{color:#9CA3AF}
+  .ctile[data-tone="unseen"] .cv{color:var(--dim)}
   .sigs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
   .sig{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 8px;align-items:center;width:100%;min-height:60px;padding:10px 12px;border-radius:12px;
     border:1px solid var(--line);background:var(--card);box-shadow:var(--shadow);color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:background .12s ease;min-width:0}
@@ -788,6 +788,34 @@
       --shadow:0 1px 2px rgba(0,0,0,.35); --shadow-lg:0 1px 2px rgba(0,0,0,.35);
     }
     .settings{background:rgba(0,0,0,.6)}
+  }
+
+  /* ── v4.9 디자인 다듬기(대표님 12-20 02:53 "UI·디자인 한 번 더") ───────────────
+     위계: 전체 상태 줄 → 관리 숫자 → 결정할 일 순으로 눈이 가게. 상태 점 하나로 통일(빨강 고장 · 주황 확인/막힘 · 초록 정상 · 회색 못 봄).
+     칸 제목 옆 숫자는 알약 모양, 카드는 한 단계 촘촘하게(누르는 높이 44px 이상 유지). 색은 위 변수만 쓴다(다크 모드 같이 바뀜). */
+  .ph{margin:20px 0 10px}
+  .ph .cnt{padding:2px 8px;border-radius:999px;background:var(--surf);color:var(--dim);font-size:12px;font-weight:600;line-height:18px}
+  .cmd-state .cs-t{font-weight:700}
+  .cmd-state[data-s="bad"]{box-shadow:inset 6px 0 0 var(--red),var(--shadow)}
+  .cmd-state[data-s="review"]{box-shadow:inset 6px 0 0 var(--amber),var(--shadow)}
+  .ctile .cl{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ctile .cl::before{content:"";flex:0 0 auto;width:7px;height:7px;border-radius:50%;background:var(--wait)}
+  .ctile[data-tone="bad"] .cl::before{background:var(--bad);box-shadow:0 0 0 3px var(--red-soft)}
+  .ctile[data-tone="warn"] .cl::before{background:var(--warnc)}
+  .ctile[data-tone="ok"] .cl::before{background:var(--ok)}
+  .ctile[data-tone="bad"]{border-color:var(--red-soft)}
+  .ctile .cv{font-weight:800}
+  .decide .trow{box-shadow:inset 3px 0 0 var(--warnc),var(--shadow)}
+  .decide .trow .st{font-variant-numeric:tabular-nums}
+  .trow{padding:10px 12px;min-height:56px}
+  .tlist{gap:6px}
+  .btab[aria-selected="true"]{box-shadow:inset 0 -2px 0 var(--mint),var(--shadow)}
+  .kpi .kv{font-weight:800}
+  .sig .sn{font-weight:700}
+  .svc-row{padding:10px 12px}
+  @media (prefers-color-scheme: dark){
+    .ctile,.sig,.trow,.kpi,.part,.cmd-state,.svc-row,.sched{border-color:var(--line)}
+    .ph .cnt{background:var(--card2)}
   }
 </style>
 </head>
