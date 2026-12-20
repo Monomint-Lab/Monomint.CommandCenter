@@ -265,7 +265,7 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
     check(`${width}: token tile counts 더 쓰기 and marks unseen or day-old numbers as 못 봄`,
       /^1\|/.test(G.token) && /아끼기 1/.test(G.token) && /더 쓰기 1/.test(G.token) && /못 봄 2/.test(G.token), JSON.stringify(G));
     check(`${width}: promo shows the latest recorded numbers; PR and service tiles flag trouble`,
-      /Orbit Merge · 좋아요 3 · 댓글 1/.test(G.promo) && /^\d+\|/.test(G.pr) && /열리지 않는 곳 1곳/.test(G.svc), JSON.stringify(G));
+      /Orbit Merge · 좋아요 3 · 댓글 1/.test(G.promo) && /^\d+\|/.test(G.pr) && /^19\/20\|안 열림 1/.test(G.svc), JSON.stringify(G));
     await page.click('#cmdTiles [data-cmd="token"]');
     await page.waitForSelector('#viewer:not([hidden])');
     const V = await page.evaluate(() => document.querySelector('#vwBody').textContent);
