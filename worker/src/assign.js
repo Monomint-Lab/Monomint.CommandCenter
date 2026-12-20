@@ -7,7 +7,7 @@ export const ASSIGN_PAGE = "43ce8ab3-314b-81f2-880f-ddddc2b1d93d";
 const COLS = [["who", "담당", true], ["no", "현재 배정", true], ["state", "상태", true], ["repo", "저장소", false], ["timeout", "타임아웃", false]];
 const NONE = ["", "없음", "-", "—", "–"];
 const NOTE = /\s*[(（]([^)）]*)[)）]\s*/;
-const BASIS = /^\s*기준\s*[:：]\s*(.+)$/;
+const BASIS = /^\s*기준(?:\s*갱신)?\s*[:：]\s*(.+)$/;  // v4.10.3: 맨 위 「기준 갱신: 12-20 22:01 …」 줄이 먼저
 const ROWS = 20, CELL = 240, LIST = 30;
 const REDACT = [
   /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g,

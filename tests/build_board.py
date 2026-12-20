@@ -373,6 +373,10 @@ class AssignBoard(unittest.TestCase):
         out = bb.read_assign_board(self.PAGE, TOKEN, page_opener(blocks, {"t-asg": self.TABLE}))
         self.assertTrue(out["ok"])
         self.assertEqual(out["checked"], "12-20 19:10 쪼꼬 배정. 여왕1 완료 1220-101은 완료 보관소로.")
+        top = bb.read_assign_board(self.PAGE, TOKEN, page_opener(
+            [block("paragraph", "기준 갱신: 12-20 22:01 쪼꼬 우선 배정."), block("paragraph", "기준: 12-20 19:50 쪼꼬 배정 회차."),
+             table_block("t-asg")], {"t-asg": self.TABLE}))
+        self.assertEqual(top["checked"], "12-20 22:01 쪼꼬 우선 배정.", "the newer '기준 갱신' line on top wins")
         self.assertEqual([r["who"] for r in out["rows"]], ["햄찌", "여왕2", "소피", "수박이"], "empty rows dropped, notes split off")
         q2 = out["rows"][1]
         self.assertEqual((q2["note"], q2["no"], q2["repo"]), ("호출 전용", "1219-32", "CommandCenter"))
@@ -655,14 +659,39 @@ class LiveRefresh(unittest.TestCase):
         nos = [w["no"] for w in st["work"]]
         self.assertNotIn("1219-34", nos, "stale table rows dropped")
         self.assertNotIn("1219-32", nos, "archive-closed number closed")
-        self.assertEqual([r["what"] for r in dec["rows"]],
-                         ["앱인토스 광고 사업자·정산 등록할지 결정", "사업자등록 완료 뒤 플레이 조직 계정 등록", "월급 실수령 비교기 v1.1.9 대조, 비과세 안내 어긋남 1건"])
-        self.assertEqual([r["order"] for r in dec["rows"]], ["1", "2", "3"])
+        self.assertEqual([r["what"] for r in dec["rows"]], ["월급 실수령 비교기 v1.1.9 대조, 비과세 안내 어긋남 1건"],
+                         "v4.10.3: the stale table's own rows (앱인토스 정산 etc.) are not carried — only 보관함 pending")
+        self.assertEqual([r["order"] for r in dec["rows"]], ["1"])
         self.assertTrue(dec["refreshed"] and st["refreshed"]["table_checked"] == "12-19 22:50")
+        self.assertEqual((st["basis"], st["checked"], st["fresh_min"]), ("일 현황표", "12-19 22:50", 80), "no assign board → old basis")
         self.assertIn("막힌 일 1개", st["glance"]["overall"])
         self.assertIn("고장 2개", st["glance"]["blocked"])
         bb.tidy_live(self.live)
         self.assertFalse([i for i in self.live["format"]["issues"] if i["src"] == "일 현황표 · 지금 하는 일"], self.live["format"]["issues"])
+
+    def test_assign_board_is_the_basis(self):
+        self.live["assign"] = {"ok": True, "checked": "12-20 13:50 쪼꼬 배정 회차. 햄찌 1220-76 착수.", "rows": [], "guard": []}
+        bb.refresh_stale_live(self.live, self.profile, self.meta, self.archive, self.now)
+        st, dec = self.live["status"], self.live["decisions"]
+        self.assertEqual((st["basis"], st["checked"], st["fresh_min"]), ("배정상황판", "12-20 13:50", 80),
+                         "V3.1 배정상황판 time replaces the stalled 12-19 22:50 table time")
+        self.assertEqual((dec["basis"], dec["checked"]), ("배정상황판", "12-20 13:50"))
+        from datetime import datetime
+        night = dict(self.live, status=dict(self.live["status"], checked="12-19 22:50"),
+                     assign={"ok": True, "checked": "12-21 01:50 쪼꼬 밤 회차", "rows": [], "guard": []})
+        bb.refresh_stale_live(night, self.profile, self.meta, self.archive, datetime(2026, 12, 21, 2, 30, tzinfo=bb.KST))
+        self.assertEqual(night["status"]["fresh_min"], 140, "night rounds run every 2 hours")
+
+    def test_handover_closes_the_old_number(self):
+        lines = [{"text": "[배정→햄찌] 1220-129 · 1220-4 Web-Arcade CI qa에 node --test 추가 이어받기(꼬망 막힘, 대표님 지시 12-20 21:14, "
+                          "대기 1220-96을 배정으로 올림) / 목표: 꼬망 패치 · 레퍼런스: 1220-77"},
+                 {"text": "[대기→햄찌] 맥미니 클로드 · 12-20 14:50 · 1220-96 · 목표: 꼬망이 막힌 1220-4 이어받기"},
+                 {"text": "[배정→여왕2] 1220-131 · 루트 허브 PR #61 게임 수 문구 2곳"}]
+        self.assertEqual(bb.log_handovers(lines), ["1220-4", "1220-96"],
+                         "only an assignment line's head; a wait line is not a handover; numbers after ' / ' are references")
+        arc = dict(self.archive, closed=self.archive["closed"] + bb.log_handovers(lines))
+        bb.refresh_stale_live(self.live, self.profile, self.meta, arc, self.now)
+        self.assertNotIn("1220-4", [w["no"] for w in self.live["status"]["work"]], "1220-4 taken over by 1220-129 is not blocked any more")
 
     def test_fresh_table_is_left_alone(self):
         self.live["status"]["checked"] = "12-20 14:00"
@@ -853,7 +882,7 @@ class VaultClosers(unittest.TestCase):
                               opener_for([block("bulleted_list_item", "[완료] 여왕2 1219-28(루트 허브 PR 51 머지)")]))
         vault = bb.read_vault("43ce8ab3-314b-8136-b5f7-e79bfa4226eb", TOKEN, self.vault_opener(), self.names, self.now)
         bb.merge_closed(arc, vault)
-        bb.refresh_stale_live(live, {"agents": [{"name": n} for n in self.names]}, [], arc, self.now, moved=vault["lines"])
+        bb.refresh_stale_live(live, {"agents": [{"name": n} for n in self.names]}, [], arc, self.now)
         work = {w["no"]: w for w in live["status"]["work"]}
         self.assertNotIn("1219-28", work, "done in 보관함 summary → not '착수 전' again")
         self.assertNotIn("1220-93", work, "merged line moved to 완료 보관소 → not '하는 중' again")
@@ -862,7 +891,7 @@ class VaultClosers(unittest.TestCase):
         self.assertIn("1220-37", work)
         by = {r["who"]: r for r in live["status"]["agents"]}
         self.assertNotEqual(by["여왕2"]["state"], "🔴")
-        self.assertEqual([r["what"] for r in live["decisions"]["rows"]], ["광고 사업자"], "결정 1·2·4 반영 moved to the vault still counts")
+        self.assertEqual(live["decisions"]["rows"], [], "v4.10.3: a stale table's rows are not carried, so settled ones never come back")
 
     def test_profile_points_at_the_vault(self):
         self.assertEqual(APP._p()["notion"].get("vaultPageId"), "43ce8ab3-314b-8136-b5f7-e79bfa4226eb")
@@ -872,7 +901,7 @@ class PlanRefresh(unittest.TestCase):
     """v4.9.2 파트별 진행표의 옛 정적 숫자(라이브 12종 · v4.3.0)를 실제 서비스 수 · index.html ccVersion 으로 바꾼다."""
 
     def test_read_cc_version_from_index_html(self):
-        self.assertEqual(bb.read_cc_version(), "v4.10.2")
+        self.assertEqual(bb.read_cc_version(), "v4.10.3")
         self.assertEqual(bb.read_cc_version("/nonexistent/index.html"), "")
 
     def test_live_service_count_counts_only_https_urls(self):
@@ -893,8 +922,8 @@ class PlanRefresh(unittest.TestCase):
         p5, p6 = live["plan"]["parts"]
         self.assertEqual(p5["now"], "라이브 43종, 열린 PR 정리 중")
         self.assertEqual(p5["raw"], {"now": "라이브 12종, 열린 PR 정리 중"}, "only the changed cell gets a raw entry")
-        self.assertEqual(p6["now"], "읽기 전용 현황판 v4.10.2")
-        self.assertEqual(p6["next"], "파트별 카드 v4.10.2 개선")
+        self.assertEqual(p6["now"], "읽기 전용 현황판 v4.10.3")
+        self.assertEqual(p6["next"], "파트별 카드 v4.10.3 개선")
         unknown = {"plan": {"ok": True, "parts": [{"part": "6", "now": "현황판 v4.3.0"}]}}
         bb.refresh_plan_live(unknown, cc_version="", count=0)
         self.assertEqual(unknown["plan"]["parts"][0]["now"], "현황판 v4.3.0", "unknown values are left alone")
