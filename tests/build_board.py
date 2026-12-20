@@ -559,6 +559,90 @@ class Tidy(unittest.TestCase):
         self.assertEqual(f["checked"], 2 + 3 + 1 + 2)
 
 
+class LiveRefresh(unittest.TestCase):
+    """v4.9.1 실시간 관리: 일 현황표가 80분 넘게 그대로면 최신 소스(작업 기록 · 수박이 자동 상황 · GitHub 시각)로 다시 채운다."""
+
+    def setUp(self):
+        from datetime import datetime
+        self.now = datetime(2026, 12, 20, 14, 10, tzinfo=bb.KST)
+        self.profile = {"agents": [{"name": "꼬망"}, {"name": "햄찌"}, {"name": "쪼꼬"}, {"name": "여왕2"}]}
+        self.meta = [{"key": "hub", "owner": "꼬망", "short": "루트 허브"}, {"key": "arcade", "owner": "햄찌", "short": "게임 포털"}]
+        self.live = {
+            "status": {"ok": True, "why": "", "checked": "12-19 22:50",
+                       "glance": {"overall": "🟡 확인 필요 · 옛 줄", "mine": "옛것", "blocked": "옛것"},
+                       "agents": [{"who": "꼬망", "state": "⚪", "now": "옛 일", "last": "12-19 22:50"}],
+                       "work": [{"no": "1219-34", "what": "옛 막힘", "who": "햄찌", "state": "막힘", "next": "대표님 확인", "at": "12-19 22:30"}]},
+            "decisions": {"ok": True, "why": "", "checked": "12-19 22:50", "rows": [
+                {"order": "1", "what": "시그널 경매전 계획서(초안) 확정할지 결정", "why": "완료, 확정 뒤 개발 배정"},
+                {"order": "2", "what": "열다섯 쟁탈전 계획서(초안) 확정할지 결정", "why": "완료, 확정 뒤 개발 배정"},
+                {"order": "3", "what": "앱인토스 광고 사업자·정산 등록할지 결정", "why": "자연 유입 500명이 조건"},
+                {"order": "4", "what": "Tools 보험 링크 폰·PC로 열어 보기", "why": "열리면 유지"},
+                {"order": "5", "what": "사업자등록 완료 뒤 플레이 조직 계정 등록", "why": "결제는 대표님 직접"}]},
+            "subak": {"ok": True, "checked": "12-20 13:40", "broken": "2개: 16-post-precheck, Tools", "agents": []},
+            "notion": [
+                {"text": "[배정→햄찌] 쪼꼬 · 12-20 13:00 · 1220-76 · 시그널 경매전 개발(대표님 확정): 예상 이미지대로", "edited_at": "2026-12-20T04:00:00Z"},
+                {"text": "[착수] 햄찌 · 1220-76 · 12-20 13:37 · 시그널 경매전 개발 시작", "edited_at": "2026-12-20T04:37:00Z"},
+                {"text": "[완료] 꼬망 · 1220-90 · 12-20 13:59 · 오늘 완료 목록 취합해 주간 회고 재료 정리", "edited_at": "2026-12-20T04:59:00Z"},
+                {"text": "[배정→꼬망] 쪼꼬 · 12-20 00:10 · 1220-4 · Web-Arcade CI qa에 node 테스트 추가", "edited_at": "2026-12-19T15:10:00Z"},
+                {"text": "[막힘] 꼬망 · 1220-4 · 12-20 00:17 · Workflows 권한 없음 / 다음: 대표님 확인", "edited_at": "2026-12-19T15:17:00Z"},
+                {"text": "[지시→쪼꼬] 12-20 12:54 · 대표님 · 결정 1·2·4 반영: ① 시그널 경매전 계획서 확정 ② 열다섯 쟁탈전 계획서 확정 ④ Tools 보험 링크 머지 지시 · 링크 유지", "edited_at": "2026-12-20T03:54:00Z"},
+                {"text": "[배정→여왕2] 쪼꼬 · 12-19 23:53 · 1219-32 · CommandCenter 첫 화면 숫자 대조", "edited_at": "2026-12-19T14:54:00Z"}] ,
+            "repos": [{"key": "hub", "committed_at": "2026-12-20T05:01:00Z", "last_merged_at": "2026-12-20T05:01:00Z"}],
+        }
+        self.archive = {"ok": True, "closed": ["1219-32"],
+                        "pending": [{"no": "1220-44", "raw": "월급 실수령 비교기 v1.1.9 대조, 비과세 안내 어긋남 1건 대표님 결정 필요"}]}
+
+    def test_stale_table_refilled_from_fresh_sources(self):
+        bb.refresh_stale_live(self.live, self.profile, self.meta, self.archive, self.now)
+        st, dec = self.live["status"], self.live["decisions"]
+        by = {r["who"]: r for r in st["agents"]}
+        self.assertEqual((by["햄찌"]["state"], by["햄찌"]["now"], by["햄찌"]["last"]), ("🟢", "하는 중 · 시그널 경매전 개발", "12-20 13:37"))
+        self.assertEqual((by["꼬망"]["state"], by["꼬망"]["now"], by["꼬망"]["last"]), ("🟢", "막힘 · Web-Arcade CI qa에 node 테스트 추가", "12-20 14:01"),
+                         "GitHub merge time is the newest record, blocked job from the ledger")
+        self.assertEqual((by["여왕2"]["state"], by["여왕2"]["now"], by["여왕2"]["last"]), ("⚪", "지금 맡은 일 없음", "12-19 23:53"),
+                         "archive-closed number is not a stall any more")
+        self.assertEqual([w["no"] for w in st["work"] if w["state"] == "막힘"], ["1220-4"], "blocked comes from the work log, not the stale table")
+        nos = [w["no"] for w in st["work"]]
+        self.assertNotIn("1219-34", nos, "stale table rows dropped")
+        self.assertNotIn("1219-32", nos, "archive-closed number closed")
+        self.assertEqual([r["what"] for r in dec["rows"]],
+                         ["앱인토스 광고 사업자·정산 등록할지 결정", "사업자등록 완료 뒤 플레이 조직 계정 등록", "월급 실수령 비교기 v1.1.9 대조, 비과세 안내 어긋남 1건"])
+        self.assertEqual([r["order"] for r in dec["rows"]], ["1", "2", "3"])
+        self.assertTrue(dec["refreshed"] and st["refreshed"]["table_checked"] == "12-19 22:50")
+        self.assertIn("막힌 일 1개", st["glance"]["overall"])
+        self.assertIn("고장 2개", st["glance"]["blocked"])
+        bb.tidy_live(self.live)
+        self.assertFalse([i for i in self.live["format"]["issues"] if i["src"] == "일 현황표 · 지금 하는 일"], self.live["format"]["issues"])
+
+    def test_fresh_table_is_left_alone(self):
+        self.live["status"]["checked"] = "12-20 14:00"
+        bb.refresh_stale_live(self.live, self.profile, self.meta, self.archive, self.now)
+        self.assertEqual(self.live["status"]["agents"][0]["now"], "옛 일")
+        self.assertEqual(self.live["decisions"]["rows"][0]["what"], "시그널 경매전 계획서(초안) 확정할지 결정")
+        self.assertNotIn("refreshed", self.live["status"])
+
+    def test_archive_closed_and_pending(self):
+        blocks = [block("bulleted_list_item", "[취소/정리] 1219-32·1219-69 여왕2 [보류]→PR 16에 함께 반영돼 끝남 · 1219-34 Tools [막힘]→대표님 11:41 결정으로 링크 유지·해제 · [개선점] 4줄(1220-6 → 후속 1220-4로 반영)"),
+                  block("bulleted_list_item", "[완료] 여왕1 1220-45(...)·1220-44(월급 실수령 비교기 v1.1.9 대조, 비과세 안내 어긋남 1건 대표님 결정 필요)")]
+        out = bb.read_archive("437e8ab3-314b-81fb-9712-f5329634fc01", TOKEN, opener_for(blocks))
+        self.assertTrue(out["ok"])
+        self.assertEqual(out["closed"], ["1219-32", "1219-69", "1219-34"])
+        self.assertNotIn("1220-4", out["closed"], "a follow-up mention is not a closed number")
+        self.assertEqual(out["pending"][0]["no"], "1220-44")
+        self.assertIn("비과세", out["pending"][0]["raw"])
+        self.assertFalse(bb.read_archive("", TOKEN, opener_for(blocks))["ok"])
+
+    def test_token_tail_only_on_done_lines(self):
+        self.assertIsNone(bb.token_from_line("[배정→소피] 쪼꼬 · 12-20 14:00 · 1220-93 · 완료 줄에 토큰 사용량(확인 숫자 또는 못 봄) 표기 · 토큰 절감 3원칙"))
+        self.assertIsNone(bb.token_from_line("[지시→수박이] 1220-71 금지: 봇 토큰·계정 실제 연결, 토큰 값 기록"))
+        a = bb.token_from_line("[완료] 쪼꼬 · 2026-12-20 달팽이 수정 · 토큰 못 봄(보통)")
+        self.assertEqual((a["seen"], a["size"]), (False, "보통"))
+        b = bb.token_from_line("[완료] 꼬망 · 1220-86 · 12-20 13:59 · 정리 끝 · 토큰 사용량: 못 봄 · 일 크기: 보통")
+        self.assertEqual((b["seen"], b["size"]), (False, "보통"))
+        c = bb.token_from_line("[완료] 여왕1 · 1220-46 · 12-20 14:20 · 점검 끝 · 토큰 확인 45%")
+        self.assertEqual((c["seen"], c["pct"]), (True, 45.0))
+
+
 class TokenLog(unittest.TestCase):
     """v4.9 작업 끝 토큰 점검: 완료 줄 끝 「· 토큰 확인 …」을 긁어 토큰 점검표보다 새것이면 덮어쓴다."""
 

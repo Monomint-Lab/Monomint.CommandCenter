@@ -14,7 +14,7 @@ const readme = read('command-center/README.md');
 const changelog = read('CHANGELOG.md');
 const ci = read('.github/workflows/ci.yml');
 const rules = read('command-center/alerts.py');
-const VERSION = '4.9.0';
+const VERSION = '4.9.1';
 const profileText = read('command-center/profile.json');
 
 let failed = 0;
@@ -213,6 +213,10 @@ test('v4.2 ledger: Notion lines grouped by 번호 — 담당 · 단계 · PR · 
   assert.strictEqual(f.ledgerState(by('1217-5')).label, '검토 기다림');
   assert.strictEqual(f.ledgerOpen(jobs).map((j) => j.no).join(','), '1216-41,1216-36,1217-5,1217-6,1217-3,1216-15',
     'open jobs: FAIL/막힘 → 대표님 결정 → 검토 → 작업 중 → 배정; merged hidden');
+  // v4.9.1: 보관함 「취소/정리」에 적힌 번호는 끝난 일로 닫는다 — 옛 배정 줄이 멈춤으로 남지 않게.
+  const closedJobs = f.ledgerJobs(lines, names, ['1217-6', '1216-41']);
+  assert.strictEqual(f.ledgerOpen(closedJobs).map((j) => j.no).join(','), '1216-36,1217-5,1217-3,1216-15', 'closed numbers leave the open list');
+  assert.strictEqual(closedJobs.filter((j) => j.no === '1217-6')[0].stage, 'cancel');
   assert.strictEqual(JSON.stringify(f.ledgerTally(jobs)), '{"open":6,"blocked":1,"review":1,"gate":1}');
   assert.strictEqual(f.ledgerFor(jobs, '여왕1').no, '1217-6', 'agent card shows the 번호 being worked on');
   assert.strictEqual(f.ledgerFor(jobs, '수박이').stage, 'assigned', 'nothing started → the assigned 번호 (shown as 착수 전)');
@@ -325,6 +329,16 @@ test('static mode: no server -> board.json { load, live }', () => {
   assert.ok(ctx.staticHost('monomint-lab.github.io') && ctx.staticHost('x.pages.dev'), 'Pages hosts read board.json first (no api/load 404)');
   assert.ok(!ctx.staticHost('localhost') && !ctx.staticHost('127.0.0.1') && !ctx.staticHost('github.io.evil.com'), 'local server keeps api/load first');
   assert.ok(/if \(staticHost\(location\.hostname\) && !API\)/.test(js), 'boot order switch');
+});
+
+test('v4.9.1 실시간 관리: 정적 판은 5분마다 board.json 을 새 쿼리로 다시 읽고, 상단에 갱신 시각(KST)과 지금 새로고침 단추를 보여 준다', () => {
+  assert.ok(/var STATIC_REFRESH_MS = 5 \* 60 \* 1000/.test(js) && /if \(STATIC\) return STATIC_REFRESH_MS;/.test(js), 'static board refresh every 5 minutes');
+  assert.ok(/return STATIC \? "board\.json" \+ "\?t=" \+ Date\.now\(\) : API \+ "api\/live";/.test(js), 'cache-busting timestamp query on board.json');
+  assert.ok(/var ctrl = null, opts = \{ headers: \{ "Accept": "application\/json" \}, cache: "no-store" \}/.test(js), 'no-store fetch');
+  assert.ok(html.includes('id="barSync"') && /function markSynced\(\)/.test(js) && /"갱신 " \+ hm\(new Date\(\)\.toISOString\(\)\) \+ " KST"/.test(js), 'last refreshed time (KST) in the header');
+  assert.ok(/id="refreshBtn"[^>]*aria-label="지금 새로고침"/.test(html) && html.includes('class="bar-refresh-t">지금 새로고침<'), 'manual refresh button');
+  assert.ok(/if \(d\.live && d\.live\.ok\) \{ live = d\.live; lastFetch = lastTry = Date\.now\(\); liveFailed = false; markSynced\(\); \}/.test(js), 'boot marks the sync time');
+  assert.ok(js.includes('alerts_summary && live.alerts_summary.refresh_sec'), 'server mode keeps refresh_sec');
 });
 
 test('module 5: service status summary (pure) feeds the 라이브 서비스 KPI', () => {
@@ -579,6 +593,23 @@ test('board: pure classifier puts every source into 대기 / 진행중 / PR검�
   const tl = b.boardTally(items);
   assert.deepStrictEqual([tl.wait, tl.doing, tl.review, tl.done, tl.total], [1, 5, 3, 2, items.length]);
   assert.ok(items.some((x) => x.state === '자동 점검 통과 — 확인 기다리는 중'), 'plain words for the green PR');
+});
+
+test('v4.9.1 board 담당: 배정·대기·지시 줄은 글쓴이가 아니라 받는이(→)가 담당으로 선다', () => {
+  const b = boardLib();
+  const notion = [
+    { text: '[배정→Ann] Lead · 12-20 14:00 · 1220-93 · StudyQuest 검사 추가', when: 'new' },
+    { text: '[지시→Ann] 1220-71 작업 기록 정리 지금 착수하라', when: 'new' },
+    { text: '[대기→Lead] Ann · 12-20 14:00 · 1220-94 · 다음 구역 점검', when: 'new' },
+  ];
+  const items = b.boardItems([], notion, [], BCFG);
+  const a = items.filter((x) => /StudyQuest 검사/.test(x.title))[0];
+  assert.ok(a && /^Ann · /.test(a.title) && a.who === 'Ann', '배정은 받는이 Ann: ' + (a && a.title));
+  assert.ok(a.title.indexOf('Lead') < 0, '글쓴이 Lead 가 제목에 없음');
+  const j = items.filter((x) => /작업 기록 정리/.test(x.title))[0];
+  assert.ok(j && /^Ann · /.test(j.title), '지시→Ann 도 Ann: ' + (j && j.title));
+  const w = items.filter((x) => /다음 구역 점검/.test(x.title))[0];
+  assert.ok(w && /^Lead · /.test(w.title), '대기→Lead 는 Lead: ' + (w && w.title));
 });
 
 test('chat: one box for @name, /btw and /library; draft saved for hand-off', () => {

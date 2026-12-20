@@ -860,7 +860,7 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
     const context = await browser.newContext({ viewport: { width, height: 800 }, hasTouch: width < 600, isMobile: width < 600 });
     let boardHits = 0;
     await context.route(/\/api\/(load|live)$/, (route) => route.fulfill({ status: 404, body: 'not found' }));
-    await context.route(/\/board\.json$/, (route) => { boardHits++; route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, version: 1, generated_at: NOW, load: Object.assign({ ok: true }, data.boot), live: data.live }) }); });
+    await context.route(/\/board\.json(\?.*)?$/, (route) => { boardHits++; route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, version: 1, generated_at: NOW, load: Object.assign({ ok: true }, data.boot), live: data.live }) }); });
     await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => route.abort());
     const page = await context.newPage();
     const errors = [];

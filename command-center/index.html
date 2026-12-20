@@ -722,13 +722,28 @@
   .svc-a a{color:var(--mint-ink);border-color:rgba(79,70,229,.28);font-weight:600}
   .svc-a a:hover{background:var(--mint-soft)}
   .svc-f .mchip{font-size:13px}
-  .ph h2{display:flex;align-items:center;gap:8px}
+  .ph h2{display:flex;align-items:center;gap:8px;flex:0 0 auto;white-space:nowrap}
   .ph h2::before{content:"";flex:0 0 auto;width:4px;height:14px;border-radius:2px;background:var(--mint);opacity:.85}
 
   /* ── v4.9 색감 · 한 줄 에이전트 목록 · 준비 중 묶음 ─────────────────────
      머리줄은 진한 남색 띠(화면 가득), 칸 제목 표시는 칸마다 색(관리 인디고 · 에이전트 청록 · 결정 주황 · 할 일 파랑 · 서비스 초록),
      관리 숫자는 상태에 맞춰 옅은 바탕색, 에이전트는 한 사람 한 줄(이름 · 지금 하는 일 · 상태), 대기중은 작고 옅게. */
   .bar{margin:0 -14px;padding:10px 14px;background:var(--hdr);color:var(--hdr-ink)}
+  .bar-t{min-width:0;overflow:hidden}
+  .bar-t strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bar-sync{margin-left:auto;flex:0 0 auto;font-size:11.5px;font-weight:600;line-height:1.2;color:var(--hdr-dim);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .bar .bar-refresh{margin-left:0;width:auto;min-width:44px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;gap:5px;font-size:12px;font-weight:700;white-space:nowrap}
+  @media (max-width:560px){
+    .bar{padding:10px 12px;gap:7px}
+    .bar-t span#brandTag{display:none}
+    .bar-sync{font-size:11px}
+    .bar .bar-refresh{padding:0 8px;font-size:11px;gap:4px}
+  }
+  @media (max-width:350px){
+    .bar-sync{display:none}
+    .bar .bar-refresh{padding:0;width:44px}
+    .bar .bar-refresh-t{display:none}
+  }
   .bar-t span{color:var(--hdr-dim)}
   .bar .logo{background:#6366F1}
   .bar .icon-btn{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.2);color:var(--hdr-ink)}
@@ -872,7 +887,8 @@
       <strong id="brandTitle">지휘본부</strong>
       <span class="mono" id="brandTag">Command Deck</span>
     </div>
-    <button class="icon-btn" id="refreshBtn" type="button" aria-label="새로고침"><span id="refreshIcon">⟳</span></button>
+    <span class="bar-sync" id="barSync" role="status" aria-live="polite">갱신 —</span>
+    <button class="icon-btn bar-refresh" id="refreshBtn" type="button" aria-label="지금 새로고침"><span id="refreshIcon" aria-hidden="true">⟳</span><span class="bar-refresh-t">지금 새로고침</span></button>
     <button class="icon-btn" id="setBtn" type="button" aria-label="설정 열기" aria-haspopup="dialog" aria-controls="screen-crew">⚙</button>
   </header>
 
@@ -1053,7 +1069,7 @@
             <span id="infoSrc">source —</span>
             <span id="infoSync">마지막 확인 —</span>
             <span>읽기 전용</span>
-            <span id="ccVersion">v4.9.0</span>
+            <span id="ccVersion">v4.9.1</span>
           </div>
           <p class="note" id="infoNote"></p>
         </div>
@@ -1941,12 +1957,13 @@
       if (!col) return;
       var when = it.when || it.edited_at || "";
       if (col === "done" && cfg.ageHours && when && cfg.ageHours(when) > 24) return;
-      var who = ref.writer || it.who || "";
+      var who = ref.target || ref.writer || it.who || "";
+      var wrote = ref.writer || who;
       var base = { col: col, mine: mine, repo: boardRepoOf(text, who, cfg), src: "notion", who: who, target: ref.target, ord: ord, body: boardCut(text, 2000),
         state: col === "done" ? "완료 보고" : mine ? "결정 기다리는 중" : col === "wait" ? (waitTag ? "확인 기다리는 중" : "지시·요청") : "진행 보고",
         sub: tag ? "[" + boardCut(tag, 40) + "]" : "", when: when, url: "" };
       var parts = mine ? boardSplit(text) : [];
-      (parts.length ? parts : [boardEasy(text, who)]).forEach(function (w, i) {
+      (parts.length ? parts : [boardEasy(text, wrote)]).forEach(function (w, i) {
         var x = {};
         Object.keys(base).forEach(function (k) { x[k] = base[k]; });
         x.id = "notion:" + key + (parts.length ? "#" + (i + 1) : "");
@@ -2502,12 +2519,12 @@
      원본은 노션 「일 현황표」 · 「파트별 현황·계획」. 화면은 거울이라 여기서 배정·머지·결정을 하지 않는다. 못 읽으면 '못 봄'과 이유만. */
   // dec = board.json live.decisions → { ok, n, rows:[{ rank, what, why }], checked, why }
   function planDecide(dec) {
-    if (!dec || !dec.ok) return { ok: false, n: 0, rows: [], checked: "", why: (dec && dec.why) || "노션 일 현황표를 아직 못 읽었어요" };
+    if (!dec || !dec.ok) return { ok: false, n: 0, rows: [], checked: "", refreshed: false, why: (dec && dec.why) || "노션 일 현황표를 아직 못 읽었어요" };
     var rows = (dec.rows || []).filter(function (r) { return r && String(r.what || "").trim(); }).map(function (r, i) {
       var rank = String(r.order || "").replace(/[^\d]/g, "");
       return { rank: rank ? +rank : i + 1, what: String(r.what).trim(), why: String(r.why || "").trim() };
     });
-    return { ok: true, n: rows.length, rows: rows, checked: String(dec.checked || "").trim(), why: "" };
+    return { ok: true, n: rows.length, rows: rows, checked: String(dec.checked || "").trim(), refreshed: !!dec.refreshed, why: "" };
   }
   // 단계: 표에 「단계」 칸이 있으면 그 값, 없으면 「지금 단계」 글에서 고른다. 못 고르면 '단계 미정'(추측하지 않음).
   var PLAN_STAGE = [
@@ -2946,7 +2963,7 @@
     return { no: no, kind: kind, who: who, to: to, at: at.key, when: at.when, what: what.slice(0, 80),
       pr: pr ? pr[1] + " PR " + pr[2] : "", sha: sha ? sha[1].slice(0, 7) : "", verdict: verdict, gate: gate, text: s };
   }
-  function ledgerJobs(notion, names) {
+  function ledgerJobs(notion, names, closed) {
     var evs = [];
     (notion || []).forEach(function (it, ord) {
       var e = ledgerEvent(it && it.text, names);
@@ -2988,6 +3005,8 @@
       } else if (e.kind === "cancel") j.stage = "cancel";
       if (j.stage !== prev || j.to !== prevTo) j.since = e.when;  // 지금 단계가 시작된 줄의 'MM-DD HH:MM'(멈춤 계산용)
     });
+    // 보관함 「취소/정리」에 적힌 번호는 끝난 일(머지·취소로 닫힘 — 옛 배정 줄이 멈춤으로 남지 않게).
+    (closed || []).forEach(function (no) { var j = jobs[no]; if (j && j.stage !== "merged" && j.stage !== "cancel") j.stage = "cancel"; });
     return list;
   }
   function ledgerOpen(jobs) {
@@ -3249,7 +3268,7 @@
     var names = agents().map(function (a) { return a.name; });
     if (agentSel && names.indexOf(agentSel) < 0) agentSel = "";
     // ① 에이전트 현황 — 이름 · 상태 배지 · 지금 맡은 일 1줄. 누르면 보드를 그 사람 일만으로 거른다.
-    var jobs = ledgerJobs(notionItems(), names);
+    var jobs = ledgerJobs(notionItems(), names, (live && live.archive && live.archive.closed) || []);
     var ag = dashAgents(names, items, ownerOfRepo).map(function (a) {
       var j = ledgerFor(jobs, a.name);  // 번호 장부에 지금 하는 일(작업 중·막힘)이 있으면 그 줄이 먼저
       if (!j) return a;
@@ -3297,7 +3316,7 @@
     var dec = planDecide(live && live.decisions), kb = $("#kpiMine");
     txt($("#kpiMineL"), dec.ok ? "결정할 일" : "내 확인 대기");
     if (kb) { if (dec.ok) kb.setAttribute("data-jump", "decideList"); else kb.removeAttribute("data-jump"); }
-    if (dec.ok) setKpi("kpiMine", String(dec.n), "일 현황표 기준" + (dec.checked ? " · " + dec.checked + " 확인" : ""), dec.n ? "warn" : "");
+    if (dec.ok) setKpi("kpiMine", String(dec.n), "일 현황표 기준" + (dec.checked ? " · " + dec.checked + " 확인" : "") + (dec.refreshed ? " · 최신 소스로 반영" : ""), dec.n ? "warn" : "");
     else setKpi("kpiMine", String(k.mine), k.mine ? "대표님 승인·결정이 필요한 일" : "확인 대기 중인 항목이 없어요", k.mine ? "warn" : "");
     dec.waits = cmdWaits(dec, live && live.status, Date.now(), tzOffsetMin(new Date()));
     renderPlan(dec);
@@ -3359,7 +3378,7 @@
     var ctrl = (agents().filter(function (a) { return /^컨트롤\s*타워/.test(String(a.role || "")); })[0] || controller() || {}).name || "컨트롤 타워";
     var texts = notionItems().map(function (it) { return it && it.text; }).filter(Boolean), since = cmdSince(texts, cmdSeenPrev(), now, off);
     var fr = [];
-    if (fresh.table.age) fr.push("현황표 " + fresh.table.age + " 갱신" + (fresh.table.stale ? "(늦음)" : ""));
+    if (fresh.table.age) fr.push("현황표 " + fresh.table.age + " 갱신" + (fresh.table.stale ? "(늦음" + (st && st.refreshed ? " · 작업 기록·자동 점검·GitHub로 최신 반영" : "") + ")" : ""));
     if (fresh.board.age) fr.push("데이터 " + fresh.board.age + (fresh.board.stale ? "(멈춤)" : ""));
     if (since) fr.push(since.length ? "지난번 본 뒤 새 기록 " + since.length + "줄" : "지난번 본 뒤 새 기록 없음");
     txt($("#cmdFresh"), fr.join(" · ") || (st && !st.ok ? "현황표 못 봄" : ""));
@@ -3374,6 +3393,7 @@
       if (g.blocked) parts.push("막힌 일: " + g.blocked);
       if (since && since.length) parts.push("지난번 본 뒤 새 기록 " + since.length + "줄\n" + since.slice(0, 8).map(function (h) { return "· " + cmdLine(h); }).join("\n") + (since.length > 8 ? "\n· 그 밖 " + (since.length - 8) + "줄" : ""));
       if (fresh.table.at) parts.push("현황표 " + fresh.table.at + " 갱신" + (fresh.table.stale ? " — 80분 넘게 그대로예요. " + ctrl + " 회차를 확인해 주세요." : ""));
+      if (fresh.table.stale && st && st.refreshed) parts.push("그래서 담당 상태 · 지금 하는 일 · 결정할 일 · 막힌 일은 작업 기록 최신 줄 · 자동 상황 페이지 · GitHub 최신 커밋·머지 시각으로 다시 채웠어요(" + st.refreshed.at + " 기준).");
       if (fresh.board.stale) parts.push("화면 데이터가 1시간 넘게 그대로예요 — GitHub Actions 「Pages (board.json)」 실행을 확인해 주세요.");
       if (st && !st.ok) parts.push("현황표 못 봄 · " + st.why);
       parts.push("원본은 노션 「일 현황표」예요. 이 화면은 보여 주기만 해요.");
@@ -3669,7 +3689,7 @@
   })();
   function renderPlan(dec) {
     var now = Date.now(), box = clear($("#decideList"));
-    txt($("#dcCount"), dec.ok ? "현황표 " + dec.n + "건" + (dec.checked ? " · " + dec.checked + " 확인" : "") : "못 봄");
+    txt($("#dcCount"), dec.ok ? "현황표 " + dec.n + "건" + (dec.checked ? " · " + dec.checked + " 확인" : "") + (dec.refreshed ? " · 최신 반영" : "") : "못 봄");
     if (box) {
       if (!dec.ok) box.appendChild(el("p", "empty-note", "못 봄 · " + dec.why));
       else if (!dec.n) box.appendChild(el("p", "empty-note", "일 현황표에 결정할 일이 없어요"));
@@ -4509,11 +4529,15 @@
   }
   var API = "";
   try { var apiMeta = document.querySelector('meta[name="cc-api"]'); API = apiBase(apiMeta && apiMeta.getAttribute("content")); } catch (e) {}
-  function liveUrl() { return STATIC ? "board.json" : API + "api/live"; }
+  function liveUrl() { return STATIC ? "board.json" + "?t=" + Date.now() : API + "api/live"; }
   function unwrapLive(d) { return STATIC ? (d && d.live) : d; }
+  // v4.9.1 실시간 관리: 화면 위에 마지막으로 다시 읽은 시각(KST)을 보여 준다.
+  function markSynced() { var el = $("#barSync"); if (el) txt(el, "갱신 " + hm(new Date().toISOString()) + " KST"); }
+  var STATIC_REFRESH_MS = 5 * 60 * 1000;  // 정적 판(board.json)은 5분마다 다시 읽는다(사이트 빌드는 15분마다)
   function staticHost(h) { return /(^|\.)github\.io$|(^|\.)pages\.dev$/i.test(String(h || "")); }
   /* static:end */
   function refreshMs() {
+    if (STATIC) return STATIC_REFRESH_MS;
     var s = live && live.alerts_summary && live.alerts_summary.refresh_sec;
     return (typeof s === "number" && s >= 30 && s <= 600 ? s : 60) * 1000;
   }
@@ -4535,6 +4559,7 @@
       live = data;
       lastFetch = Date.now();
       liveFailed = false;
+      markSynced();
       renderAll();
     }).catch(function () {
       clearTimeout(guard);
@@ -4570,13 +4595,13 @@
       if (!d || !d.load) return false;
       var was = live;
       STATIC = true;
-      if (d.live && d.live.ok) { live = d.live; lastFetch = lastTry = Date.now(); liveFailed = false; }
+      if (d.live && d.live.ok) { live = d.live; lastFetch = lastTry = Date.now(); liveFailed = false; markSynced(); }
       if (!bootWith(d.load)) { STATIC = false; live = was; return false; }
       if (live === was) fetchLive(true);
       return true;
     };
     var bootStatic = function () {
-      return fetch("board.json", jsonOpts)
+      return fetch("board.json?t=" + Date.now(), jsonOpts)
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (d) {
           if (!bootBoard(d)) txt($("#infoNote"), t("loadFail"));
@@ -4592,7 +4617,7 @@
         .catch(function () { return false; });
     };
     if (staticHost(location.hostname) && !API) {
-      fetch("board.json", jsonOpts)
+      fetch("board.json?t=" + Date.now(), jsonOpts)
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (d) {
           if (bootBoard(d)) return;
@@ -4611,7 +4636,7 @@
       .then(function (j) { DEC_SAME = !!(j && j.ok && j.decide && j.access); renderDec(); })
       .catch(function () {});
   }
-  // 탭이 보일 때 60초 간격(alerts_summary.refresh_sec). 5초마다 시각만 확인한다.
+  // 탭이 보일 때 5초마다 시각만 확인한다 — 서버 판은 60초(alerts_summary.refresh_sec), 정적 판(board.json)은 5분마다 다시 읽는다.
   setInterval(function () {
     if (document.visibilityState === "visible") fetchLive(false);
   }, 5000);
