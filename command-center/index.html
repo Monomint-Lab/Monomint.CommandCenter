@@ -1069,7 +1069,7 @@
             <span id="infoSrc">source —</span>
             <span id="infoSync">마지막 확인 —</span>
             <span>읽기 전용</span>
-            <span id="ccVersion">v4.9.1</span>
+            <span id="ccVersion">v4.9.2</span>
           </div>
           <p class="note" id="infoNote"></p>
         </div>
@@ -2388,6 +2388,24 @@
     });
     return out;
   }
+  // v4.9.2: 서비스 KPI(하단 4칸)도 서비스 바로가기(live.directory)와 같은 수로 센다 — 관리 숫자 · 서랍과 같은 분모(예: 43/43, 12/12 아님).
+  // 주소가 있는 줄(열림 · 안 열림 · 확인 안 함)이 분모, 주소 없는 줄은 준비 중(prep). 목록을 못 읽었으면 null(부르는 쪽이 예전 요약으로 돌아감).
+  function svcDirSummary(d) {
+    if (!d || !d.ok || !Array.isArray(d.rows)) return null;
+    var rows = d.rows.filter(function (r) { return r && r.name; });
+    if (!rows.length) return null;
+    var out = { total: 0, ok: 0, fail: 0, unknown: 0, prep: 0, all: rows.length, ga: 0, ads: 0, slow: 0, down: [] };
+    rows.forEach(function (r) {
+      var u = String(r.url == null ? "" : r.url).trim();
+      if (!/^https:\/\/[a-z0-9.-]+(:\d+)?(\/[^\s"'<>\\]*)?$/i.test(u) || /\.\./.test(u)) { out.prep++; return; }
+      out.total++;
+      var lv = r.live;
+      if (!lv) { out.unknown++; return; }
+      if (lv.ok) { out.ok++; if (lv.ms >= 3000) out.slow++; }
+      else { out.fail++; out.down.push(r.name || u); }
+    });
+    return out;
+  }
   function svcLine(sum, checkedAgo) {
     if (!sum.total) return "";
     if (sum.unknown === sum.total) return "서비스 " + sum.total + "개 · 상태 확인 전";
@@ -3309,8 +3327,10 @@
     }
     var clr = $("#agClear"); if (clr) clr.hidden = !agentSel;
     renderLedger(jobs);
-    // ② KPI 4칸
+    // ② KPI 4칸 — v4.9.2: 서비스 바로가기(live.directory)를 읽었으면 그 수가 기준(상단 서비스 칸 · 서랍과 같은 수, 예: 43/43).
     var svc = svcSummary((P && P.liveApps) || [], live && live.services);
+    var svcDir = svcDirSummary(live && live.directory);
+    if (svcDir) svc = svcDir;
     var k = dashKpi(items, mergedRepos(), svc, todayKey(), dayOfItem);
     // 결정할 일: 노션 「일 현황표」를 읽었으면 그 표의 수가 기준(화면과 현황표가 같은 수). 못 읽었으면 예전처럼 작업 기록 [확인] 줄.
     var dec = planDecide(live && live.decisions), kb = $("#kpiMine");
@@ -3326,7 +3346,7 @@
     setKpi("kpiDoing", String(k.doing), k.doingItems ? "작업 " + k.doingItems + "건이 움직이는 중" : "지금 진행 중인 작업이 없어요", "");
     setKpi("kpiDone", String(k.done), k.done ? "완료 보고 " + k.reports + " · 머지 " + k.merged : "오늘 끝난 작업은 아직 없어요", "");
     setKpi("kpiSvc", !k.svcTotal ? "–" : k.svcUnknown === k.svcTotal ? "–/" + k.svcTotal : k.svcOk + "/" + k.svcTotal,
-      !k.svcTotal ? "등록된 서비스가 없어요" : k.svcFail ? "접속이 안 되는 곳 " + k.svcFail + "곳" : k.svcUnknown === k.svcTotal ? "상태 확인 전" : k.svcUnknown ? "확인 전 " + k.svcUnknown + "곳" : "모두 정상", k.svcFail ? "bad" : "");
+      !k.svcTotal ? "등록된 서비스가 없어요" : k.svcFail ? "접속이 안 되는 곳 " + k.svcFail + "곳" : k.svcUnknown === k.svcTotal ? "상태 확인 전" : k.svcUnknown ? "확인 전 " + k.svcUnknown + "곳" : "모두 정상" + (svc.prep ? " · 준비 중 " + svc.prep : ""), k.svcFail ? "bad" : "");
     var bad = $("#kpiSvcBad"); if (bad) { bad.hidden = !k.svcFail; bad.textContent = "이상 " + k.svcFail; }
     var mb = $("#mineBadge"); if (mb) { mb.hidden = !k.mine; mb.textContent = String(k.mine); }
     renderGlance(items, jobs, svc);
@@ -3393,7 +3413,7 @@
       if (g.blocked) parts.push("막힌 일: " + g.blocked);
       if (since && since.length) parts.push("지난번 본 뒤 새 기록 " + since.length + "줄\n" + since.slice(0, 8).map(function (h) { return "· " + cmdLine(h); }).join("\n") + (since.length > 8 ? "\n· 그 밖 " + (since.length - 8) + "줄" : ""));
       if (fresh.table.at) parts.push("현황표 " + fresh.table.at + " 갱신" + (fresh.table.stale ? " — 80분 넘게 그대로예요. " + ctrl + " 회차를 확인해 주세요." : ""));
-      if (fresh.table.stale && st && st.refreshed) parts.push("그래서 담당 상태 · 지금 하는 일 · 결정할 일 · 막힌 일은 작업 기록 최신 줄 · 자동 상황 페이지 · GitHub 최신 커밋·머지 시각으로 다시 채웠어요(" + st.refreshed.at + " 기준).");
+      if (fresh.table.stale && st && st.refreshed) parts.push("그래서 담당 상태 · 지금 하는 일 · 결정할 일 · 막힌 일은 작업 기록 최신 줄 · 보관함(지난 기록) · 자동 상황 페이지 · GitHub 최신 커밋·PR·리뷰 시각으로 다시 채웠어요(" + st.refreshed.at + " 기준).");
       if (fresh.board.stale) parts.push("화면 데이터가 1시간 넘게 그대로예요 — GitHub Actions 「Pages (board.json)」 실행을 확인해 주세요.");
       if (st && !st.ok) parts.push("현황표 못 봄 · " + st.why);
       parts.push("원본은 노션 「일 현황표」예요. 이 화면은 보여 주기만 해요.");
@@ -3416,7 +3436,7 @@
     // v4.9: 서비스 칸은 서비스 바로가기와 같은 수(전체 목록 · 주소 있는 것 기준)로 센다. 목록을 못 읽었을 때만 프로필 12종.
     var dv = dirView(live && live.directory, "", "all", "all");
     if (dv.ok && dv.total) {
-      svc = { total: dv.counts.ok + dv.counts.bad + dv.counts.none, ok: dv.counts.ok, fail: dv.counts.bad, unknown: dv.counts.none, prep: dv.counts.prep, all: dv.total };
+      svc = svcDirSummary(live && live.directory) || svc;
       svcLines = dv.rows.map(function (r) { var k = dirState(r); return (k === "bad" ? "✗ " : k === "ok" ? "✓ " : "· ") + r.name + " · " + dirStateText(r); })
         .concat(dv.prep.length ? ["", "준비 중 · 주소 없음 " + dv.prep.length + "개: " + dv.prep.map(function (r) { return r.name; }).join(", ")] : []);
     }

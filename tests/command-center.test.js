@@ -14,7 +14,7 @@ const readme = read('command-center/README.md');
 const changelog = read('CHANGELOG.md');
 const ci = read('.github/workflows/ci.yml');
 const rules = read('command-center/alerts.py');
-const VERSION = '4.9.1';
+const VERSION = '4.9.2';
 const profileText = read('command-center/profile.json');
 
 let failed = 0;
@@ -344,7 +344,7 @@ test('v4.9.1 실시간 관리: 정적 판은 5분마다 board.json 을 새 쿼�
 test('module 5: service status summary (pure) feeds the 라이브 서비스 KPI', () => {
   const block = (js.match(/\/\* svc:start[\s\S]*?svc:end \*\//) || [''])[0];
   assert.ok(block, 'svc block');
-  const ctx = {}; vm.runInNewContext(block.replace(/^\/\*[\s\S]*?\*\//, '') + '\nthis.f={svcSummary,svcLine,svcState,svcIndex};', ctx);
+  const ctx = {}; vm.runInNewContext(block.replace(/^\/\*[\s\S]*?\*\//, '') + '\nthis.f={svcSummary,svcDirSummary,svcLine,svcState,svcIndex};', ctx);
   const f = ctx.f;
   const apps = [{ name: 'A', url: 'https://x/a' }, { name: 'B', url: 'https://x/b' }, { name: 'C', url: 'https://x/c' }, null];
   const services = [{ url: 'https://x/a', ok: true, status: 200, ms: 120, ga: true, ads: true },
@@ -353,8 +353,23 @@ test('module 5: service status summary (pure) feeds the 라이브 서비스 KPI'
   assert.strictEqual([sum.total, sum.ok, sum.fail, sum.unknown, sum.ga, sum.ads].join(','), '3,1,1,1,1,1');
   assert.strictEqual(sum.down.join(','), 'B');
   assert.strictEqual(f.svcState(undefined) + f.svcState({ ok: true }) + f.svcState({ ok: false }), 'unknownokfail');
-  assert.ok(/var svc = svcSummary\(\(P && P\.liveApps\) \|\| \[\], live && live\.services\);\s*var k = dashKpi\(items, mergedRepos\(\), svc,/.test(js), 'the summary feeds the 라이브 서비스 KPI');
+  // v4.9.2: 하단 서비스 KPI 도 서비스 바로가기(live.directory)와 같은 수로 센다 — 상단 서비스 칸 · 서랍과 같은 분모(12/12 vs 43/43 불일치 해소)
+  const dsum = f.svcDirSummary({ ok: true, rows: [
+    { name: 'A', url: 'https://x/a', live: { ok: true, status: 200, ms: 120 } },
+    { name: 'B', url: 'https://x/b', live: { ok: false, status: 404, ms: 50 } },
+    { name: 'C', url: 'https://x/c', live: null },
+    { name: 'D', url: '', live: null }, null] });
+  assert.strictEqual([dsum.total, dsum.ok, dsum.fail, dsum.unknown, dsum.prep, dsum.all].join(','), '3,1,1,1,1,4', 'address rows are the denominator; no-url rows are 준비 중');
+  assert.strictEqual(dsum.down.join(','), 'B');
+  assert.strictEqual(f.svcDirSummary({ ok: true, rows: [...Array(43)].map((_, i) => ({ name: 'S' + i, url: 'https://s' + i + '.example/', live: { ok: true, ms: 100 } })) }).total, 43, '43/43 like the service tile');
+  assert.strictEqual(f.svcDirSummary({ ok: true, rows: [{ name: 'js', url: 'javascript:alert(1)' }] }).prep, 1, 'only https addresses count');
+  assert.strictEqual(f.svcDirSummary(null), null);
+  assert.strictEqual(f.svcDirSummary({ ok: false, rows: [{ name: 'A', url: 'https://x/a' }] }), null);
+  assert.strictEqual(f.svcDirSummary({ ok: true, rows: [] }), null);
+  assert.ok(/var svc = svcSummary\(\(P && P\.liveApps\) \|\| \[\], live && live\.services\);\s*var svcDir = svcDirSummary\(live && live\.directory\);\s*if \(svcDir\) svc = svcDir;\s*var k = dashKpi\(items, mergedRepos\(\), svc,/.test(js), 'the directory count feeds the 라이브 서비스 KPI when the directory was read');
+  assert.ok(/svc = svcDirSummary\(live && live\.directory\) \|\| svc;/.test(js), 'the 관리 한눈에 service tile and the KPI share the same summary');
   assert.ok(/k\.svcOk \+ "\/" \+ k\.svcTotal/.test(js) && /bad\.hidden = !k\.svcFail/.test(js), 'ok/total, red badge only when something is down');
+  assert.ok(/모두 정상" \+ \(svc\.prep \? " · 준비 중 " \+ svc\.prep/.test(js), 'KPI subtitle mentions 준비 중 like the tile');
   assert.ok(!/innerHTML\s*=\s*[^"]/.test(block), 'textContent only');
 });
 
