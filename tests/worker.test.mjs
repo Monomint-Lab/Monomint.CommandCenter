@@ -257,5 +257,49 @@ await test("pages middleware: source reads BOARD_PASSWORD/BASIC_AUTH_USER, compa
   assert.ok(/503/.test(src) && !/ghp_|github_pat_|ntn_|secret_/.test(src), "no secrets in the file");
 });
 
+await test("worker: GET /api/assign reads the Notion 배정상황판 at request time (v4.10.1 · 1220-116)", async () => {
+  const rt = (t) => [{ plain_text: t }];
+  const page = { results: [
+    { type: "paragraph", paragraph: { rich_text: rt("기준: 12-20 20:00 쪼꼬 재배정") } },
+    { id: "tbl", type: "table", has_children: true },
+    { type: "heading_3", heading_3: { rich_text: rt("멈춤 장치 (V3.1 §7)") } },
+    { type: "bulleted_list_item", bulleted_list_item: { rich_text: rt("B등급 PR 대기 3개 이상이면 멈춤") }, last_edited_time: "2026-12-20T11:00:00Z" },
+    { type: "heading_3", heading_3: { rich_text: rt("다른 제목") } },
+    { type: "bulleted_list_item", bulleted_list_item: { rich_text: rt("읽지 않는 줄") } },
+  ] };
+  const row = (cells, at) => ({ type: "table_row", table_row: { cells: cells.map(rt) }, last_edited_time: at || "" });
+  const table = { results: [
+    row(["담당", "현재 배정 번호", "저장소", "상태", "타임아웃 기한(야간 정지)"]),
+    row(["햄찌", "1220-116", "CommandCenter", "착수 · 12-20 20:10", "—"], "2026-12-20T11:10:00Z"),
+    row(["여왕2 (호출 전용)", "없음", "—", "완료 · 010-1234-5678", ""]),
+  ] };
+  const seen = [];
+  const fake = async (url, opts) => {
+    seen.push(url);
+    assert.strictEqual(opts.headers.Authorization, "Bearer " + "n".repeat(20));
+    const body = url.includes("/blocks/tbl/") ? table : page;
+    return { ok: true, json: async () => body };
+  };
+  const res = await handle(req("GET", "/api/assign"), { NOTION_TOKEN: "n".repeat(20), __fetch: fake });
+  assert.strictEqual(res.status, 200);
+  assert.strictEqual(res.headers.get("Cache-Control"), "no-store");
+  const d = await res.json();
+  assert.ok(d.ok && d.assign.ok);
+  assert.ok(seen[0].includes("/blocks/43ce8ab3-314b-81f2-880f-ddddc2b1d93d/children"), "reads the assign page");
+  assert.strictEqual(d.assign.checked, "12-20 20:00 쪼꼬 재배정");
+  assert.deepStrictEqual(d.assign.rows[0], { who: "햄찌", no: "1220-116", repo: "CommandCenter", state: "착수 · 12-20 20:10", timeout: "—", note: "", at: "2026-12-20T11:10:00Z" });
+  assert.strictEqual(d.assign.rows[1].who, "여왕2");
+  assert.strictEqual(d.assign.rows[1].note, "호출 전용");
+  assert.strictEqual(d.assign.rows[1].no, "");
+  assert.strictEqual(d.assign.rows[1].repo, "");
+  assert.ok(!/010-1234/.test(d.assign.rows[1].state) && /\[가림\]/.test(d.assign.rows[1].state), "phone redacted");
+  assert.deepStrictEqual(d.assign.guard.map((g) => g.text), ["B등급 PR 대기 3개 이상이면 멈춤"]);
+  const none = await handle(req("GET", "/api/assign"), {});
+  assert.strictEqual(none.status, 503);
+  assert.strictEqual((await none.json()).assign.ok, false);
+  const bad = await handle(req("GET", "/api/assign"), { NOTION_TOKEN: "x".repeat(20), __fetch: async () => ({ ok: false, status: 404 }) });
+  assert.strictEqual(bad.status, 503);
+});
+
 if (failed) { console.log(`\n${failed} test(s) FAILED`); process.exit(1); }
 console.log("\nAll worker tests passed");

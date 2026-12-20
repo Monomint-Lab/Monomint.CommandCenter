@@ -2,6 +2,14 @@
 
 지휘본부(command center)는 2026-12-13 `Monomint-Lab/Monomint.Global`의 `command-center/` 폴더에서 이 전용 저장소로 옮겨 왔습니다. 3.5.0 이하 기록은 이관 전 그 저장소의 CHANGELOG에서 command-center 절만 그대로 가져왔습니다.
 
+## [command-center 4.10.1] - 2026-12-20
+햄찌 1220-116(꼬망 지시 12-20 20:00): 커맨드센터에 접속해도 배정상황판이 늦게 바뀌던 것 — board.json 은 Actions 빌드(수동 실행 30분 간격 · push)에서만 새로 만들어져 노션을 고쳐도 최대 30분 늦었다.
+### Added
+- `GET /api/assign`(`worker/src/assign.js` · `readAssign`): 요청 때 노션 「[풀 1] 배정상황판」을 바로 읽어 `{ ok, assign:{ ok, why, checked, rows, guard, read_at } }` 를 준다. 모양은 `scripts/build_board.py` 의 `read_assign_board` 와 같다(머리줄 앞글자 맞추기 · 괄호 `note` · `없음`/`—` 비우기 · 이메일·전화·토큰 가림). 읽기만 하고 노션에 쓰지 않는다. `NOTION_TOKEN` 이 없거나 못 읽으면 503 + 이유.
+- 화면: Cloudflare Pages 배포(`*.pages.dev`, Basic Auth 잠금 그대로)나 Worker 주소(`cc-api`)가 있을 때 판을 읽을 때마다(열 때 · 5분마다 · 새로고침 단추 · 탭으로 돌아올 때) `api/assign` 을 불러 `live.assign` 만 바꿔 끼운다. 실패하면 board.json 표를 그대로 둔다. GitHub Pages·로컬에서는 부르지 않는다(콘솔 404 없음).
+### Tests
+- `tests/worker.test.mjs`: 가짜 노션 응답으로 표 · 기준 줄 · 멈춤 장치 · 괄호 떼기 · 없음 비우기 · 전화 가림 · 토큰 없음/못 읽음 503.
+
 ## [command-center 4.10.0] - 2026-12-20
 대표님 지시(12-20, 1220-112): "노션 배정상황판과 커멘드센터 만든거 연동하는일임"
 ### Added

@@ -1071,7 +1071,7 @@
             <span id="infoSrc">source —</span>
             <span id="infoSync">마지막 확인 —</span>
             <span>읽기 전용</span>
-            <span id="ccVersion">v4.10.0</span>
+            <span id="ccVersion">v4.10.1</span>
           </div>
           <p class="note" id="infoNote"></p>
         </div>
@@ -4641,11 +4641,32 @@
       liveFailed = false;
       markSynced();
       renderAll();
+      fetchAssign();
     }).catch(function () {
       clearTimeout(guard);
       liveFailed = true;
       renderAll();
     }).then(function () { setBusy(false); });
+  }
+  // v4.10.1 접속 즉시 갱신(1220-116): board.json 은 빌드 간격(최대 30분)만큼 늦다 → Cloudflare 배포(·Worker 주소)에서는
+  // 노션 「[풀 1] 배정상황판」을 GET api/assign 으로 바로 읽어 live.assign 만 바꿔 끼운다. 실패하면 board.json 표를 그대로 둔다.
+  // GitHub Pages·로컬에는 api/assign 이 없어 부르지 않는다(콘솔 404 없음).
+  function assignUrl() {
+    if (API) return API + "api/assign";
+    return /(^|\.)pages\.dev$/i.test(String(location.hostname || "")) ? "api/assign" : "";
+  }
+  function fetchAssign() {
+    var u = assignUrl();
+    if (!u || !live) return;
+    fetch(u + "?t=" + Date.now(), { headers: { "Accept": "application/json" }, cache: "no-store", credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.ok || !d.assign || !d.assign.ok || !live) return;
+        live.assign = d.assign;
+        markSynced();
+        renderAll();
+      })
+      .catch(function () {});
   }
   var rb = $("#refreshBtn");
   if (rb) rb.addEventListener("click", function () { fetchLive(true); });
@@ -4677,6 +4698,7 @@
       STATIC = true;
       if (d.live && d.live.ok) { live = d.live; lastFetch = lastTry = Date.now(); liveFailed = false; markSynced(); }
       if (!bootWith(d.load)) { STATIC = false; live = was; return false; }
+      if (live !== was) fetchAssign();
       if (live === was) fetchLive(true);
       return true;
     };
