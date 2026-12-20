@@ -664,8 +664,8 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
       ['2. 해외 포털', '계획서 완료, 가입·제출 전', 'Poki 독점 후보, 시작 시점'],
       ['3. 홍보', '스레드 매일 1개 진행 중', '없음(위임 범위 안)'],
       ['4. 블로그·애드센스', '개발로그 60편 일정 진행 중', '없음'],
-      ['5. 서비스 개발·점검', '라이브 12종, 열린 PR 정리 중', '약관·법령 PR 머지'],
-      ['6. 커맨드센터·운영', '읽기 전용 현황판 v4.3.0', '운영 스위치 토큰'],
+      ['5. 서비스 개발·점검', '라이브 43종, 열린 PR 정리 중', '약관·법령 PR 머지'],
+      ['6. 커맨드센터·운영', '읽기 전용 현황판 v4.9.2', '운영 스위치 토큰'],
       ['7. 수익화 준비', '정산 계좌·PayPal 준비 중', '유료 팩 가격·주소']].map(([part, now, decide]) => ({ part, now, next: '다음 단계', owner: '쪼꼬', decide, at: NOW })),
       schedule: [{ text: day(1) + ': 스레드 3일째' }, { text: day(-1) + ': 지난 일' }, { text: day(2) + ': 인스타·페이스북 시작 판단' }, { text: '사업자등록 완료 시: 앱인토스 1호 출시' }],
       daily: [{ text: '매시 50분 배정' }, { text: '09:00 스레드 1개' }, { text: '일요일 20:00 주간 회고' }] },
@@ -681,6 +681,7 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
         gate: (document.querySelector('#cmdTiles [data-cmd="decide"] .cv') || {}).textContent,
         parts: document.querySelectorAll('#partList .part').length, needs: document.querySelectorAll('#partList .pd').length,
         stages: [...document.querySelectorAll('#partList .st')].map((s) => s.textContent).join(','),
+        partText: [...document.querySelectorAll('#partList .part')].map((e) => e.textContent).join('|'),
         sched: [...document.querySelectorAll('#schedList .sched-l li')].map((li) => li.textContent), daily: (document.querySelector('#schedList summary') || {}).textContent,
         small: [...document.querySelectorAll('#partList .part, #decideList .trow, #schedList summary')].filter((e) => e.getBoundingClientRect().height < 44).length,
         over: document.documentElement.scrollWidth - window.innerWidth, links: document.querySelectorAll('#screen-home a[href^="http"]:not(#svcList a)').length,
@@ -688,6 +689,7 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
     });
     check(`${width}: 결정할 일 = 일 현황표 3건 on the list, the KPI and the 관리 한눈에 tile`, Q.kpi === '3' && Q.label === '결정할 일' && Q.rows === 3 && /^현황표 3건/.test(Q.dc) && Q.gate === '3', JSON.stringify(Q));
     check(`${width}: 7 part cards, 대표 결정 on 5, stages read from the table`, Q.parts === 7 && Q.needs === 5 && Q.stages === '대기,준비,진행,진행,진행,단계 미정,준비', JSON.stringify(Q));
+    check(`${width}: part cards show the current service count and cc version (v4.9.2) from the data`, /라이브 43종/.test(Q.partText) && /v4\.9\.2/.test(Q.partText) && !/라이브 12종|v4\.3\.0/.test(Q.partText), Q.partText);
     check(`${width}: 향후 일정 hides past days, dated first, 매일 반복 folded`, Q.sched.length === 3 && !Q.sched.some((t) => /지난 일/.test(t)) && /사업자등록 완료 시/.test(Q.sched[2]) && /매일 반복 3개/.test(Q.daily), JSON.stringify(Q.sched));
     check(`${width}: no overflow, no outside links, tap targets ≥ 44px`, Q.over <= 0 && Q.links === 0 && Q.small === 0, JSON.stringify(Q));
     check(`${width}: 결정할 일 and parts sit above the KPI cards`, Q.decTop < Q.partsBottom && Q.partsBottom <= Q.kpisTop + 1, JSON.stringify(Q));
@@ -768,6 +770,8 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
         const r = (e) => e.getBoundingClientRect();
         const tiles = [...document.querySelectorAll('#cmdTiles .ctile')];
         return { state: document.querySelector('#cmdState').getAttribute('data-s'), text: document.querySelector('#cmdStateT').textContent,
+          kpiSvc: document.querySelector('#kpiSvcN').textContent, kpiSvcS: document.querySelector('#kpiSvcS').textContent,
+          kpiSvcBad: !document.querySelector('#kpiSvcBad').hidden,
           tiles: tiles.map((b) => b.getAttribute('data-cmd') + '=' + b.querySelector('.cv').textContent).join(' '),
           sigs: [...document.querySelectorAll('#sigList .sig')].map((b) => b.getAttribute('data-s') + ':' + b.querySelector('.sn').textContent.replace(/^\S+\s/, '')).join(','),
           stall: (document.querySelector('#sigList .sig .sw b') || {}).textContent || '',
@@ -781,6 +785,8 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
       check(`${width}: 전체 상태 mirrors 「오늘 한눈에」`, C.state === 'review' && /여왕2·올라마 착수 기록 없음/.test(C.text) && !/\d{4}-\d/.test(C.text), JSON.stringify(C));
       check(`${width}: 관리 숫자 8칸 come from the data (결정 3 · 막힘 1 · 멈춤·지연 3 · 마감 D-day)`,
         /^decide=3 blocked=1 stall=3 svc=\d+\/\d+ done=\d+ pr=\d+ token=(\d+|–) due=(오늘|D-\d+)$/.test(C.tiles), C.tiles);
+      check(`${width}: 하단 서비스 KPI 4칸 = 관리 숫자 서비스 칸 = 서비스 바로가기 수 (12/12 아닌 2/3)`,
+        C.kpiSvc === '2/3' && /svc=2\/3/.test(C.tiles) && C.kpiSvcBad && /접속이 안 되는 곳 1곳/.test(C.kpiSvcS), JSON.stringify({ kpiSvc: C.kpiSvc, kpiSvcS: C.kpiSvcS, kpiSvcBad: C.kpiSvcBad, tiles: C.tiles }));
       check(`${width}: 담당 신호등 red first, the longest stall first, stall time in bold`, /^bad:올라마,bad:여왕2,review:여왕1,/.test(C.sigs) && /wait:소피$/.test(C.sigs) && /^착수 없음 1\d시간$/.test(C.stall), C.sigs + ' / ' + C.stall);
       check(`${width}: 관리 한눈에 no overflow, tap targets ≥ 44px`, C.over <= 0 && C.small === 0, JSON.stringify(C));
       check(`${width}: 관리 한눈에 sits above the three panes`, C.cmdTop < C.agTop && C.cmdTop < C.kpiTop, JSON.stringify(C));

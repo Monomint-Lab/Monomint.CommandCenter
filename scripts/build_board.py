@@ -991,9 +991,14 @@ def _acts_by_agent(notion, names, now):
 
 
 def _github_activity(repos, repos_meta, now):
-    """GitHub 최신 커밋·머지 시각 → 담당별 { at, stamp, text }. 담당은 프로젝트 카드의 owner."""
+    """GitHub 최신 커밋·머지·PR·리뷰 시각 → 담당별 { at, stamp, text }. 담당은 프로젝트 카드의 owner.
+    v4.9.2: 커밋·머지에 더해 PR(연 시각 created_at · 고친 시각 updated_at)과 리뷰(reviewed_at)도 본다."""
     meta = {k: v for k, v in ((r.get("key"), r) for r in (repos_meta or []) if isinstance(r, dict)) if k}
     out = {}
+    def take(owner, label, when, word):
+        dt = _iso_dt(when)
+        if dt and dt <= now and (owner not in out or dt > out[owner]["at"]):
+            out[owner] = {"at": dt, "stamp": _mmdd(dt), "text": word + label}
     for r in repos or []:
         if not isinstance(r, dict):
             continue
@@ -1002,10 +1007,93 @@ def _github_activity(repos, repos_meta, now):
         if not owner:
             continue
         label = str(m.get("short") or m.get("abbr") or r.get("name") or r.get("key") or "")
-        for field, word in (("last_merged_at", "GitHub 머지 · "), ("committed_at", "GitHub 커밋 · ")):
-            dt = _iso_dt(r.get(field))
-            if dt and dt <= now and (owner not in out or dt > out[owner]["at"]):
-                out[owner] = {"at": dt, "stamp": _mmdd(dt), "text": word + label}
+        take(owner, label, r.get("last_merged_at"), "GitHub 머지 · ")
+        take(owner, label, r.get("committed_at"), "GitHub 커밋 · ")
+        take(owner, label, r.get("reviewed_at"), "GitHub 리뷰 · ")
+        for p in r.get("prs") or []:
+            if not isinstance(p, dict):
+                continue
+            take(owner, label, p.get("created_at"), "GitHub PR · ")
+            take(owner, label, p.get("updated_at"), "GitHub PR 활동 · ")
+    return out
+
+
+# v4.9.2 담당별 GitHub 보조 소스: 프로젝트 목록(github.repos)에는 없지만 담당이 맡은 저장소(예: 여왕2의 Monomint.CommandCenter)의
+# 최신 커밋·PR·리뷰 시각. 프로필 github.activityRepos([{name, owner, short}]) → gh GraphQL 한 번으로 받는다. 실패하면 빈 목록(지어내지 않음).
+_SAFE_REPO = re.compile(r"^[A-Za-z0-9._-]{1,100}$")
+ACTIVITY_TIMEOUT = 6
+
+
+def activity_repo_meta(profile) -> list:
+    """profile.github.activityRepos → _github_activity 용 메타 [{key, name, short, owner}]."""
+    out = []
+    for m in ((profile or {}).get("github") or {}).get("activityRepos") or []:
+        if not isinstance(m, dict):
+            continue
+        name, owner = str(m.get("name") or "").strip(), str(m.get("owner") or "").strip()
+        if name and owner and _SAFE_REPO.match(name):
+            out.append({"key": name, "name": name, "short": str(m.get("short") or name), "owner": owner})
+    return out
+
+
+def _activity_query(metas, org: str) -> str:
+    parts = []
+    for i, m in enumerate(metas):
+        parts.append(
+            'r%d: repository(owner:"%s", name:"%s"){' % (i, org, m["name"]) +
+            "defaultBranchRef{target{... on Commit{committedDate}}} "
+            "open: pullRequests(states:OPEN, first:20){nodes{number createdAt updatedAt}} "
+            "merged: pullRequests(states:MERGED, first:5, orderBy:{field:UPDATED_AT, direction:DESC}){nodes{number mergedAt updatedAt}} "
+            "recent: pullRequests(states:[OPEN, CLOSED, MERGED], first:5, orderBy:{field:UPDATED_AT, direction:DESC})"
+            "{nodes{number updatedAt mergedAt reviews(last:1){nodes{submittedAt}}}}}")
+    return "query{" + " ".join(parts) + "}"
+
+
+def parse_activity_repo(meta: dict, node) -> dict:
+    """GraphQL repository node → GitHub 활동 시각용 저장소 기록(_github_activity 가 읽는 모양)."""
+    node = node if isinstance(node, dict) else {}
+    target = ((node.get("defaultBranchRef") or {}).get("target") or {})
+    prs, reviewed = {}, ""
+    for group in ("open", "merged", "recent"):
+        for p in ((node.get(group) or {}).get("nodes") or []):
+            if not isinstance(p, dict):
+                continue
+            no = p.get("number")
+            cur = prs.setdefault(no, {"number": no, "created_at": "", "updated_at": ""})
+            for src, dst in (("createdAt", "created_at"), ("updatedAt", "updated_at")):
+                v = str(p.get(src) or "")
+                if v and v > cur[dst]:
+                    cur[dst] = v
+            for rv in ((p.get("reviews") or {}).get("nodes") or []):
+                if isinstance(rv, dict) and rv.get("submittedAt") and str(rv["submittedAt"]) > reviewed:
+                    reviewed = str(rv["submittedAt"])
+    merged = [str(x.get("mergedAt") or "") for x in ((node.get("merged") or {}).get("nodes") or []) if isinstance(x, dict)]
+    name = str(meta.get("name") or meta.get("key") or "")
+    return {"key": name, "name": name, "short": str(meta.get("short") or name),
+            "committed_at": str(target.get("committedDate") or ""),
+            "last_merged_at": max([x for x in merged if x] or [""]),
+            "prs": sorted(prs.values(), key=lambda p: p.get("number") or 0, reverse=True),
+            "reviewed_at": reviewed, "source": "gh", "stale": False}
+
+
+def fetch_activity_repos(profile, runner) -> list:
+    """profile.github.activityRepos 저장소의 GitHub 최신 커밋·PR·리뷰 시각을 gh GraphQL 한 번으로 받아 온다. 실패하면 []"""
+    metas = activity_repo_meta(profile)
+    org = str(((profile or {}).get("github") or {}).get("owner") or "")
+    if not metas or not org or not _SAFE_REPO.match(org) or runner is None:
+        return []
+    proc = runner(["gh", "api", "graphql", "-f", "query=" + _activity_query(metas, org)], ACTIVITY_TIMEOUT)
+    if proc is None or getattr(proc, "returncode", 1) != 0 or not str(getattr(proc, "stdout", "") or "").strip():
+        return []
+    try:
+        data = (json.loads(proc.stdout) or {}).get("data") or {}
+    except (ValueError, TypeError, AttributeError):
+        return []
+    out = []
+    for i, m in enumerate(metas):
+        node = data.get("r%d" % i)
+        if isinstance(node, dict):
+            out.append(parse_activity_repo(m, node))
     return out
 
 
@@ -1033,21 +1121,29 @@ def _subak_activity(subak, names, now):
     return out
 
 
-def read_archive(page_id: str, token: str, opener=None) -> dict:
-    """「보관함 (지난 기록)」 맨 위 → { ok, why, closed:[번호], pending:[{no, raw}] }.
-    「취소/정리」 줄에서 끝난 번호, 「완료」 줄의 「…대표님 결정 필요」에서 아직 대표님이 정할 일을 줍는다."""
-    empty = {"closed": [], "pending": []}
+def read_archive(page_id: str, token: str, opener=None, names=None) -> dict:
+    """「보관함 (지난 기록)」 맨 위 → { ok, why, closed:[번호], pending:[{no, raw}], owners:{담당: ISO시각} }.
+    「취소/정리」 줄에서 끝난 번호, 「완료」 줄의 「…대표님 결정 필요」에서 아직 대표님이 정할 일을 줍는다.
+    owners = 보관함 줄 글에 이름이 나온 담당별 가장 늦은 줄 고친 시각 — 작업 기록 상단 200줄에 기록이 없을 때 최신 기록 시각 보조 소스."""
+    empty = {"closed": [], "pending": [], "owners": {}}
     why = _page_check(page_id, token)
     if why:
         return dict(_unseen(why), **empty)
     blocks = notion_blocks(page_id, token, ARCHIVE_BLOCKS, opener)
     if blocks is None:
         return dict(_unseen("보관함을 못 읽음(통합 연결 확인 필요)"), **empty)
-    closed, pending = [], []
+    closed, pending, owners = [], [], {}
+    who_list = [str(n).strip() for n in (names or []) if str(n or "").strip()]
     for b in blocks or []:
         text = redact(block_text(b)).strip()
         if not text:
             continue
+        edited = str((b or {}).get("last_edited_time") or "")
+        edt = _iso_dt(edited)
+        if who_list and edt:
+            for n in who_list:
+                if n in text and (n not in owners or edt > _iso_dt(owners[n])):
+                    owners[n] = edited
         if text.startswith("[취소"):
             body = re.sub(r"^\[[^\]]*\]\s*", "", text)
             for seg in body.split(" · "):
@@ -1061,13 +1157,16 @@ def read_archive(page_id: str, token: str, opener=None) -> dict:
             no = m.group(1)
             if _WORK_NO_CELL.match(no) and all(x["no"] != no for x in pending):
                 pending.append({"no": no, "raw": _log_clean(m.group(2))[:80]})
-    return {"ok": True, "why": "", "closed": closed, "pending": pending}
+    return {"ok": True, "why": "", "closed": closed, "pending": pending, "owners": owners}
 
 
-def refresh_stale_live(live: dict, profile: dict, repos_meta=None, archive=None, now=None, deep=None) -> dict:
+def refresh_stale_live(live: dict, profile: dict, repos_meta=None, archive=None, now=None, deep=None, recent=None, activity_repos=None) -> dict:
     """일 현황표 확인 시각이 80분 넘게 그대로면 최신 소스로 status(담당·지금 하는 일·오늘 한눈에)와 decisions 를 다시 채운다.
     표가 싱싱하면(80분 이내) 아무것도 바꾸지 않는다(화면은 현황표의 거울).
-    deep 으로 작업 기록 깊은 줄(상단 100줄 + 그 밖으로 밀려난 [막힘] 줄)을 넘기면 그걸로 장부를 만든다."""
+    deep 으로 작업 기록 깊은 줄(상단 100줄 + 그 밖으로 밀려난 [막힘] 줄)을 넘기면 그걸로 장부를 만든다.
+    recent = 담당별 최신 기록 시각(_acts_by_agent)을 찾을 상단 200줄 전체. activity_repos = 담당이 맡은 저장소(프로젝트 목록 밖)의 GitHub 활동.
+    상단 200줄에 그 담당 기록이 없으면 「보관함 (지난 기록)」의 담당 최신 시각(archive.owners)을 보조 소스로 더한다."""
+
     now = now or datetime.now(KST)
     st = live.get("status") or {}
     dec = live.get("decisions") or {}
@@ -1082,13 +1181,16 @@ def refresh_stale_live(live: dict, profile: dict, repos_meta=None, archive=None,
     agents_p = [a for a in (profile.get("agents") or []) if isinstance(a, dict) and a.get("name")]
     names = [a["name"] for a in agents_p]
     notion = deep if deep else (live.get("notion") or [])
+    recent_lines = recent if recent is not None else notion
     arc = archive if isinstance(archive, dict) and archive.get("ok") else {}
     jobs = log_jobs(notion, names, now, arc.get("closed") or ())
     jobs_by_no = {j["no"]: j for j in jobs}
     opened = log_open(jobs)
-    acts = _acts_by_agent(notion, names, now)
-    gh = _github_activity(live.get("repos") or [], repos_meta or [], now)
+    acts = _acts_by_agent(recent_lines, names, now)
+    gh = _github_activity((live.get("repos") or []) + (activity_repos or []), repos_meta or [], now)
     sub = _subak_activity(live.get("subak") or {}, names, now)
+    arc_owners = arc.get("owners") if isinstance(arc.get("owners"), dict) else {}
+    closed_set = {str(x) for x in (arc.get("closed") or ())}
     stalls = {}
     for j in opened:
         if j["stage"] not in ("assigned", "started") or j["to"] not in names:
@@ -1111,6 +1213,11 @@ def refresh_stale_live(live: dict, profile: dict, repos_meta=None, archive=None,
             cands.append((acts[name]["at"], "작업 기록", acts[name]))
         if name in gh:
             cands.append((gh[name]["at"], "GitHub", gh[name]))
+        if name not in acts and name in arc_owners:
+            # 상단 200줄에 이 담당 기록이 없을 때만: 「보관함 (지난 기록)」에서 이 이름이 나온 가장 늦은 줄의 시각
+            adt = _iso_dt(arc_owners.get(name))
+            if adt and adt <= now:
+                cands.append((adt, "보관함 (지난 기록)", {"at": adt, "stamp": _mmdd(adt), "text": "보관함 (지난 기록)"}))
         if name in sub and sub[name].get("at"):
             cands.append((sub[name]["at"], "수박이·올라마 상황 (자동)", sub[name]))
         cands.sort(key=lambda x: x[0])
@@ -1140,9 +1247,8 @@ def refresh_stale_live(live: dict, profile: dict, repos_meta=None, archive=None,
             jw = jobs_by_no.get(own["no"]) if own.get("no") else None
             what = _head_part(jw["what"]) if jw and jw["stage"] not in ("cancel",) else ""
             pre = {"완료": "최근 완료 · ", "머지": "최근 머지 · ", "검토": "최근 검토 · "}.get(own["label"], own["label"] + " · ")
-            now_text = pre + (what or own["stamp"])
-            if not what and jw and jw["stage"] == "cancel":
-                now_text = "지금 맡은 일 없음"
+            gone = bool(own.get("no") and (own["no"] in closed_set or (jw and jw["stage"] in ("cancel", "merged"))))
+            now_text = "지금 맡은 일 없음" if (not what and gone) else pre + (what or own["stamp"])
         elif name in sub:
             now_text = sub[name]["desc"] or ""
         rows.append({"who": name, "state": emoji, "now": _short(now_text, CELL_LIMIT), "last": last_stamp})
@@ -1209,9 +1315,65 @@ def refresh_stale_live(live: dict, profile: dict, repos_meta=None, archive=None,
                                 "blocked": _short(" · ".join(x for x in (bl, broken) if x), CELL_MAX * 2)},
                      "agents": rows, "work": work,
                      "refreshed": {"at": _mmdd(now), "table_checked": st.get("checked") or "",
-                                   "table_age_min": int(age_min), "sources": ["뮤즈 작업 기록", "수박이·올라마 상황 (자동)", "GitHub 최신 커밋·머지 시각"]}}
+                                   "table_age_min": int(age_min), "sources": ["뮤즈 작업 기록", "보관함 (지난 기록)", "수박이·올라마 상황 (자동)", "GitHub 최신 커밋·PR·리뷰 시각"]}}
     live["decisions"] = {"ok": True, "rows": rows_dec, "why": "", "checked": dec.get("checked") or st.get("checked") or "",
                         "refreshed": True}
+    return live
+
+
+# ── v4.9.2 파트별 진행표(live.plan.parts) 옛 정적 숫자 실시간 치환 ──────────────────────────────────
+# 노션 「파트별 현황·계획」 표에는 「라이브 12종」·「읽기 전용 현황판 v4.3.0」처럼 적은 시점의 숫자가 박혀 있다.
+# 판을 만들 때마다 실제 값 — 서비스 바로가기(live.directory)의 주소 있는 서비스 수 · command-center/index.html 의 ccVersion — 으로 바꾼다.
+_CC_VERSION = re.compile(r'<span id="ccVersion">\s*(v\d+(?:\.\d+){1,2})\s*</span>')
+_PLAN_LIVE_CNT = re.compile(r"라이브\s*\d+\s*종")
+_PLAN_VERSION = re.compile(r"(?<![0-9A-Za-z])v\d+\.\d+(?:\.\d+)?(?![0-9])")
+
+
+def read_cc_version(path: str = None) -> str:
+    """command-center/index.html 의 ccVersion(v4.9.2 등). 파일을 못 읽거나 없으면 ''."""
+    try:
+        with open(path or os.path.join(CC_DIR, "index.html"), encoding="utf-8") as fh:
+            html = fh.read()
+    except OSError:
+        return ""
+    m = _CC_VERSION.search(html)
+    return m.group(1) if m else ""
+
+
+def live_service_count(live: dict) -> int:
+    """서비스 바로가기(live.directory)에서 주소가 있는 서비스 수 — 화면 서비스 칸의 분모(예: 43/43)와 같은 수."""
+    d = (live or {}).get("directory") or {}
+    if not d.get("ok") or not isinstance(d.get("rows"), list):
+        return 0
+    n = 0
+    for r in d["rows"]:
+        if isinstance(r, dict) and r.get("name") and _HTTPS.match(str(r.get("url") or "").strip()):
+            n += 1
+    return n
+
+
+def refresh_plan_live(live: dict, cc_version: str = None, count: int = None) -> dict:
+    """live.plan.parts 의 옛 정적 숫자를 지금 값으로 바꾼다.
+    「라이브 12종」 → 「라이브 43종」(live.directory 주소 있는 서비스 수) · 「v4.3.0」 → index.html ccVersion(v4.9.2).
+    바꾼 칸의 원문은 p['raw'][칸] 에 둔다. 값(버전·개수)을 모르면 그대로 둔다(지어내지 않음)."""
+    plan = (live or {}).get("plan")
+    if not isinstance(plan, dict) or not plan.get("ok"):
+        return live
+    ver = read_cc_version() if cc_version is None else str(cc_version or "")
+    n = live_service_count(live) if count is None else int(count or 0)
+    for p in plan.get("parts") or []:
+        if not isinstance(p, dict):
+            continue
+        for k in ("now", "next", "decide", "stage"):
+            old = str(p.get(k) or "")
+            if not old:
+                continue
+            new = _PLAN_LIVE_CNT.sub("라이브 %d종" % n, old) if n > 0 else old
+            if ver:
+                new = _PLAN_VERSION.sub(lambda _m: ver, new)
+            if new != old:
+                p.setdefault("raw", {})[k] = old
+                p[k] = new
     return live
 
 
@@ -1462,18 +1624,29 @@ def build(token: str = "", opener=None, app_mod=None, svc_opener=None) -> dict:
         directory = build_directory(catalog, svc_db, load.get("live_apps") or [], checks)
         directory["checked_at"] = live.get("services_checked_at") or ""
     live["directory"] = directory
-    live["archive"] = read_archive(str(notion.get("archivePageId") or ""), token, opener)
+    prof = app_mod._p()
+    names = [a.get("name") for a in prof.get("agents") or [] if isinstance(a, dict) and a.get("name")]
+    live["archive"] = read_archive(str(notion.get("archivePageId") or ""), token, opener, names)
     # 실시간 관리: 작업 기록 상단 100줄 밖으로 밀려난 [막힘] 줄까지 본다(예: 1220-4 — 새 줄 10개만 생겨도 100줄 밖으로 나감).
-    deep = list(live.get("notion") or [])
+    # v4.9.2: 200줄(LOG_DEEP)까지는 담당별 최신 기록 시각(_acts_by_agent)에도 넘긴다 — 상단 100줄 밖 줄(배정→여왕2 1219-32 등)이
+    #         '기록 시각 없음'으로 남지 않게. 번호 장부(deep)는 전처럼 상단 100줄 + [막힘] 줄만.
+    deep, recent = list(live.get("notion") or []), list(live.get("notion") or [])
     if token and notion.get("logPageId"):
         blocks = notion_blocks(str(notion["logPageId"]), token, LOG_DEEP, opener)
         if blocks and len(blocks) > len(deep):
             for b in blocks[len(deep):]:
                 text = redact(block_text(b)).strip()
+                if not text or len(text) < 4:
+                    continue
+                item = {"text": text, "edited_at": str(b.get("last_edited_time") or "")}
+                recent.append(item)
                 if text.startswith("[막힘"):
-                    deep.append({"text": text, "edited_at": str(b.get("last_edited_time") or "")})
-    refresh_stale_live(live, app_mod._p(), load.get("repos") or [], live["archive"], deep=deep)
-    merge_token_log(live, [a.get("name") for a in app_mod._p().get("agents") or []])
+                    deep.append(item)
+    act_repos = fetch_activity_repos(prof, getattr(app_mod, "_run", None))
+    refresh_stale_live(live, prof, (load.get("repos") or []) + activity_repo_meta(prof), live["archive"],
+                       deep=deep, recent=recent, activity_repos=act_repos)
+    refresh_plan_live(live)  # 파트별 진행표의 옛 정적 숫자(라이브 12종 · v4.3.0) → 실제 서비스 수 · ccVersion
+    merge_token_log(live, names)
     global FORMAT_RULES_PAGE
     FORMAT_RULES_PAGE = str(notion.get("formatRulesPageId") or FORMAT_RULES_PAGE)
     tidy_live(live)

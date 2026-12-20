@@ -2,6 +2,20 @@
 
 지휘본부(command center)는 2026-12-13 `Monomint-Lab/Monomint.Global`의 `command-center/` 폴더에서 이 전용 저장소로 옮겨 왔습니다. 3.5.0 이하 기록은 이관 전 그 저장소의 CHANGELOG에서 command-center 절만 그대로 가져왔습니다.
 
+## [command-center 4.9.2] - 2026-12-20
+v4.9.1 화면·데이터 점검에서 남은 후속 3가지(대표님 보고 뒤 머지).
+### Fixed
+- 여왕2 「기록 시각 없음」 해소(`scripts/build_board.py` · `refresh_stale_live` · `_acts_by_agent` · `read_archive`): 담당별 최신 기록 시각을 찾을 때 「뮤즈 작업 기록」 상단 200줄(`LOG_DEEP`, 페이지 넘김) 전체를 본다(전에는 상단 100줄 + 밀려난 `[막힘]` 줄만 봐서 101~200줄의 `[배정→여왕2] 1219-32` 줄을 놓쳤다). 상단 200줄에 그 담당 기록이 없으면 ① 「보관함 (지난 기록)」에서 그 이름이 나온 가장 늦은 줄의 고친 시각(`live.archive.owners`) ② 담당이 맡은 저장소(프로필 `github.activityRepos`, 여왕2의 `Monomint.CommandCenter` 포함)의 GitHub 최신 커밋·PR(연 시각·고친 시각)·리뷰 시각(`fetch_activity_repos` · `parse_activity_repo`, gh GraphQL 1번)을 보조 소스로 반영한다. `_github_activity` 는 커밋·머지에 더해 PR·리뷰 시각도 본다. 보관함에서 닫힌 번호(1219-32)의 마지막 줄은 「지금 맡은 일 없음」으로 적는다. 실제 판에서 여왕2: `기록 시각 없음` → `마지막 기록 12-20 14:41`(CommandCenter PR #21 머지 시각).
+- 파트별 진행표(`live.plan.parts`, `partList`) 옛 정적 문구 실시간 치환(`refresh_plan_live`): 판을 만들 때마다 「라이브 12종」 같은 옛 숫자를 서비스 바로가기(`live.directory`)의 주소 있는 서비스 수(43)로, 「읽기 전용 현황판 v4.3.0」 같은 버전을 `command-center/index.html` 의 `ccVersion`(v4.9.2)으로 바꾼다(원문은 `p.raw`). 값(개수·버전)을 모르면 그대로 둔다.
+- 하단/상단 서비스 KPI 숫자 불일치(`12/12` vs `43/43`): 하단 「라이브 서비스」 KPI 4칸은 프로필 `liveApps` 12종 기준(`svcSummary`)이었고, 맨 위 「관리 한눈에」 서비스 칸과 서랍은 서비스 바로가기(`live.directory`) 기준(43/43)이라 달랐다. `svcDirSummary` 를 새로 두고 `renderHome`(KPI 4칸) · `renderCmd`(관리 숫자)가 같은 요약을 쓴다 — 서비스 바로가기를 읽었으면 KPI 도 `43/43` · 「모두 정상 · 준비 중 1」, 못 읽었을 때만 예전 `liveApps` 요약으로 돌아간다.
+### Changed
+- `live.status.refreshed.sources` · 전체 상태 서랍 문구: `보관함 (지난 기록)` · `GitHub 최신 커밋·PR·리뷰 시각`.
+- 프로필 `github.activityRepos`: `[{ name: "Monomint.CommandCenter", owner: "여왕2", short: "지휘본부" }]` — 프로젝트 목록(`github.repos`)에는 넣지 않고 담당별 활동 시각 보조 소스로만 쓴다.
+### Tests
+- `tests/build_board.py`: 상단 200줄 활동 · 보관함 owners 보조 시각 · GitHub 활동 저장소(커밋·PR·리뷰) · `parse_activity_repo`/`fetch_activity_repos` · `refresh_plan_live` · `read_cc_version` · `live_service_count`.
+- `tests/command-center.test.js`: `svcDirSummary`(분모·준비 중·null) · KPI 4칸이 서비스 바로가기 요약을 쓰는지 · VERSION v4.9.2.
+- `tests/command-center.browser.js`: KPI 4칸 서비스 수 = 관리 숫자 서비스 칸 = 서비스 바로가기 수, 파트 카드 문구.
+
 ## [command-center 4.9.1] - 2026-12-20
 대표님 지시(12-20): "넌 커멘드 센터 화면체크해서 제대로 반영안되는 부분 잡아내고 수정토록해라" · "실시간관리방안 짜서 실행시켜"
 ### Changed

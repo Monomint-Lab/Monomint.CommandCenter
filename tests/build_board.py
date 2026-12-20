@@ -630,7 +630,19 @@ class LiveRefresh(unittest.TestCase):
         self.assertNotIn("1220-4", out["closed"], "a follow-up mention is not a closed number")
         self.assertEqual(out["pending"][0]["no"], "1220-44")
         self.assertIn("비과세", out["pending"][0]["raw"])
+        self.assertEqual(out["owners"], {}, "no names → no owner times")
         self.assertFalse(bb.read_archive("", TOKEN, opener_for(blocks))["ok"])
+
+    def test_archive_owners_keep_the_newest_block_per_name(self):
+        blocks = [block("bulleted_list_item", "[취소/정리] 1219-32 여왕2 끝남", edited="2026-12-20T03:46:00.000Z"),
+                  block("bulleted_list_item", "[완료] 여왕1 1220-45 · 여왕2 1219-19", edited="2026-12-19T11:44:00.000Z"),
+                  block("bulleted_list_item", "[완료] 꼬망 1220-1 · 여왕2 1219-10 언급", edited="2026-12-20T05:00:00.000Z"),
+                  block("heading_3", "12-20 오전", edited="2026-12-20T06:00:00.000Z")]
+        out = bb.read_archive("437e8ab3-314b-81fb-9712-f5329634fc01", TOKEN, opener_for(blocks), names=["꼬망", "여왕1", "여왕2", "쪼꼬"])
+        self.assertEqual(out["owners"]["여왕2"], "2026-12-20T05:00:00.000Z", "newest block that names her")
+        self.assertEqual(out["owners"]["여왕1"], "2026-12-19T11:44:00.000Z")
+        self.assertEqual(out["owners"]["꼬망"], "2026-12-20T05:00:00.000Z")
+        self.assertNotIn("쪼꼬", out["owners"], "a heading without the name is not a record")
 
     def test_token_tail_only_on_done_lines(self):
         self.assertIsNone(bb.token_from_line("[배정→소피] 쪼꼬 · 12-20 14:00 · 1220-93 · 완료 줄에 토큰 사용량(확인 숫자 또는 못 봄) 표기 · 토큰 절감 3원칙"))
@@ -641,6 +653,122 @@ class LiveRefresh(unittest.TestCase):
         self.assertEqual((b["seen"], b["size"]), (False, "보통"))
         c = bb.token_from_line("[완료] 여왕1 · 1220-46 · 12-20 14:20 · 점검 끝 · 토큰 확인 45%")
         self.assertEqual((c["seen"], c["pct"]), (True, 45.0))
+
+    def test_top200_lines_give_the_missing_owner_a_time(self):
+        """v4.9.2: 상단 100줄(live.notion)에는 없는 담당도 상단 200줄(recent)에 있으면 그 시각을 쓴다 — 여왕2 '기록 시각 없음' 해소."""
+        self.live["repos"] = []
+        self.live["notion"] = [x for x in self.live["notion"] if "여왕2" not in x["text"]]
+        self.archive = {"ok": True, "closed": ["1219-32"], "pending": []}
+        before = json.loads(json.dumps(self.live, ensure_ascii=False))
+        bb.refresh_stale_live(before, self.profile, self.meta, self.archive, self.now)
+        self.assertEqual({r["who"]: r for r in before["status"]["agents"]}["여왕2"]["last"], "", "top 100 only → no time")
+        recent = list(self.live["notion"]) + [{"text": "[배정→여왕2] 쪼꼬 · 12-19 23:53 · 1219-32 · CommandCenter 첫 화면 숫자 대조",
+                                                 "edited_at": "2026-12-19T14:54:00Z"}]
+        bb.refresh_stale_live(self.live, self.profile, self.meta, self.archive, self.now, recent=recent)
+        by = {r["who"]: r for r in self.live["status"]["agents"]}
+        self.assertEqual(by["여왕2"]["last"], "12-19 23:53")
+        self.assertEqual(by["여왕2"]["now"], "지금 맡은 일 없음", "the archive closed 1219-32, so it is not her current job")
+        self.assertEqual(len(self.live["status"]["work"]), len(before["status"]["work"]), "the ledger still uses top 100 + [막힘] lines")
+
+    def test_archive_owner_time_when_no_record_in_the_top_200(self):
+        self.live["repos"] = []
+        self.live["notion"] = [x for x in self.live["notion"] if "여왕2" not in x["text"]]
+        self.archive = {"ok": True, "closed": [], "pending": [], "owners": {"여왕2": "2026-12-20T03:46:00.000Z"}}
+        bb.refresh_stale_live(self.live, self.profile, self.meta, self.archive, self.now)
+        by = {r["who"]: r for r in self.live["status"]["agents"]}
+        self.assertEqual(by["여왕2"]["last"], "12-20 12:46", "보관함 (지난 기록)에서 이 이름이 나온 가장 늦은 줄")
+        self.assertIn("보관함 (지난 기록)", self.live["status"]["refreshed"]["sources"])
+        # 상단 200줄에 기록이 있으면(햄찌 13:37) 보관함 줄 시각으로 덮지 않는다
+        self.archive["owners"]["햄찌"] = "2026-12-20T05:00:00.000Z"
+        live2 = json.loads(json.dumps(self.live, ensure_ascii=False))
+        live2["status"]["agents"] = []
+        bb.refresh_stale_live(live2, self.profile, self.meta, self.archive, self.now)
+        self.assertEqual({r["who"]: r for r in live2["status"]["agents"]}["햄찌"]["last"], "12-20 13:37")
+
+    def test_github_activity_reads_commit_pr_and_review_times(self):
+        meta = [{"key": "Monomint.CommandCenter", "name": "Monomint.CommandCenter", "short": "지휘본부", "owner": "여왕2"}]
+        repo = {"key": "Monomint.CommandCenter", "committed_at": "2026-12-20T04:41:14Z", "last_merged_at": "2026-12-20T04:41:15Z",
+                "prs": [{"number": 21, "created_at": "2026-12-20T04:00:00Z", "updated_at": "2026-12-20T04:41:17Z"}],
+                "reviewed_at": "2026-12-20T04:30:00Z"}
+        gh = bb._github_activity([repo], meta, self.now)
+        self.assertEqual(gh["여왕2"]["stamp"], "12-20 13:41")
+        self.assertIn("PR 활동", gh["여왕2"]["text"])
+        review = dict(repo, committed_at="", last_merged_at="", prs=[], reviewed_at="2026-12-20T04:50:00Z")
+        got = bb._github_activity([review], meta, self.now)["여왕2"]
+        self.assertEqual((got["stamp"], "리뷰" in got["text"]), ("12-20 13:50", True))
+        pr_only = dict(repo, committed_at="", last_merged_at="", reviewed_at="",
+                       prs=[{"number": 22, "created_at": "2026-12-20T04:10:00Z"}])
+        self.assertEqual(bb._github_activity([pr_only], meta, self.now)["여왕2"]["stamp"], "12-20 13:10")
+        self.assertEqual(bb._github_activity([dict(repo, committed_at="2026-12-20T06:00:00Z")], meta, self.now)["여왕2"]["stamp"], "12-20 13:41",
+                         "a future time is ignored")
+
+    def test_github_activity_repo_refills_owner_and_parses_graphql(self):
+        self.live["repos"] = []
+        self.live["notion"] = [x for x in self.live["notion"] if "여왕2" not in x["text"]]
+        meta = list(self.meta) + [{"key": "Monomint.CommandCenter", "short": "지휘본부", "owner": "여왕2"}]
+        acts = [{"key": "Monomint.CommandCenter", "committed_at": "2026-12-20T04:41:14Z", "last_merged_at": "2026-12-20T04:41:15Z", "prs": []}]
+        bb.refresh_stale_live(self.live, self.profile, meta, {"ok": True, "closed": [], "pending": []}, self.now, activity_repos=acts)
+        self.assertEqual({r["who"]: r for r in self.live["status"]["agents"]}["여왕2"]["last"], "12-20 13:41")
+        m = {"name": "Monomint.CommandCenter", "owner": "여왕2", "short": "지휘본부"}
+        node = {"defaultBranchRef": {"target": {"committedDate": "2026-12-20T04:41:14Z"}},
+                "open": {"nodes": [{"number": 22, "createdAt": "2026-12-20T04:30:00Z", "updatedAt": "2026-12-20T04:31:00Z"}]},
+                "merged": {"nodes": [{"number": 21, "mergedAt": "2026-12-20T04:41:15Z", "updatedAt": "2026-12-20T04:41:17Z"}]},
+                "recent": {"nodes": [{"number": 21, "updatedAt": "2026-12-20T04:41:17Z", "mergedAt": "2026-12-20T04:41:15Z",
+                                        "reviews": {"nodes": [{"submittedAt": "2026-12-20T04:40:00Z"}]}}]}}
+        out = bb.parse_activity_repo(m, node)
+        self.assertEqual((out["key"], out["committed_at"], out["last_merged_at"], out["reviewed_at"]),
+                         ("Monomint.CommandCenter", "2026-12-20T04:41:14Z", "2026-12-20T04:41:15Z", "2026-12-20T04:40:00Z"))
+        self.assertEqual([(p["number"], p["created_at"], p["updated_at"]) for p in out["prs"]],
+                         [(22, "2026-12-20T04:30:00Z", "2026-12-20T04:31:00Z"), (21, "", "2026-12-20T04:41:17Z")])
+        class P:
+            returncode, stdout, stderr = 0, json.dumps({"data": {"r0": node}}), ""
+        seen = []
+        prof = {"github": {"owner": "Monomint-Lab", "repos": [], "activityRepos": [m]}}
+        got = bb.fetch_activity_repos(prof, lambda cmd, timeout: (seen.append(cmd), P())[1])
+        self.assertEqual(got[0]["key"], "Monomint.CommandCenter")
+        self.assertIn('repository(owner:"Monomint-Lab", name:"Monomint.CommandCenter")', seen[0][-1])
+        self.assertIn("reviews(last:1)", seen[0][-1])
+        self.assertEqual(bb.fetch_activity_repos(prof, lambda c, t: None), [])
+        self.assertEqual(bb.fetch_activity_repos(prof, lambda c, t: type("F", (), {"returncode": 1, "stdout": "", "stderr": ""})()), [])
+        self.assertEqual(bb.activity_repo_meta(prof)[0]["owner"], "여왕2")
+        self.assertEqual(bb.activity_repo_meta({"github": {"activityRepos": [{"name": "bad name", "owner": "x"}, {"name": "ok", "owner": ""}]}}), [])
+        with open(os.path.join(HERE, "..", "command-center", "profile.json"), encoding="utf-8") as fh:
+            real = json.load(fh)["profile"]
+        self.assertIn({"name": "Monomint.CommandCenter", "owner": "여왕2"},
+                      [{k: mm.get(k) for k in ("name", "owner")} for mm in bb.activity_repo_meta(real)], "profile names 여왕2's extra repo")
+
+
+class PlanRefresh(unittest.TestCase):
+    """v4.9.2 파트별 진행표의 옛 정적 숫자(라이브 12종 · v4.3.0)를 실제 서비스 수 · index.html ccVersion 으로 바꾼다."""
+
+    def test_read_cc_version_from_index_html(self):
+        self.assertEqual(bb.read_cc_version(), "v4.9.2")
+        self.assertEqual(bb.read_cc_version("/nonexistent/index.html"), "")
+
+    def test_live_service_count_counts_only_https_urls(self):
+        live = {"directory": {"ok": True, "rows": [
+            {"name": "A", "url": "https://a.example/"}, {"name": "B", "url": "https://b.example/x"},
+            {"name": "C", "url": ""}, {"name": "D", "url": "javascript:alert(1)"}, None, {"name": ""}]}}
+        self.assertEqual(bb.live_service_count(live), 2)
+        self.assertEqual(bb.live_service_count({"directory": {"ok": False, "rows": [{"name": "A", "url": "https://a.example/"}]}}), 0)
+        self.assertEqual(bb.live_service_count({}), 0)
+
+    def test_plan_texts_are_replaced_with_current_values(self):
+        live = {"directory": {"ok": True, "rows": [{"name": "S%d" % i, "url": "https://s%d.example/" % i} for i in range(43)] +
+                                                     [{"name": "준비 중", "url": ""}]},
+                "plan": {"ok": True, "parts": [
+                    {"part": "5. 서비스 개발·점검", "now": "라이브 12종, 열린 PR 정리 중", "next": "숫자 오류 수정 머지", "decide": "없음"},
+                    {"part": "6. 커맨드센터·운영", "now": "읽기 전용 현황판 v4.3.0", "next": "파트별 카드 v4.3 개선", "decide": "운영 스위치 토큰"}]}}
+        bb.refresh_plan_live(live)
+        p5, p6 = live["plan"]["parts"]
+        self.assertEqual(p5["now"], "라이브 43종, 열린 PR 정리 중")
+        self.assertEqual(p5["raw"], {"now": "라이브 12종, 열린 PR 정리 중"}, "only the changed cell gets a raw entry")
+        self.assertEqual(p6["now"], "읽기 전용 현황판 v4.9.2")
+        self.assertEqual(p6["next"], "파트별 카드 v4.9.2 개선")
+        unknown = {"plan": {"ok": True, "parts": [{"part": "6", "now": "현황판 v4.3.0"}]}}
+        bb.refresh_plan_live(unknown, cc_version="", count=0)
+        self.assertEqual(unknown["plan"]["parts"][0]["now"], "현황판 v4.3.0", "unknown values are left alone")
+        self.assertFalse(bb.refresh_plan_live({"plan": {"ok": False}}, "v4.9.2", 10)["plan"]["ok"])
 
 
 class TokenLog(unittest.TestCase):

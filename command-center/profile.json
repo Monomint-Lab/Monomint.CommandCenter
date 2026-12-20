@@ -131,6 +131,13 @@
           "note": "민트 던전 · 장기 게임 Phase 1~2",
           "ask": "지휘본부에서 봤어. MintDungeon 오픈 PR 정리해서 머지하고 Phase 다음 단계 이어줘"
         }
+      ],
+      "activityRepos": [
+        {
+          "name": "Monomint.CommandCenter",
+          "owner": "여왕2",
+          "short": "지휘본부"
+        }
       ]
     },
     "notion": {
