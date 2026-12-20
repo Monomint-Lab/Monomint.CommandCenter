@@ -2,6 +2,12 @@
 
 지휘본부(command center)는 2026-12-13 `Monomint-Lab/Monomint.Global`의 `command-center/` 폴더에서 이 전용 저장소로 옮겨 왔습니다. 3.5.0 이하 기록은 이관 전 그 저장소의 CHANGELOG에서 command-center 절만 그대로 가져왔습니다.
 
+## [command-center 4.7.0] - 2026-12-20
+대표님 지시(12-20 02:05): 로그인 대신 비밀번호 창 방식으로 지휘본부 잠그기
+### Added
+- 비밀번호 창 잠금(HTTP Basic Auth): Cloudflare Pages `functions/_middleware.js`가 정적 판·`/api/*` 전체를 막는다. 환경변수 `BOARD_PASSWORD`가 비어 있거나 없으면 절대 통과시키지 않고 503 "비밀번호가 아직 설정되지 않았습니다"(닫힘 우선). `Basic` 헤더를 UTF-8로 풀어 비밀번호를 길이+XOR 상수 시간 비교로 확인하고, 틀리거나 없으면 401 + `WWW-Authenticate: Basic realm="MonoMint CommandCenter", charset="UTF-8"`(브라우저 비밀번호 창). 선택 `BASIC_AUTH_USER`를 두면 그 아이디만 받는다(없으면 아이디와 무관하게 비밀번호만 맞으면 통과). 모든 응답에 `Cache-Control: no-store` · `X-Content-Type-Options: nosniff` · `X-Robots-Tag: noindex, nofollow`. 비밀 값은 Cloudflare Pages 환경변수에만 둔다.
+- 테스트(`tests/worker.test.mjs`): 미설정·빈 비밀번호 503(fail-closed), 헤더 없음·오답·깨진 헤더 401+`WWW-Authenticate`, 정답이면 `next()` 한 번 통과와 `no-store`, `BASIC_AUTH_USER` 유무별 아이디 확인.
+
 ## [command-center 4.6.1] - 2026-12-20
 ### Fixed
 - 서비스 찾기가 루트 허브 목록 파일을 못 읽어 17개(노션·프로필)만 보이던 것(머지 뒤 첫 판 로그 "허브 못 봄"): 목록 파일 안쪽(4단계까지)의 서비스 배열을 찾고, 칸 이름이 일부만 맞아도(예: `appName` · `pageUrl` · `playHref`) 읽는다. 그래도 못 찾으면 판 만들기 로그에 값 없이 칸 이름만 1줄 남겨 원인을 바로 본다.

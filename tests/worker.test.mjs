@@ -4,6 +4,7 @@ import fs from "node:fs";
 import vm from "node:vm";
 import { handle, __resetAccessCache } from "../worker/src/index.js";
 import { validateTask, TASK_KEYS, TASK_NEED } from "../worker/src/task.js";
+import { onRequest as middleware } from "../functions/_middleware.js";
 
 let failed = 0;
 async function test(name, fn) {
@@ -183,6 +184,77 @@ await test("worker: config holds no secrets and no database id yet", async () =>
   assert.ok(/database_id = ""/.test(toml), "database_id stays empty until [확인]");
   assert.ok(!/(CC_WRITE_TOKEN|CC_DECIDE_TOKEN|NOTION_TOKEN)\s*=/.test(toml), "tokens are secrets, never vars");
   assert.ok(!/ghp_|github_pat_|\bsk-|ntn_|AIza/.test(toml));
+});
+
+// Cloudflare Pages Functions 미들웨어(functions/_middleware.js) — 비밀번호 창(Basic Auth) 잠금.
+const b64basic = (user, pass) => "Basic " + Buffer.from(user + ":" + pass, "utf8").toString("base64");
+const mwReq = (header) => new Request("https://monomint-command-center.pages.dev/", header ? { headers: { Authorization: header } } : {});
+const mwEnv = (extra) => Object.assign({ BOARD_PASSWORD: "커맨드-센터-비번-1220" }, extra || {});
+const mwCall = async (env, header) => {
+  let calls = 0;
+  const r = await middleware({ request: mwReq(header), env, next: async () => { calls++; return new Response("<h1>지휘본부</h1>", { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=60" } }); } });
+  return { r, calls };
+};
+
+await test("pages middleware: BOARD_PASSWORD 없거나 비면 503 fail-closed, 절대 통과하지 않는다", async () => {
+  const PW = mwEnv().BOARD_PASSWORD;
+  for (const env of [{}, { BOARD_PASSWORD: "" }, { BOARD_PASSWORD: "   " }, { BOARD_PASSWORD: undefined }]) {
+    const { r, calls } = await mwCall(env, b64basic("admin", PW));
+    assert.strictEqual(r.status, 503);
+    assert.ok((await r.text()).includes("비밀번호가 아직 설정되지 않았습니다"));
+    assert.strictEqual(r.headers.get("Cache-Control"), "no-store");
+    assert.strictEqual(calls, 0, "next must not run when the password is not set");
+  }
+});
+
+await test("pages middleware: 헤더 없음 · 오답 · 깨진 헤더는 401 + WWW-Authenticate(비밀번호 창)", async () => {
+  const PW = mwEnv().BOARD_PASSWORD;
+  const badUTF8 = "Basic " + Buffer.from([0xff, 0xfe, 0x3a, 0x61]).toString("base64");
+  const bad = [null, "", "Basic", "Basic    ", "Bearer " + Buffer.from("admin:" + PW).toString("base64"),
+    "Basic !!!not-base64!!!", "Basic " + Buffer.from("nocolon").toString("base64"), badUTF8,
+    b64basic("admin", "wrong"), b64basic("admin", PW + "x"), b64basic("admin", PW.slice(0, -1)), b64basic("admin", "")];
+  for (const h of bad) {
+    const { r, calls } = await mwCall(mwEnv(), h);
+    assert.strictEqual(r.status, 401, String(h));
+    assert.strictEqual(r.headers.get("WWW-Authenticate"), 'Basic realm="MonoMint CommandCenter", charset="UTF-8"');
+    assert.strictEqual(r.headers.get("Cache-Control"), "no-store");
+    assert.strictEqual(r.headers.get("X-Content-Type-Options"), "nosniff");
+    assert.strictEqual(calls, 0, "next must not run on a wrong password: " + String(h));
+  }
+});
+
+await test("pages middleware: 비밀번호가 맞으면 next() 를 한 번만 통과시키고 응답에 no-store 를 건다", async () => {
+  const PW = mwEnv().BOARD_PASSWORD;
+  const { r, calls } = await mwCall(mwEnv(), b64basic("admin", PW));
+  assert.strictEqual(calls, 1);
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(await r.text(), "<h1>지휘본부</h1>");
+  assert.strictEqual(r.headers.get("Content-Type"), "text/html; charset=utf-8", "next() response headers are kept");
+  assert.strictEqual(r.headers.get("Cache-Control"), "no-store", "private board is never cached");
+  assert.strictEqual(r.headers.get("X-Robots-Tag"), "noindex, nofollow");
+});
+
+await test("pages middleware: BASIC_AUTH_USER 가 있으면 그 아이디만, 없으면 비밀번호만 맞으면 통과", async () => {
+  const PW = mwEnv().BOARD_PASSWORD;
+  const go = async (env, header) => { const { r, calls } = await mwCall(env, header); return { status: r.status, calls }; };
+  assert.deepStrictEqual(await go(mwEnv(), b64basic("admin", PW)), { status: 200, calls: 1 });
+  assert.deepStrictEqual(await go(mwEnv(), b64basic("boss", PW)), { status: 200, calls: 1 }, "username is free when BASIC_AUTH_USER is not set");
+  assert.deepStrictEqual(await go(mwEnv(), b64basic("", PW)), { status: 200, calls: 1 });
+  assert.deepStrictEqual(await go(mwEnv(), b64basic("admin", "다른비번")), { status: 401, calls: 0 });
+  const strict = mwEnv({ BASIC_AUTH_USER: "carpe" });
+  assert.deepStrictEqual(await go(strict, b64basic("carpe", PW)), { status: 200, calls: 1 });
+  assert.deepStrictEqual(await go(strict, b64basic("admin", PW)), { status: 401, calls: 0 }, "BASIC_AUTH_USER set: another username is refused even with the right password");
+  assert.deepStrictEqual(await go(strict, b64basic("carpe", "다른비번")), { status: 401, calls: 0 });
+  assert.deepStrictEqual(await go(strict, b64basic("", PW)), { status: 401, calls: 0 });
+});
+
+await test("pages middleware: source reads BOARD_PASSWORD/BASIC_AUTH_USER, compares in constant time, holds no secret", async () => {
+  const src = fs.readFileSync(new URL("../functions/_middleware.js", import.meta.url), "utf8");
+  assert.ok(/export async function onRequest\(context\)/.test(src), "Pages middleware entry");
+  assert.ok(src.includes("env.BOARD_PASSWORD") && src.includes("env.BASIC_AUTH_USER"), "env names");
+  assert.ok(/diff \|=/.test(src) && /diff = a\.length \^ b\.length/.test(src), "length + XOR constant-time compare");
+  assert.ok(src.includes('Basic realm="MonoMint CommandCenter", charset="UTF-8"'), "realm header");
+  assert.ok(/503/.test(src) && !/ghp_|github_pat_|ntn_|secret_/.test(src), "no secrets in the file");
 });
 
 if (failed) { console.log(`\n${failed} test(s) FAILED`); process.exit(1); }
