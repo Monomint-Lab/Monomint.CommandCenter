@@ -913,7 +913,7 @@
             <span id="infoSrc">source —</span>
             <span id="infoSync">마지막 확인 —</span>
             <span>읽기 전용</span>
-            <span id="ccVersion">v4.7.0</span>
+            <span id="ccVersion">v4.8.0</span>
           </div>
           <p class="note" id="infoNote"></p>
         </div>
@@ -3439,7 +3439,7 @@
     fetch((DEC_SAME ? "" : API) + "api/decide", { method: "POST", headers: hd, credentials: "same-origin",
       body: JSON.stringify({ kind: kind, title: x.what || x.title, from: x.from || x.state || "" }) })
       .then(function (r) {
-        if (r.status === 401 && DEC_SAME) throw new Error("결정 로그인이 끝났어요 — 새로고침해서 다시 로그인해 주세요");
+        if (r.status === 401 && DEC_SAME) throw new Error("결정 확인이 끝났어요 — 새로고침해서 다시 들어와 주세요");
         if (r.status === 401) { decStore(DEC_KEY, null); renderDec(); throw new Error("결정 비밀번호가 맞지 않아요 — 설정에서 다시 넣어 주세요"); }
         if (!r.ok) throw new Error("노션에 못 넣었어요(" + r.status + ") — 지시를 복사할게요");
         var a = decLocal(); a.push({ title: x.what || x.title, kind: kind, at: new Date().toISOString() });
@@ -3455,7 +3455,7 @@
   }
   function renderDec() {
     var has = decKeyOk(decLoad(DEC_KEY));
-    txt($("#decState"), DEC_SAME ? "켜짐 · 로그인으로 확인" : !API ? "서버 꺼짐 · 복사로 동작" : has ? "켜짐" : "비밀번호 없음");
+    txt($("#decState"), DEC_SAME ? "켜짐 · 잠금 통과로 확인" : !API ? "서버 꺼짐 · 복사로 동작" : has ? "켜짐" : "비밀번호 없음");
     var f = $("#decForget"); if (f) f.hidden = !has;
   }
   (function () {
@@ -4404,7 +4404,7 @@
       tryServer().then(function (ok) { if (!ok) return bootStatic(); });
     }
   }
-  // v4.6 비공개 운영(Cloudflare Pages + Access): 같은 주소의 api/health 가 결정 반영·로그인 확인을 켰다고 하면
+  // v4.6 비공개 운영(Cloudflare Pages + Access, v4.8 비밀번호 창도): 같은 주소의 api/health 가 결정 반영·잠금 확인을 켰다고 하면
   // 승인·보류는 비밀번호 없이 같은 주소 api/decide 로 간다(로그인 쿠키로 확인). GitHub Pages 에서는 묻지 않는다.
   if (/(^|\.)pages\.dev$/i.test(location.hostname) || (!staticHost(location.hostname) && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname))) {
     fetch("api/health", { headers: { "Accept": "application/json" }, cache: "no-store", credentials: "same-origin" })

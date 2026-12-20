@@ -2,6 +2,15 @@
 
 지휘본부(command center)는 2026-12-13 `Monomint-Lab/Monomint.Global`의 `command-center/` 폴더에서 이 전용 저장소로 옮겨 왔습니다. 3.5.0 이하 기록은 이관 전 그 저장소의 CHANGELOG에서 command-center 절만 그대로 가져왔습니다.
 
+## [command-center 4.8.0] - 2026-12-20
+대표님 선택(12-20 02:21 「켜기」): 비밀번호 창으로 잠근 판에서 승인·보류 버튼 켜기
+### Added
+- 비밀번호 창(`functions/_middleware.js`)을 통과한 요청이면 승인·보류가 노션 「✅ 대표님 결정함」에 바로 들어간다. 미들웨어가 `context.data.boardAuthed`를 남기고 `functions/api/[[path]].js`가 `__BOARD_GATE`로 넘긴다(환경변수로 덮어쓸 수 없음). `/api/health`는 이때 `access:true`라 화면이 같은 주소로 보낸다.
+- 사이트 간 위조 막기: 브라우저는 다른 사이트에서 온 요청에도 비밀번호를 실어 보내므로, 이 길은 `Origin`이 같은 주소 · `Sec-Fetch-Site: same-origin`(있을 때) · `Content-Type: application/json`인 요청만 받는다.
+- 테스트(`tests/worker.test.mjs`): 통과한 요청만 표시, 같은 주소면 결정함 한 줄, 비밀번호 미통과 · 환경변수 위조 · 다른 사이트 · Origin 없음 · 폼 본문은 401, health 켜짐·꺼짐.
+### Changed
+- 설정 「결정 반영」 상태 문구 "켜짐 · 로그인으로 확인" → "켜짐 · 잠금 통과로 확인".
+
 ## [command-center 4.7.0] - 2026-12-20
 대표님 지시(12-20 02:05): 로그인 대신 비밀번호 창 방식으로 지휘본부 잠그기
 ### Added

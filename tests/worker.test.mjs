@@ -5,6 +5,7 @@ import vm from "node:vm";
 import { handle, __resetAccessCache } from "../worker/src/index.js";
 import { validateTask, TASK_KEYS, TASK_NEED } from "../worker/src/task.js";
 import { onRequest as middleware } from "../functions/_middleware.js";
+import { onRequest as pagesApi } from "../functions/api/[[path]].js";
 
 let failed = 0;
 async function test(name, fn) {
@@ -255,6 +256,48 @@ await test("pages middleware: source reads BOARD_PASSWORD/BASIC_AUTH_USER, compa
   assert.ok(/diff \|=/.test(src) && /diff = a\.length \^ b\.length/.test(src), "length + XOR constant-time compare");
   assert.ok(src.includes('Basic realm="MonoMint CommandCenter", charset="UTF-8"'), "realm header");
   assert.ok(/503/.test(src) && !/ghp_|github_pat_|ntn_|secret_/.test(src), "no secrets in the file");
+});
+
+// v4.8 비밀번호 창을 통과한 요청이면 승인·보류를 받는다(같은 주소 JSON 요청만, 사이트 간 위조 막기).
+await test("pages middleware → api: 비밀번호를 통과한 요청만 boardAuthed 를 남기고, 틀리면 남기지 않는다", async () => {
+  const PW = mwEnv().BOARD_PASSWORD;
+  for (const [h, want] of [[b64basic("admin", PW), true], [b64basic("admin", "wrong"), undefined], [null, undefined]]) {
+    const data = {};
+    await middleware({ request: mwReq(h), env: mwEnv(), data, next: async () => new Response("ok") });
+    assert.strictEqual(data.boardAuthed, want, String(h));
+  }
+  const data = {};
+  await middleware({ request: mwReq(b64basic("a", PW)), env: {}, data, next: async () => new Response("ok") });
+  assert.strictEqual(data.boardAuthed, undefined, "no password set → closed, nothing marked");
+});
+
+await test("pages api: 비밀번호 통과 + 같은 주소 JSON 요청이면 결정함에 한 줄, 나머지는 401", async () => {
+  const HOST = "https://monomint-command-center.pages.dev";
+  const writes = [];
+  const fakeNotion = async (url, init) => { writes.push({ url, body: JSON.parse(init.body) }); return { ok: true, status: 200 }; };
+  const call = async (data, headers, env) => {
+    const request = new Request(HOST + "/api/decide", { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, headers),
+      body: JSON.stringify({ kind: "ok", title: "PR 20 머지", from: "결정할 일" }) });
+    return pagesApi({ request, data, env: Object.assign({ NOTION_TOKEN: "n".repeat(20), __fetch: fakeNotion }, env || {}) });
+  };
+  const same = { Origin: HOST, "Sec-Fetch-Site": "same-origin" };
+  let r = await call({ boardAuthed: true }, same);
+  assert.strictEqual(r.status, 201, "passed the password + same origin → written");
+  assert.strictEqual(writes.length, 1);
+  assert.strictEqual(writes[0].body.parent.database_id, "43be8ab3-314b-8106-97d8-f8357d5843a9", "default 결정함 id");
+  assert.strictEqual(writes[0].body.properties["결정"].select.name, "승인");
+  assert.strictEqual((await call({}, same)).status, 401, "did not pass the password → closed");
+  assert.strictEqual((await call(undefined, same)).status, 401, "no data → closed");
+  assert.strictEqual((await call({}, same, { __BOARD_GATE: true })).status, 401, "an env var cannot open the gate");
+  assert.strictEqual((await call({ boardAuthed: true }, { Origin: "https://evil.example" })).status, 401, "another site → closed (CSRF)");
+  assert.strictEqual((await call({ boardAuthed: true }, {})).status, 401, "no Origin → closed");
+  assert.strictEqual((await call({ boardAuthed: true }, { Origin: HOST, "Sec-Fetch-Site": "cross-site" })).status, 401, "cross-site fetch → closed");
+  assert.strictEqual((await call({ boardAuthed: true }, Object.assign({}, same, { "Content-Type": "text/plain" }))).status, 401, "form-style body → closed");
+  assert.strictEqual(writes.length, 1, "nothing else reached Notion");
+  const h = async (data, env) => (await pagesApi({ request: new Request(HOST + "/api/health"), data, env: env || {} })).json();
+  assert.deepStrictEqual(await h({ boardAuthed: true }, { NOTION_TOKEN: "n".repeat(20) }), { ok: true, db: false, decide: true, access: true }, "page turns approve on");
+  assert.deepStrictEqual(await h({}, { NOTION_TOKEN: "n".repeat(20) }), { ok: true, db: false, decide: true, access: false });
+  assert.deepStrictEqual(await h({ boardAuthed: true }, {}), { ok: true, db: false, decide: false, access: true }, "no NOTION_TOKEN → decide off, page keeps copying");
 });
 
 if (failed) { console.log(`\n${failed} test(s) FAILED`); process.exit(1); }

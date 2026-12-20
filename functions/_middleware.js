@@ -3,6 +3,7 @@
 // - BASIC_AUTH_USER 를 설정하면 그 아이디만, 없으면 아이디와 무관하게 비밀번호만 맞으면 통과.
 // - Authorization: Basic 헤더는 UTF-8 로 디코딩하고 비밀번호는 길이+XOR 상수 시간 비교로 확인한다.
 // 비밀 값(BOARD_PASSWORD · BASIC_AUTH_USER)은 Cloudflare Pages 환경변수에만 두고 저장소에 적지 않는다.
+// v4.8: 통과한 요청에 context.data.boardAuthed = true 를 남긴다 → functions/api/[[path]].js 가 승인·보류를 받는다.
 
 const REALM = 'Basic realm="MonoMint CommandCenter", charset="UTF-8"';
 const PROTECT = {
@@ -60,6 +61,7 @@ export async function onRequest(context) {
   const userOk = expectedUser ? safeEqual(utf8.encode(cred.user), utf8.encode(expectedUser)) : true;
   if (!passOk || !userOk) return unauthorized();
 
+  if (context.data && typeof context.data === "object") context.data.boardAuthed = true;
   const res = await context.next();
   const headers = new Headers(res.headers);
   for (const k of Object.keys(PROTECT)) headers.set(k, PROTECT[k]);
