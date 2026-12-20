@@ -514,5 +514,96 @@ class GraphQLPartial(unittest.TestCase):
         self.assertEqual(mod._run(["gh", "pr", "list"], 1).returncode, 1)
 
 
+class Tidy(unittest.TestCase):
+    """v4.9 문구 정리층: 기록 문법을 걷어 낸 문장 + 양식에서 벗어난 줄을 숨기지 않고 센다."""
+
+    def test_tidy_text(self):
+        t = bb.tidy_text
+        self.assertEqual(t("1219-36\\~40 숫자·정리 5건"), "숫자·정리 5건")
+        self.assertEqual(t("부를 때만, 1219-12 완료·머지"), "부를 때만, 완료·머지")
+        self.assertEqual(t("1219-6 완료, 창고 N16, 확정 뒤 개발 배정"), "완료, 아이디어 창고, 확정 뒤 개발 배정")
+        self.assertEqual(t("열리면 유지, 안 열리면 제거 PR(1219-34)"), "열리면 유지, 안 열리면 제거 PR")
+        self.assertEqual(t("여왕2 1219-28·올라마 1219-13 착수 기록 없음"), "여왕2·올라마 착수 기록 없음")
+        self.assertEqual(t("배정 관리 22:50 회차"), "배정 관리 22:50 회차", "times stay")
+        self.assertEqual(t("1219-28·올라마", drop_numbers=False), "1219-28·올라마")
+
+    def test_tidy_live_cleans_and_counts(self):
+        live = {
+            "status": {"ok": True, "glance": {"overall": "🟡 확인 필요 · 여왕2 1219-28"},
+                       "agents": [{"who": "꼬망", "state": "🟢", "now": "1219-36\\~40 숫자·정리 5건", "last": "12-19 22:45"},
+                                  {"who": "여왕2", "state": "바쁨", "now": "허브 확인", "last": "어제"}],
+                       "work": [{"no": "1219-34", "what": "Tools 외부 링크 확인 막힘", "who": "햄찌", "state": "막힘", "next": "대표님 확인", "at": "12-19 22:30"},
+                                {"no": "1216-27·31\\~33", "what": "대기: 점검", "who": "여왕2", "state": "기다림", "next": "", "at": "12-18 13:50"},
+                                {"no": "", "what": "번호 빈 줄", "who": "쪼꼬", "state": "진행중", "next": "", "at": "12-18 13:50"}]},
+            "decisions": {"ok": True, "rows": [{"order": "1", "what": "시그널 경매전 계획서 확정할지 결정", "why": "1218-34 완료, 확정 뒤 개발 배정"}]},
+            "directory": {"rows": [{"name": "계약서 독소조항 체커", "url": "", "state": "라이브", "src": ["노션"]},
+                                   {"name": "생활누수진단기", "url": "", "state": "진행 중", "src": ["노션"]}]},
+            "notion": [{"text": "[완료] 소피 · 12-19 18:21 · 1219-12 머지"}, {"text": "그냥 메모 한 줄"}],
+        }
+        bb.tidy_live(live)
+        st = live["status"]
+        self.assertEqual(st["agents"][0]["now"], "숫자·정리 5건")
+        self.assertEqual(st["agents"][0]["raw"], "1219-36\\~40 숫자·정리 5건", "original kept")
+        self.assertEqual(st["work"][1]["no"], "1216-27·31~33", "notion escape removed")
+        self.assertEqual(live["decisions"]["rows"][0]["why"], "완료, 확정 뒤 개발 배정")
+        self.assertEqual(st["glance"]["overall"], "🟡 확인 필요 · 여왕2 1219-28", "glance keeps numbers")
+        f = live["format"]
+        whys = sorted(i["src"] + "|" + i["row"] + "|" + i["why"].split(" ")[0] for i in f["issues"])
+        self.assertEqual(f["n"], len(f["issues"]))
+        self.assertTrue(any("여왕2|상태" in w for w in whys) and any("여왕2|마지막" in w for w in whys), whys)
+        self.assertTrue(any(w.startswith("일 현황표 · 지금 하는 일|번호 빈칸|번호") for w in whys), whys)
+        self.assertIn("일 현황표 · 지금 하는 일|번호 빈칸|상태는", whys)
+        self.assertTrue(any(w.startswith("노션 서비스 현황|계약서 독소조항 체커") for w in whys), whys)
+        self.assertFalse(any("생활누수진단기" in w for w in whys), "not live yet → not an issue")
+        self.assertTrue(any(w.startswith("뮤즈 작업 기록|그냥 메모") for w in whys), whys)
+        self.assertEqual(f["checked"], 2 + 3 + 1 + 2)
+
+
+class TokenLog(unittest.TestCase):
+    """v4.9 작업 끝 토큰 점검: 완료 줄 끝 「· 토큰 확인 …」을 긁어 토큰 점검표보다 새것이면 덮어쓴다."""
+
+    def test_merge(self):
+        from datetime import datetime
+        now = datetime(2026, 12, 20, 12, 0, tzinfo=bb.KST)
+        live = {"usage": {"ok": True, "rows": [
+                    {"who": "햄찌·클로드", "used": "75%", "elapsed": "48%", "verdict": "아끼기", "reset": "일요일 01:00", "checked": "12-16 09:40"},
+                    {"who": "여왕1", "used": "8%", "elapsed": "37%", "verdict": "더 쓰기", "reset": "일요일 19:00", "checked": "12-20 12:30"},
+                    {"who": "꼬망 (하루 한도)", "used": "오늘 54%", "elapsed": "", "verdict": "아끼기", "reset": "매일 04:00", "checked": "12-16 오전"}]},
+                "notion": [{"who": "햄찌", "text": "[완료] 햄찌 · 12-20 11:40 · 1220-39 · 점검 끝 · 토큰 확인 이번 주 20%"},
+                           {"who": "햄찌", "text": "[완료] 햄찌 · 12-20 09:00 · 토큰 확인 90%"},
+                           {"who": "여왕1", "text": "[완료] 여왕1 · 12-20 11:10 · 토큰 확인 50%"},
+                           {"who": "꼬망", "text": "[완료] 꼬망 · 2026-12-20 11:30 · 정리 · 토큰 못 봄 · 일 크기 보통"},
+                           {"who": "소피", "text": "[완료] 소피 · 12-20 10:00 · 토큰 확인 남은 61.5달러"},
+                           {"who": "쪼꼬", "text": "[완료] 쪼꼬 · 12-20 10:00 · 배정 끝"}]}
+        bb.merge_token_log(live, [], now)
+        by = {r["who"]: r for r in live["usage"]["rows"]}
+        h = by["햄찌·클로드"]
+        self.assertEqual((h["used"], h["elapsed"], h["verdict"], h["src"]), ("20%", "6.5%", "아끼기", "작업 기록"), "newest line wins, verdict from reset time")
+        self.assertTrue(h["checked"].startswith("12-20 11:40"))
+        self.assertEqual(by["여왕1"]["used"], "8%", "the sheet is newer → kept")
+        k = by["꼬망 (하루 한도)"]
+        self.assertEqual((k["used"], k["verdict"]), ("못 봄", "미확인"))
+        self.assertIn("일 크기 보통", k["checked"])
+        self.assertEqual(by["소피"]["used"], "61.5달러 남음", "a Duet balance becomes a new row")
+        self.assertNotIn("쪼꼬", by, "no token tail → nothing")
+        self.assertEqual(len(live["token_log"]["rows"]), 4)
+
+    def test_no_sheet_still_shows_log(self):
+        live = {"usage": {"ok": False, "why": "표를 못 읽음", "rows": []},
+                "notion": [{"who": "여왕1", "text": "[완료] 여왕1 · 12-20 11:10 · 토큰 확인 50%"}]}
+        bb.merge_token_log(live, [])
+        self.assertTrue(live["usage"]["ok"])
+        self.assertEqual(live["usage"]["rows"][0]["used"], "50%")
+        self.assertIn("작업 끝 기록만", live["usage"]["why"])
+
+    def test_elapsed(self):
+        from datetime import datetime
+        now = datetime(2026, 12, 20, 12, 0, tzinfo=bb.KST)  # 일요일
+        self.assertEqual(bb.elapsed_pct("일요일 01:00", now), 6.5)
+        self.assertEqual(bb.elapsed_pct("매일 04:00", now), 33.3)
+        self.assertEqual(bb.elapsed_pct("금요일 08:50", now), round((2 * 24 + 3 + 10 / 60) / 168 * 100, 1))
+        self.assertIsNone(bb.elapsed_pct("미확인", now))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

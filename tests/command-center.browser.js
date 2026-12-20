@@ -215,8 +215,25 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
     check('1280: the services pane scrolls without moving the page', (!sc.can || sc.svc > 0) && sc.page === 0, JSON.stringify(sc));
     const C = await page.evaluate(() => ({ links: document.querySelectorAll('#screen-home a[href^="http"]:not(#svcList a)').length, colors: getComputedStyle(document.documentElement).getPropertyValue('--mint').trim(),
       bg: getComputedStyle(document.body).backgroundColor }));
-    check('1280: no outside links on the dashboard, indigo accent, #FAFAFA background', C.links === 0 && /^#4f46e5$/i.test(C.colors) && C.bg === 'rgb(250, 250, 250)', JSON.stringify(C));
+    check('1280: no outside links on the dashboard, indigo accent, blue-gray background (v4.9)', C.links === 0 && /^#4f46e5$/i.test(C.colors) && C.bg === 'rgb(238, 241, 246)', JSON.stringify(C));
+    // v4.9 에이전트 현황: 한 사람 한 줄(이름 · 지금 하는 일 · 상태가 같은 줄), 대기중은 맨 아래에 작게
+    const A = await page.evaluate(() => [...document.querySelectorAll('#agentList .agent')].map((a) => {
+      const r = (q) => a.querySelector(q).getBoundingClientRect();
+      return { s: a.dataset.s, h: Math.round(a.getBoundingClientRect().height), one: Math.abs(r('.an').top - r('.aj').top) < 6 && Math.abs(r('.aj').top - r('.st').top) < 8 };
+    }));
+    const ord = { review: 0, doing: 1, wait: 2 };
+    check('1280: agents are one line each, review → doing → waiting, waiting rows smaller', A.length > 0 && A.every((a) => a.one && a.h >= 44 && a.h <= 60) &&
+      A.every((a, i) => !i || ord[A[i - 1].s] <= ord[a.s]) && (!A.some((a) => a.s === 'wait') || Math.max(...A.filter((a) => a.s === 'wait').map((a) => a.h)) <= Math.min(...A.filter((a) => a.s !== 'wait').map((a) => a.h)).valueOf()), JSON.stringify(A));
     await page.screenshot({ path: path.join(SHOTS, 'cc-1280-dashboard.png') });
+    await context.close();
+  }
+  {
+    // v4.9 다크 모드: 변수만 바뀐다(어두운 바탕 · 밝은 글자 · 콘솔 오류 없음)
+    const { context, page, errors } = await open({ width: 1280, scheme: 'dark' });
+    const D = await page.evaluate(() => ({ bg: getComputedStyle(document.body).backgroundColor, ink: getComputedStyle(document.body).color,
+      card: getComputedStyle(document.querySelector('.agent')).backgroundColor, over: document.documentElement.scrollWidth - window.innerWidth }));
+    check('1280 dark: dark background, light text, dark cards, no errors', D.bg === 'rgb(11, 15, 26)' && D.ink === 'rgb(231, 234, 243)' && D.over <= 0 && !errors.length, JSON.stringify({ D, errors }));
+    await page.screenshot({ path: path.join(SHOTS, 'cc-1280-dark.png') });
     await context.close();
   }
   {
@@ -248,7 +265,7 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
     check(`${width}: token tile counts 더 쓰기 and marks unseen or day-old numbers as 못 봄`,
       /^1\|/.test(G.token) && /아끼기 1/.test(G.token) && /더 쓰기 1/.test(G.token) && /못 봄 2/.test(G.token), JSON.stringify(G));
     check(`${width}: promo shows the latest recorded numbers; PR and service tiles flag trouble`,
-      /Orbit Merge · 좋아요 3 · 댓글 1/.test(G.promo) && /^\d+\|/.test(G.pr) && /열리지 않는 곳 1곳/.test(G.svc), JSON.stringify(G));
+      /Orbit Merge · 좋아요 3 · 댓글 1/.test(G.promo) && /^\d+\|/.test(G.pr) && /^19\/20\|안 열림 1/.test(G.svc), JSON.stringify(G));
     await page.click('#cmdTiles [data-cmd="token"]');
     await page.waitForSelector('#viewer:not([hidden])');
     const V = await page.evaluate(() => document.querySelector('#vwBody').textContent);
@@ -451,10 +468,10 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
       return { title: document.querySelector('#vwTitle').textContent, body: document.querySelector('#vwBody').textContent.length, state: document.querySelector('#vwState').textContent,
         inView: r.top >= 0 && r.bottom <= vh + 1 && r.left >= 0 && r.right <= vw + 1, y: getComputedStyle(sc).overflowY, scrolls: sc.scrollHeight > sc.clientHeight,
         btns: [...document.querySelectorAll('.vw-btns button')].map((b) => b.textContent.trim()), btnsIn: bt.top >= r.top && bt.bottom <= r.bottom + 1 && bt.bottom <= vh + 1,
-        ok: getComputedStyle(document.querySelector('#vwOk')).backgroundColor, focus: v.contains(document.activeElement), links: v.querySelectorAll('a[href]').length, side: r.left > vw / 2 }; });
+        ok: !!document.querySelector('#vwOk') || !!document.querySelector('#vwHold'), focus: v.contains(document.activeElement), links: v.querySelectorAll('a[href]').length, side: r.left > vw / 2 }; });
     check(`${width}: a row opens the in-app drawer with the full text and no outside link`,
       /도메인 연결 결정/.test(V.title) && V.body > 400 && V.state === '확인필요' && V.inView && V.y === 'auto' && V.focus && V.links === 0, JSON.stringify(V));
-    check(`${width}: 승인 / 보류 / 지시 복사 sit at the bottom of the drawer, only 승인 is indigo`, V.btns.join() === '승인,보류,지시 복사' && V.btnsIn && V.ok === 'rgb(79, 70, 229)', JSON.stringify(V));
+    check(`${width}: only 지시 복사 sits at the bottom of the drawer (v4.9: no 승인 / 보류)`, V.btns.join() === '지시 복사' && V.btnsIn && !V.ok, JSON.stringify(V));
     if (!narrow) check(`${width}: on desktop the drawer slides in from the right`, V.side, JSON.stringify(V));
     if (V.scrolls) {
       const before = await page.evaluate(() => document.querySelector('.vw-btns').getBoundingClientRect().top);
@@ -468,10 +485,11 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
     check(`${width}: Escape closes the drawer`, await page.evaluate(() => document.querySelector('#viewer').hidden));
     await row.click();
     await page.waitForSelector('#viewer:not([hidden])');
-    await page.click('#vwOk');
-    await page.waitForFunction(() => /승인 지시를 복사했어요|복사가 막혔어요/.test(document.querySelector('#toast').textContent));
-    const R = await page.evaluate(() => ({ hidden: document.querySelector('#viewer').hidden, toast: document.querySelector('#toast').textContent, chat: !!document.querySelector('#talkIn') }));
-    check(`${width}: 승인 closes the drawer and copies the order (no chat box any more)`, R.hidden && !R.chat, JSON.stringify(R));
+    await page.click('#vwCopy');
+    await page.waitForFunction(() => /지시를 복사했어요|복사가 막혔어요/.test(document.querySelector('#toast').textContent));
+    const R = await page.evaluate(() => ({ toast: document.querySelector('#toast').textContent, chat: !!document.querySelector('#talkIn') }));
+    check(`${width}: 지시 복사 copies the order (no chat box any more)`, !R.chat, JSON.stringify(R));
+    await page.keyboard.press('Escape');
     const Ah = await page.evaluate(audit, TAP);
     check(`${width}: dashboard keeps tap targets ≥ 44px and no horizontal scroll`, Ah.small.length === 0 && Ah.overflow.length === 0 && Ah.scrollWidth <= Ah.vw, Ah.small.concat(Ah.overflow).slice(0, 6).join(' | '));
     check(`${width}: dashboard flow has 0 console errors`, errors.length === 0, errors.join(' | '));
@@ -557,7 +575,7 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
     await page.waitForSelector('#viewer:not([hidden])');
     const lock = await page.evaluate(() => { const v = document.querySelector('#viewer').getBoundingClientRect(), t = document.querySelector('.tabbar').getBoundingClientRect();
       return { body: getComputedStyle(document.body).overflowY, html: getComputedStyle(document.documentElement).overflowY, sheetY: getComputedStyle(document.querySelector('.vw-scroll')).overflowY,
-        above: v.bottom <= t.top + 1, ok: !!document.querySelector('#vwOk').getBoundingClientRect().height }; });
+        above: v.bottom <= t.top + 1, ok: !!document.querySelector('#vwCopy').getBoundingClientRect().height }; });
     check('390×844: the drawer sits above the bottom tabs, does not lock page scrolling and scrolls itself', !/hidden/.test(lock.body + lock.html) && lock.sheetY === 'auto' && lock.above && lock.ok, JSON.stringify(lock));
     await page.screenshot({ path: path.join(SHOTS, 'cc-390x844-drawer.png') });
     check('390×844: 0 console errors', errors.length === 0, errors.join(' | '));
@@ -678,7 +696,7 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
       check('390: first screen shows 결정할 일 (관리 한눈에 tile) above the fold', F.v && F.top >= 0 && F.bottom < F.vh, JSON.stringify(F));
     }
     await page.click('#partList .part');
-    const V = await page.evaluate(() => ({ open: !document.querySelector('#viewer').hidden, ok: document.querySelector('#vwOk').hidden, hold: document.querySelector('#vwHold').hidden,
+    const V = await page.evaluate(() => ({ open: !document.querySelector('#viewer').hidden, ok: !document.querySelector('#vwOk'), hold: !document.querySelector('#vwHold'),
       copy: document.querySelector('#vwCopy').hidden, body: document.querySelector('#vwBody').textContent }));
     check(`${width}: a part card opens a read-only drawer (no 승인 / 보류)`, V.open && V.ok && V.hold && !V.copy && /노션 원본에서/.test(V.body), JSON.stringify(V));
     await page.keyboard.press('Escape');
@@ -686,12 +704,11 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
     const D = await page.evaluate(() => [...document.querySelectorAll('#decideList .trow')].map((b) => b.querySelector('.st').textContent + '|' + ((b.querySelector('.tm') || {}).textContent || '')));
     check(`${width}: a decision already in the 결정함 reads 승인함 with its time`, /^승인함\|승인함 \d\d\/\d\d \d\d:\d\d/.test(D[1]) && /^1순위/.test(D[0]), JSON.stringify(D));
     await page.click('#decideList .trow');
-    const DV = await page.evaluate(() => ({ ok: document.querySelector('#vwOk').hidden, hold: document.querySelector('#vwHold').hidden, title: document.querySelector('#vwTitle').textContent }));
-    check(`${width}: a decision row opens a drawer with 승인 / 보류`, !DV.ok && !DV.hold && /약관 머지 결정/.test(DV.title), JSON.stringify(DV));
-    await page.click('#vwHold');
-    await page.waitForFunction(() => /보류 지시를 복사했어요|복사가 막혔어요/.test(document.querySelector('#toast').textContent));
-    const DT = await page.evaluate(() => ({ toast: document.querySelector('#toast').textContent, closed: document.querySelector('#viewer').hidden }));
-    check(`${width}: with the server off, 보류 copies the order and says the server will make it instant`, DT.closed && (/서버가 켜지면/.test(DT.toast) || /복사가 막혔어요/.test(DT.toast)), JSON.stringify(DT));
+    const DV = await page.evaluate(() => ({ ok: !document.querySelector('#vwOk'), copy: !document.querySelector('#vwCopy').hidden, title: document.querySelector('#vwTitle').textContent }));
+    check(`${width}: a decision row opens a drawer with 지시 복사 only (v4.9)`, DV.ok && DV.copy && /약관 머지 결정/.test(DV.title), JSON.stringify(DV));
+    await page.click('#vwCopy');
+    await page.waitForFunction(() => /지시를 복사했어요|복사가 막혔어요/.test(document.querySelector('#toast').textContent));
+    await page.keyboard.press('Escape');
     await page.click('#kpiMine');
     const K = await page.evaluate(() => ({ focus: document.activeElement && document.activeElement.id, tab: document.querySelector('#bt-mine').getAttribute('aria-selected') }));
     check(`${width}: the 결정할 일 KPI jumps to the list`, K.focus === 'decideList', JSON.stringify(K));
@@ -738,6 +755,10 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
           { name: '시험지 메이커', type: '도구', repo: 'Monomint.Services', url: 'https://monomint-lab.github.io/Monomint.Services/apps/06-exam-maker/', version: '', guide: '', state: '라이브', model: '유입', owner: '소피1', src: ['허브', '노션'], live: { ok: false, status: 404, ms: 80 } },
           { name: '계약서 독소조항 체커', type: '도구', repo: '', url: '', version: '', guide: '', state: '라이브', model: '유료팩', owner: '소피1', src: ['노션'], live: null },
           { name: '닷지 러시', type: '게임', repo: 'Monomint.Web-Arcade', url: 'https://monomint-lab.github.io/Monomint.Web-Arcade/apps/08-dodge-rush/', version: '', guide: '', state: '', model: '', owner: '', src: ['허브'], live: { ok: true, status: 200, ms: 200 } }] },
+      // v4.9 문구 규칙 검사(판 만들 때 build_board.tidy_live 가 채움)
+      format: { ok: true, checked: 40, n: 2, rules: '커맨드센터 문구 규칙 v1', rules_page: '43be8ab3-314b-81b7-b04b-f3ca5b8aa846', issues: [
+        { src: '노션 서비스 현황', row: '계약서 독소조항 체커', why: '라이브인데 URL 칸이 비어 있음', text: '계약서 독소조항 체커' },
+        { src: '일 현황표 · 지금 하는 일', row: '번호 빈칸', why: "번호는 1219-12 처럼, 없으면 '번호 없음'", text: '' }] },
     });
     for (const width of [320, 390, 1024, 1280]) {
       const narrow = width < 900;
@@ -757,7 +778,7 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
           cmdTop: r(document.querySelector('#cmdPane')).top, agTop: r(document.querySelector('#agentsPane')).top, kpiTop: r(document.querySelector('#kpiPane')).top,
           rowTops: [...new Set(tiles.map((b) => Math.round(r(b).top)))].length };
       });
-      check(`${width}: 전체 상태 mirrors 「오늘 한눈에」`, C.state === 'review' && /여왕2 1219-28/.test(C.text), JSON.stringify(C));
+      check(`${width}: 전체 상태 mirrors 「오늘 한눈에」`, C.state === 'review' && /여왕2·올라마 착수 기록 없음/.test(C.text) && !/\d{4}-\d/.test(C.text), JSON.stringify(C));
       check(`${width}: 관리 숫자 8칸 come from the data (결정 3 · 막힘 1 · 멈춤·지연 3 · 마감 D-day)`,
         /^decide=3 blocked=1 stall=3 svc=\d+\/\d+ done=\d+ pr=\d+ token=(\d+|–) due=(오늘|D-\d+)$/.test(C.tiles), C.tiles);
       check(`${width}: 담당 신호등 red first, the longest stall first, stall time in bold`, /^bad:올라마,bad:여왕2,review:여왕1,/.test(C.sigs) && /wait:소피$/.test(C.sigs) && /^착수 없음 1\d시간$/.test(C.stall), C.sigs + ' / ' + C.stall);
@@ -766,9 +787,17 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
       if (narrow) check(`${width}: phone first screen shows 전체 상태 and all 8 numbers`, C.stateTop >= 0 && C.tilesBottom <= C.vh - 60, JSON.stringify(C));
       if (width === 1280) check('1280: eight numbers in one row', C.rowTops === 1, JSON.stringify(C));
       await page.click('#sigList .sig');
-      const V = await page.evaluate(() => ({ open: !document.querySelector('#viewer').hidden, ok: document.querySelector('#vwOk').hidden, copy: document.querySelector('#vwCopy').hidden,
+      const V = await page.evaluate(() => ({ open: !document.querySelector('#viewer').hidden, ok: !document.querySelector('#vwOk'), copy: document.querySelector('#vwCopy').hidden,
         title: document.querySelector('#vwTitle').textContent, body: document.querySelector('#vwBody').textContent }));
-      check(`${width}: a signal opens a read-only drawer with the stalled number`, V.open && V.ok && !V.copy && /올라마/.test(V.title) && /1219-13 착수 없음/.test(V.body), JSON.stringify(V));
+      check(`${width}: a signal opens a read-only drawer with the stalled number`, V.open && V.ok && !V.copy && /올라마/.test(V.title) && /착수 없음/.test(V.body) && !/1219-13/.test(V.body), JSON.stringify(V));
+      await page.keyboard.press('Escape');
+      // v4.9 형식 확인 필요: 숨기지 않고 세어 보여 주고, 누르면 어디 · 왜 · 규칙 페이지
+      const fb = await page.evaluate(() => { const b = document.querySelector('#fmtBtn'); return { shown: !b.hidden, text: b.textContent, h: b.getBoundingClientRect().height }; });
+      check(`${width}: 형식 확인 필요 count shows in 관리 한눈에 (≥ 44px)`, fb.shown && fb.text === '형식 확인 필요 2' && fb.h >= 44, JSON.stringify(fb));
+      await page.click('#fmtBtn');
+      const FV = await page.evaluate(() => ({ open: !document.querySelector('#viewer').hidden, title: document.querySelector('#vwTitle').textContent, body: document.querySelector('#vwBody').textContent,
+        link: document.querySelector('#vwLink').getAttribute('href'), shown: !document.querySelector('#vwLink').hidden }));
+      check(`${width}: 형식 확인 필요 drawer lists where and why, with the rules page`, FV.open && /2줄/.test(FV.title) && /라이브인데 URL 칸이 비어 있음/.test(FV.body) && /40줄 중 2줄/.test(FV.body) && FV.shown && /^https:\/\/www\.notion\.so\/[0-9a-f]{32}$/.test(FV.link || ''), JSON.stringify(FV));
       await page.keyboard.press('Escape');
       if (width === 390 || width === 1280) {
         const I = await page.evaluate(() => ({ rows: [...document.querySelectorAll('#ideaList .trow .tt')].map((e) => e.textContent).join(','), count: document.querySelector('#idCount').textContent,
@@ -776,7 +805,7 @@ const READY = () => document.querySelectorAll('#agentList .agent').length > 0 &&
         check(`${width}: 아이디어 뱅크 waits (후보·보류) by score, high first, unscored last, no outside link on the page`,
           I.rows === '허브 카드 문구 갱신,WebGPU 체커,학습만화 제작기,니치 15선' && /기다리는 4개 · 진행 1/.test(I.count) && I.links === 0 && I.small === 0, JSON.stringify(I));
         await page.click('#idRule');
-        const R = await page.evaluate(() => ({ open: !document.querySelector('#viewer').hidden, ok: document.querySelector('#vwOk').hidden, body: document.querySelector('#vwBody').textContent,
+        const R = await page.evaluate(() => ({ open: !document.querySelector('#viewer').hidden, ok: !document.querySelector('#vwOk'), body: document.querySelector('#vwBody').textContent,
           link: document.querySelector('#vwLink').getAttribute('href'), shown: !document.querySelector('#vwLink').hidden }));
         check(`${width}: 점수 기준 opens a read-only drawer with the rubric and its Notion page`, R.open && R.ok && /돈이 되나/.test(R.body) && /가정/.test(R.body) && R.shown && /^https:\/\/www\.notion\.so\/[0-9a-f]{32}$/.test(R.link || ''), JSON.stringify(R));
         await page.keyboard.press('Escape');
