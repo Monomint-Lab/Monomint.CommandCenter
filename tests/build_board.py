@@ -354,6 +354,56 @@ class Plan(unittest.TestCase):
         self.assertTrue(bb._NOTION_ID.match(profile.get("planPageId") or ""), "profile names the plan page")
 
 
+class AssignBoard(unittest.TestCase):
+    """v4.10 배정상황판(1220-112): 노션 「[풀 1] 배정상황판」 → live.assign. 못 읽으면 '못 봄'."""
+    PAGE = "43ce8ab3-314b-81f2-880f-ddddc2b1d93d"
+    TABLE = [["담당", "현재 배정 번호", "저장소", "상태", "타임아웃 기한(야간 정지)"],
+             ["햄찌", "1220-92", "Monomint.Services (라이브 확인)", "완료 · 12-20 19:00 가이드 16개 전부 200", "착수 확인됨"],
+             ["여왕2 (호출 전용)", "1219-32", "CommandCenter", "완료 · PR 23 검토·머지 기다림", "호출 전용이라 타이머 없음"],
+             ["소피 (호출 전용)", "1220-112", "CommandCenter", "착수 · 12-20 19:36 연동", "호출 전용이라 타이머 없음"],
+             ["수박이 (햄찌 중계)", "없음", "—", "노션 직접 연동 확인 · 010-1234-5678", "—"],
+             ["", "", "", "", ""]]
+
+    def test_reads_rows_basis_and_guard(self):
+        blocks = [block("quote", "모든 담당이 매 회차 가장 먼저 이 표 하나만 봅니다."),
+                  block("paragraph", "기준: 12-20 19:10 쪼꼬 배정. 여왕1 완료 1220-101은 완료 보관소로."),
+                  table_block("t-asg"), block("heading_3", "멈춤 장치 (V3.1 §7)"),
+                  block("bulleted_list_item", "B등급 PR 대기 3개 이상이면 새 개발 배정 중단."),
+                  block("bulleted_list_item", "주간 타이머: 착수 없이 2시간이면 [변경] 1회.")]
+        out = bb.read_assign_board(self.PAGE, TOKEN, page_opener(blocks, {"t-asg": self.TABLE}))
+        self.assertTrue(out["ok"])
+        self.assertEqual(out["checked"], "12-20 19:10 쪼꼬 배정. 여왕1 완료 1220-101은 완료 보관소로.")
+        self.assertEqual([r["who"] for r in out["rows"]], ["햄찌", "여왕2", "소피", "수박이"], "empty rows dropped, notes split off")
+        q2 = out["rows"][1]
+        self.assertEqual((q2["note"], q2["no"], q2["repo"]), ("호출 전용", "1219-32", "CommandCenter"))
+        self.assertEqual(q2["timeout"], "호출 전용이라 타이머 없음", "timeout column matched by its first word")
+        self.assertEqual(q2["at"], "2026-12-18T03:17:00.000Z")
+        self.assertEqual(out["rows"][0]["repo"], "Monomint.Services (라이브 확인)", "only the who cell loses brackets")
+        sb = out["rows"][3]
+        self.assertEqual((sb["no"], sb["repo"], sb["note"]), ("", "", "햄찌 중계"))
+        self.assertNotIn("1234-5678", json.dumps(out, ensure_ascii=False))
+        self.assertEqual([g["text"] for g in out["guard"]], ["B등급 PR 대기 3개 이상이면 새 개발 배정 중단.", "주간 타이머: 착수 없이 2시간이면 [변경] 1회."])
+
+    def test_unseen(self):
+        self.assertIn("시크릿", bb.read_assign_board(self.PAGE, "", failing_opener)["why"])
+        self.assertIn("페이지", bb.read_assign_board("", TOKEN, failing_opener)["why"])
+        self.assertIn("못 읽음", bb.read_assign_board(self.PAGE, TOKEN, failing_opener)["why"])
+        bad = bb.read_assign_board(self.PAGE, TOKEN, page_opener([table_block("t")], {"t": Plan.WHO}))
+        self.assertFalse(bad["ok"])
+        self.assertIn("머리줄", bad["why"])
+        self.assertEqual((bad["rows"], bad["guard"], bad["checked"]), ([], [], ""))
+
+    def test_build_puts_assign_in_live(self):
+        self.assertTrue(bb._NOTION_ID.match(APP._p()["notion"].get("assignPageId") or ""), "profile names the 배정상황판 page")
+        board = bb.build("", opener_for([]), app_mod=APP)
+        self.assertFalse(board["live"]["assign"]["ok"])
+        self.assertIn("시크릿", board["live"]["assign"]["why"])
+        board = bb.build(TOKEN, page_opener([table_block("t-asg")], {"t-asg": self.TABLE}), app_mod=APP)
+        self.assertTrue(board["live"]["assign"]["ok"])
+        self.assertEqual(len(board["live"]["assign"]["rows"]), 4)
+        self.assertNotIn(TOKEN, json.dumps(board, ensure_ascii=False))
+
+
 class FakePage(FakeRes):
     def __init__(self, body, status=200):
         super().__init__(body.encode("utf-8"))
@@ -822,7 +872,7 @@ class PlanRefresh(unittest.TestCase):
     """v4.9.2 파트별 진행표의 옛 정적 숫자(라이브 12종 · v4.3.0)를 실제 서비스 수 · index.html ccVersion 으로 바꾼다."""
 
     def test_read_cc_version_from_index_html(self):
-        self.assertEqual(bb.read_cc_version(), "v4.9.3")
+        self.assertEqual(bb.read_cc_version(), "v4.10.0")
         self.assertEqual(bb.read_cc_version("/nonexistent/index.html"), "")
 
     def test_live_service_count_counts_only_https_urls(self):
@@ -843,8 +893,8 @@ class PlanRefresh(unittest.TestCase):
         p5, p6 = live["plan"]["parts"]
         self.assertEqual(p5["now"], "라이브 43종, 열린 PR 정리 중")
         self.assertEqual(p5["raw"], {"now": "라이브 12종, 열린 PR 정리 중"}, "only the changed cell gets a raw entry")
-        self.assertEqual(p6["now"], "읽기 전용 현황판 v4.9.3")
-        self.assertEqual(p6["next"], "파트별 카드 v4.9.3 개선")
+        self.assertEqual(p6["now"], "읽기 전용 현황판 v4.10.0")
+        self.assertEqual(p6["next"], "파트별 카드 v4.10.0 개선")
         unknown = {"plan": {"ok": True, "parts": [{"part": "6", "now": "현황판 v4.3.0"}]}}
         bb.refresh_plan_live(unknown, cc_version="", count=0)
         self.assertEqual(unknown["plan"]["parts"][0]["now"], "현황판 v4.3.0", "unknown values are left alone")

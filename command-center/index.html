@@ -913,6 +913,8 @@
           <div class="ph"><h2 id="agTitle">에이전트 현황</h2><span class="cnt" id="agCount"></span>
             <button class="btn-ghost ph-x" id="agClear" type="button" hidden>필터 해제</button></div>
           <div class="aglist" id="agentList"><span class="sk"></span><span class="sk"></span><span class="sk"></span><span class="sk"></span></div>
+          <div class="ph"><h2 id="asTitle">배정상황판</h2><span class="cnt" id="asCount"></span></div>
+          <div class="tlist assign" id="assignList" aria-labelledby="asTitle"></div>
           <div class="ph"><h2 id="lgTitle">진행 중인 일</h2><span class="cnt" id="lgCount"></span></div>
           <div class="tlist" id="ledgerList" aria-labelledby="lgTitle"></div>
           <button class="btn-ghost tmore" id="ledgerMore" type="button" hidden>더 보기</button>
@@ -1069,7 +1071,7 @@
             <span id="infoSrc">source —</span>
             <span id="infoSync">마지막 확인 —</span>
             <span>읽기 전용</span>
-            <span id="ccVersion">v4.9.3</span>
+            <span id="ccVersion">v4.10.0</span>
           </div>
           <p class="note" id="infoNote"></p>
         </div>
@@ -2847,6 +2849,22 @@
   function ideaTone(sc) { return sc == null ? "wait" : sc >= 65 ? "done" : sc >= 50 ? "review" : "wait"; }
   // 노션 페이지 주소는 받은 id(32자리 16진수)로만 만든다 — 다른 주소는 서랍에 싣지 않는다.
   function ideaLink(id) { var h = String(id || "").replace(/-/g, "").toLowerCase(); return /^[0-9a-f]{32}$/.test(h) ? "https://www.notion.so/" + h : ""; }
+  // v4.10 배정상황판(1220-112): 노션 「[풀 1] 배정상황판」(board.json live.assign)이 담당별 지금 배정의 기준(운영 규칙 V3.1).
+  // 상태 칸의 첫 마디로 카드 상태를 정한다 — '완료 · … 대표님 확정 대기'는 담당 손을 떠난 일이라 대기중. 못 읽으면 ok=false(화면은 '못 봄').
+  var CMD_ASSIGN = [[/막힘|멈춤|실패/, "review", "막힘"], [/확인\s*필요/, "review", "확인 필요"], [/착수|진행|하는\s*중|작업\s*중/, "doing", "작업중"],
+    [/완료|끝/, "wait", "완료"]];
+  function cmdAssign(asg) {
+    if (!asg || !asg.ok) return { ok: false, why: (asg && asg.why) || "노션 배정상황판을 아직 못 읽었어요", checked: "", at: "", rows: [], guard: [] };
+    var rows = (asg.rows || []).filter(function (r) { return r && String(r.who || "").trim(); }).map(function (r) {
+      var state = String(r.state || "").trim(), head = state.split(/\s+·\s+/)[0], no = String(r.no || "").trim(), tone = { s: "wait", label: no ? "배정됨" : "배정 없음" };
+      for (var i = 0; i < CMD_ASSIGN.length; i++) if (CMD_ASSIGN[i][0].test(head)) { tone = { s: CMD_ASSIGN[i][1], label: CMD_ASSIGN[i][2] }; break; }
+      return { who: String(r.who).trim(), note: String(r.note || "").trim(), no: no, repo: String(r.repo || "").trim(), state: state,
+        timeout: String(r.timeout || "").trim(), tone: tone, job: state || (no ? "배정됨" : "배정 없음") };
+    });
+    var checked = String(asg.checked || "").trim(), m = /(\d{1,2}-\d{1,2}\s+\d{1,2}:\d\d)/.exec(checked);
+    var guard = (asg.guard || []).map(function (g) { return String((g && typeof g === "object" ? g.text : g) || "").trim(); }).filter(Boolean);
+    return { ok: true, why: "", checked: checked, at: m ? m[1] : "", rows: rows, guard: guard };
+  }
   /* cmd:end */
   /* home:start — v4.1 대시보드 계산(순수 함수 · 화면·네트워크 없음 · 정적 테스트가 이 구간만 떼어 돌린다).
      KPI 4칸 · 할 일 보드 3단계(내 확인 대기 / 진행 중 / 완료) · 에이전트 현황 · 피드 대체 — 숫자는 받은 데이터에서만 센다. */
@@ -3301,6 +3319,13 @@
       var tone = cmdTone(r.state).s;
       return { name: a.name, state: tone === "done" ? "doing" : tone === "wait" ? "wait" : "review", job: String(r.now || "").trim() || a.job, item: null };
     });
+    // v4.10 배정상황판이 있으면 맨 마지막에 그 줄을 따른다(운영 규칙 V3.1 — 모든 담당이 이 표 하나로 일을 고른다 · 1220-112).
+    var asg = cmdAssign(live && live.assign);
+    if (asg.ok && asg.rows.length) ag = ag.map(function (a) {
+      var r = asg.rows.filter(function (x) { return cmdSame(x.who, a.name); })[0];
+      return r ? { name: a.name, state: r.tone.s, job: r.job, item: null } : a;
+    });
+    renderAssign(asg);
     // v4.9 한 줄 목록: 확인필요 → 작업중 → 대기중 순(같으면 원래 순서). 대기중은 작게.
     var AG_ORDER = { review: 0, doing: 1, wait: 2 };
     ag = ag.map(function (a, i) { a.i = i; return a; }).sort(function (a, b) { return (AG_ORDER[a.state] || 0) - (AG_ORDER[b.state] || 0) || a.i - b.i; });
@@ -3707,6 +3732,41 @@
     });
     if (f) f.addEventListener("click", function () { decStore(DEC_KEY, null); msg("지웠어요"); renderDec(); });
   })();
+  // v4.10 배정상황판 목록 — 담당 한 줄씩(상태 배지 · 담당 · 저장소 · 상태 칸). 누르면 서랍에 원본 칸 그대로. 노션 거울이라 승인·보류 없음.
+  function renderAssign(asg) {
+    var box = clear($("#assignList")), nid = ((P && P.notion) || {}).assignPageId, link = ideaLink(nid);
+    txt($("#asCount"), asg.ok ? asg.rows.length + "명" + (asg.at ? " · " + asg.at + " 기준" : "") : "못 봄");
+    if (!box) return;
+    if (!asg.ok) { box.appendChild(el("p", "empty-note", "못 봄 · " + asg.why)); return; }
+    if (!asg.rows.length) box.appendChild(el("p", "empty-note", "배정상황판에 담당 줄이 없어요"));
+    var src = "원본: 노션 「[풀 1] 배정상황판」" + (asg.checked ? "\n기준: " + asg.checked : "");
+    asg.rows.forEach(function (r, i) {
+      var id = "assign:" + i, b = el("button", "trow");
+      VIEW[id] = { id: id, src: "assign", ro: true, ls: r.tone, title: r.who + (r.note ? " (" + r.note + ")" : ""), what: r.job, from: "배정상황판",
+        state: r.tone.label + (r.repo ? " · " + r.repo : ""), when: "", link: link,
+        body: ["상태: " + (r.state || "비어 있음"), r.repo ? "저장소: " + r.repo : "", r.timeout ? "타임아웃: " + r.timeout : "", "", src].filter(function (x, k) { return x || k === 3; }).join("\n") };
+      b.type = "button";
+      b.setAttribute("data-view", id);
+      b.setAttribute("aria-haspopup", "dialog");
+      b.appendChild(statusChip(VIEW[id]));
+      b.appendChild(el("span", "tt", r.who + (r.repo ? " · " + r.repo : "")));
+      if (r.state) b.appendChild(el("span", "tm", r.state));
+      b.title = r.state || r.who;
+      box.appendChild(b);
+    });
+    if (asg.guard.length) {
+      var gid = "assign:guard", g = el("button", "trow");
+      VIEW[gid] = { id: gid, src: "assign", ro: true, ls: { s: "wait", label: "규칙" }, title: "멈춤 장치", what: "멈춤 장치", from: "배정상황판",
+        state: "멈춤 장치 " + asg.guard.length + "줄", when: "", link: link, body: asg.guard.map(function (t) { return "· " + t; }).join("\n") + "\n\n" + src };
+      g.type = "button";
+      g.setAttribute("data-view", gid);
+      g.setAttribute("aria-haspopup", "dialog");
+      g.appendChild(statusChip(VIEW[gid]));
+      g.appendChild(el("span", "tt", "멈춤 장치"));
+      g.appendChild(el("span", "tm", asg.guard[0]));
+      box.appendChild(g);
+    }
+  }
   function renderPlan(dec) {
     var now = Date.now(), box = clear($("#decideList"));
     txt($("#dcCount"), dec.ok ? "현황표 " + dec.n + "건" + (dec.checked ? " · " + dec.checked + " 확인" : "") + (dec.refreshed ? " · 최신 반영" : "") : "못 봄");
